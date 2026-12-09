@@ -1,0 +1,6 @@
+# Debug-/Hilfsdateien
+_dbg.js
+tests/_debug_*.js
+.claude/
+node_modules/
+*.log

@@ -1,0 +1,386 @@
+"use strict";
+
+/* Gegner-System: detaillierte humanoide Roboter (Kopf, Torso, Arme mit
+   Waffen, Beine mit Lauf-Animation), 3 Typen, KI mit Sichtlinie, Strafing
+   und Fernkampf (Tracer + Treffwahrscheinlichkeit), Tod mit Umfall-Animation. */
+
+const ENEMY_TYPES = {
+  scout: {
+    name: "Späher", hp: 60, speed: 4.4, dmg: 5, fireRate: 1.1, burst: 3, burstGap: .12,
+    range: 26, minDist: 5, accuracy: .5, score: 75, scale: .92,
+    color: 0x7a8f4a, accent: 0xc9d66a,
+  },
+  soldier: {
+    name: "Söldner", hp: 120, speed: 3.0, dmg: 10, fireRate: 1.5, burst: 1, burstGap: .1,
+    range: 34, minDist: 8, accuracy: .62, score: 100, scale: 1,
+    color: 0xa63d2f, accent: 0x5a5f68,
+  },
+  heavy: {
+    name: "Schwerer", hp: 320, speed: 1.9, dmg: 14, fireRate: 2.4, burst: 4, burstGap: .16,
+    range: 20, minDist: 4, accuracy: .45, score: 250, scale: 1.3,
+    color: 0x4a4f58, accent: 0xd97b28,
+  },
+};
+
+const EnemySys = {
+  scene: null, groups: [], enemies: [], corpses: [],
+  spawnTimer: 2, _idCounter: 0,
+
+  init(scene) { this.scene = scene; },
+
+  reset() {
+    for (const e of this.enemies) { this.scene.remove(e.group); Util.disposeGroup(e.group); }
+    for (const c of this.corpses) { this.scene.remove(c.group); Util.disposeGroup(c.group); }
+    this.enemies = []; this.corpses = []; this.groups = [];
+    this.spawnTimer = 1.5;
+  },
+
+  /* ---------- Modell: humanoide Roboter aus Primitiven ---------- */
+  buildModel(typeId) {
+    const T = ENEMY_TYPES[typeId];
+    const s = T.scale;
+    const root = new THREE.Group();
+
+    // Materialien pro Gegner klonen → unabhängiges Blitzen bei Treffern
+    const matBody = new THREE.MeshStandardMaterial({ color: T.color, roughness: .65 });
+    const matAccent = new THREE.MeshStandardMaterial({ color: T.accent, roughness: .55, metalness: .25 });
+    const matDark = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: .6 });
+    const matEye = new THREE.MeshStandardMaterial({ color: 0xffee00, emissive: 0xffcc00, emissiveIntensity: 1.6 });
+    root.userData.mats = [matBody, matAccent];
+
+    const box = (w, h, d, x, y, z, mat, parent) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w * s, h * s, d * s), mat);
+      m.position.set(x * s, y * s, z * s);
+      m.castShadow = true;
+      (parent || root).add(m);
+      return m;
+    };
+
+    // --- Beine (Hüftgelenk → Oberschenkel → Knie → Unterschenkel → Fuß)
+    const mkLeg = (side) => {
+      const hip = new THREE.Group();
+      hip.position.set(side * .17 * s, .95 * s, 0);
+      root.add(hip);
+      box(.2, .48, .22, 0, -.24, 0, matDark, hip);                    // Oberschenkel
+      const knee = new THREE.Group();
+      knee.position.set(0, -.48 * s, 0);
+      hip.add(knee);
+      box(.17, .44, .19, 0, -.22, 0, matBody, knee);                  // Unterschenkel
+      box(.2, .1, .32, 0, -.46, .05 * s, matDark, knee);              // Fuß
+      return { hip, knee };
+    };
+    const legL = mkLeg(-1), legR = mkLeg(1);
+
+    // --- Torso + Kopf
+    box(.62, .62, .34, 0, 1.28, 0, matBody);                          // Brust
+    box(.5, .2, .36, 0, 1.02, 0, matDark);                            // Hüftgurt
+    box(.3, .26, .1, 0, 1.34, .2 * s, matAccent);                     // Brustplatte
+    const head = new THREE.Mesh(new THREE.BoxGeometry(.34 * s, .34 * s, .32 * s), matDark);
+    head.position.set(0, 1.78 * s, 0);
+    head.name = "head";
+    head.castShadow = true;
+    root.add(head);
+    box(.26, .07, .04, 0, 1.8 * s, .17 * s, matEye);                  // Visier (leuchtet)
+
+    // --- Arme (Schulter → Oberarm → Ellenbogen → Unterarm → Hand + Waffe)
+    const mkArm = (side) => {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(side * .4 * s, 1.5 * s, 0);
+      root.add(shoulder);
+      box(.24, .16, .28, side * .04 * s, .04 * s, 0, matAccent, shoulder); // Schulterpolster
+      box(.17, .36, .19, 0, -.2 * s, 0, matBody, shoulder);           // Oberarm
+      const elbow = new THREE.Group();
+      elbow.position.set(0, -.4 * s, 0);
+      shoulder.add(elbow);
+      box(.15, .34, .17, 0, -.18 * s, 0, matDark, elbow);             // Unterarm
+      box(.12, .12, .14, 0, -.38 * s, 0, matAccent, elbow);           // Hand
+      return { shoulder, elbow };
+    };
+    const armL = mkArm(-1), armR = mkArm(1);
+
+    // Waffe in der rechten Hand
+    const gun = new THREE.Group();
+    gun.position.set(0, -.42 * s, .1 * s);
+    armR.elbow.add(gun);
+    box(.09, .12, .5, 0, 0, .18 * s, matDark, gun);                   // Gehäuse
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(.03 * s, .03 * s, .34 * s, 8), matDark);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(0, .02 * s, .5 * s);
+    gun.add(barrel);
+
+    return { root, legL, legR, armL, armR, head };
+  },
+
+  /* ---------- Spawn & Wellen ---------- */
+  targetCount() {
+    const k = Game.state.kills;
+    return Util.clamp(3 + Math.floor(k / 3), 3, 9);
+  },
+
+  pickType() {
+    const k = Game.state.kills;
+    const r = Math.random();
+    if (k >= 12 && r < .2) return "heavy";
+    if (k >= 5 && r < .45) return "scout";
+    return "soldier";
+  },
+
+  spawn(typeId) {
+    typeId = typeId || this.pickType();
+    const T = ENEMY_TYPES[typeId];
+    const parts = this.buildModel(typeId);
+    const camPos = Game.camera.position;
+    const sp = World.randomSpawnFar(camPos.x, camPos.z, 45);
+
+    parts.root.position.set(sp.x, World.heightAt(sp.x, sp.z), sp.z);
+    const enemy = {
+      id: ++this._idCounter, typeId, def: T, parts,
+      group: parts.root, hp: T.hp, maxHp: T.hp,
+      state: "alive", deathTimer: 0, fallDir: Math.random() < .5 ? 1 : -1,
+      alerted: false, hasLOS: false, losTimer: Util.rand(0, .25),
+      strafeDir: Math.random() < .5 ? 1 : -1, strafeTimer: Util.rand(1, 3),
+      fireCd: Util.rand(.5, 1.5), burstLeft: 0, burstTimer: 0, attackAnim: 0,
+      walkPhase: Math.random() * Math.PI * 2, moving: false,
+      flashTimer: 0, speedVar: Util.rand(.9, 1.1),
+      stuckTime: 0, wanderT: 0, wanderA: 0,
+    };
+    parts.root.userData.enemy = enemy;
+    this.scene.add(parts.root);
+    this.enemies.push(enemy);
+    this.groups.push(parts.root);
+    return enemy;
+  },
+
+  /* ---------- Treffer verarbeiten (wird von WeaponSys aufgerufen) ---------- */
+  applyHit(enemy, dmg, point, headshot) {
+    if (enemy.state !== "alive") return;
+    enemy.hp -= dmg;
+    enemy.flashTimer = .09;
+    for (const m of enemy.parts.root.userData.mats) m.emissive.setHex(0xffffff);
+
+    Effects.spawnBurst(point, headshot ? 0xffcc33 : 0xff5533, headshot ? 12 : 7, 6);
+    UISys.showHitmarker(headshot);
+    AudioSys.hitmarker(false);
+
+    if (enemy.hp <= 0) {
+      enemy.state = "dying";
+      enemy.deathTimer = 0;
+      this.groups = this.groups.filter(g => g !== enemy.group);
+      Game.state.kills++;
+      Game.state.score += enemy.def.score;
+      UISys.killFeed(enemy.def.name + " abgeschossen  +" + enemy.def.score + (headshot ? "  (Kopfschuss!)" : ""));
+      UISys.showHitmarker(true);
+      AudioSys.hitmarker(true);
+      Effects.spawnBurst(point, 0xff8844, 16, 8);
+    }
+  },
+
+  /* ---------- Gegner schießen (Hitscan + Treffwahrscheinlichkeit) ---------- */
+  enemyShoot(enemy, camPos) {
+    const T = enemy.def;
+    const from = new THREE.Vector3();
+    enemy.group.getWorldPosition(from);
+    from.y += 1.5 * T.scale;
+
+    // Mündungspunkt: ca. 0.7m vor der Brust in Blickrichtung
+    const dirH = new THREE.Vector3(camPos.x - from.x, 0, camPos.z - from.z).normalize();
+    const muzzle = from.clone().addScaledVector(dirH, .8 * T.scale);
+
+    // Trefferwurf mit Distanz-Falloff
+    const dist = from.distanceTo(camPos);
+    const chance = Util.clamp(T.accuracy * (1.25 - dist / (T.range * 1.6)), .08, .9);
+    const hit = Math.random() < chance;
+
+    let target = camPos.clone();
+    if (!hit) {
+      // daneben: seitlicher Versatz → Tracer zieht sichtbar vorbei
+      const side = new THREE.Vector3(-dirH.z, 0, dirH.x).multiplyScalar((Math.random() < .5 ? -1 : 1) * Util.rand(.6, 1.8));
+      target.add(side);
+      target.y += Util.rand(-.4, .6);
+    }
+
+    Effects.tracer(muzzle, target, 0xff7744);
+    AudioSys.enemyShoot(this.panFor(enemy, camPos));
+    if (hit) Player.damage(T.dmg * Util.rand(.85, 1.15), enemy.group.position);
+  },
+
+  panFor(enemy, camPos) {
+    const dx = enemy.group.position.x - camPos.x;
+    const dz = enemy.group.position.z - camPos.z;
+    const yaw = Game.state.yaw;
+    // Winkel des Gegners relativ zum Blickfeld → Stereo-Panorama
+    const rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
+    const len = Math.hypot(dx, dz) || 1;
+    return Util.clamp((dx * rightX + dz * rightZ) / len, -1, 1) * .8;
+  },
+
+  /* ---------- KI-Update ---------- */
+  update(dt, camPos) {
+    // Nachschub
+    if (this.enemies.length < this.targetCount()) {
+      this.spawnTimer -= dt;
+      if (this.spawnTimer <= 0) {
+        this.spawn();
+        this.spawnTimer = Util.rand(1.8, 3.5);
+      }
+    }
+
+    for (const e of this.enemies.slice()) {
+      const p = e.group.position;
+      const T = e.def;
+
+      if (e.state === "dying") {
+        // Umfallen + Versinken, dann entfernen
+        e.deathTimer += dt;
+        const fallT = Math.min(1, e.deathTimer / .55);
+        e.group.rotation.x = -Math.PI / 2 * fallT * e.fallDir;
+        if (e.deathTimer > 4) {
+          p.y -= dt * .8;
+          if (e.deathTimer > 6) this.removeEnemy(e);
+        }
+        continue;
+      }
+
+      const dx = camPos.x - p.x, dz = camPos.z - p.z;
+      const dist = Math.hypot(dx, dz);
+      const dirX = dx / (dist || 1), dirZ = dz / (dist || 1);
+
+      // Sichtlinie (gedrosselt prüfen)
+      e.losTimer -= dt;
+      if (e.losTimer <= 0) {
+        e.losTimer = .25 + Math.random() * .1;
+        const eye = new THREE.Vector3(p.x, p.y + 1.6 * T.scale, p.z);
+        e.hasLOS = !World.losBlocked(eye, camPos);
+        if (!e.alerted && e.hasLOS && dist < T.range * 1.4) {
+          e.alerted = true;
+          AudioSys.alert();
+        }
+      }
+
+      // Blick zum Spieler
+      e.group.rotation.y = Math.atan2(dirX, dirZ);
+
+      let moveX = 0, moveZ = 0;
+      if (e.alerted) {
+        // Distanz halten + seitlich streifen
+        const wantDist = (T.minDist + T.range * .55) / 2;
+        let radial = 0;
+        if (dist > wantDist + 1.5) radial = 1;
+        else if (dist < T.minDist) radial = -1;
+
+        e.strafeTimer -= dt;
+        if (e.strafeTimer <= 0) { e.strafeDir *= -1; e.strafeTimer = Util.rand(1.2, 2.8); }
+
+        const strafeX = -dirZ * e.strafeDir, strafeZ = dirX * e.strafeDir;
+        const sp = T.speed * e.speedVar * (e.hasLOS ? 1 : 1.15);
+        moveX = (dirX * radial + strafeX * .7) * sp;
+        moveZ = (dirZ * radial + strafeZ * .7) * sp;
+
+        // Schussbursts
+        e.fireCd -= dt;
+        if (e.hasLOS && dist < T.range && e.fireCd <= 0 && e.burstLeft <= 0) {
+          e.burstLeft = T.burst;
+          e.fireCd = T.fireRate + Util.rand(-.2, .4);
+        }
+        if (e.burstLeft > 0) {
+          e.burstTimer -= dt;
+          if (e.burstTimer <= 0) {
+            e.burstTimer = T.burstGap;
+            e.burstLeft--;
+            e.attackAnim = .35;
+            this.enemyShoot(e, camPos);
+          }
+        }
+      } else {
+        // unwissend: langsam zum Spieler-Geräusch hin tappen (vereinfacht)
+        const sp = T.speed * .4;
+        moveX = dirX * sp; moveZ = dirZ * sp;
+      }
+
+      // Unstuck: wenn lange blockiert (Felswand), kurz in eine Zufallsrichtung ausweichen
+      if (e.wanderT > 0) {
+        e.wanderT -= dt;
+        moveX = Math.sin(e.wanderA) * T.speed;
+        moveZ = Math.cos(e.wanderA) * T.speed;
+      }
+
+      // Bewegung + Kollision; Steigungen über ~45° blockieren bergauf
+      e.moving = Math.abs(moveX) + Math.abs(moveZ) > .01;
+      if (e.moving) {
+        const px0 = p.x, pz0 = p.z;
+        let stepX = moveX * dt, stepZ = moveZ * dt;
+        if (World.slopeBlocks(p.x, p.z, p.x + stepX, p.z + stepZ)) {
+          if (!World.slopeBlocks(p.x, p.z, p.x + stepX, p.z)) stepZ = 0;
+          else if (!World.slopeBlocks(p.x, p.z, p.x, p.z + stepZ)) stepX = 0;
+          else { stepX = 0; stepZ = 0; }
+        }
+        p.x += stepX;
+        p.z += stepZ;
+        // Körperhöhe übergeben → Schwerer passt unter Türstürzen durch
+        World.resolve(p, .5 * T.scale, 1.6 * T.scale);
+        e.walkPhase += dt * 7.5 * e.speedVar;
+
+        // Festgefahren-Erkennung: tatsächliche vs. gewollte Bewegung
+        const intended = Math.hypot(stepX, stepZ) / (dt || .016);
+        const actual = Math.hypot(p.x - px0, p.z - pz0) / (dt || .016);
+        if (intended > 1 && actual < intended * .35) e.stuckTime += dt;
+        else e.stuckTime = Math.max(0, e.stuckTime - dt * 2);
+        if (e.stuckTime > 1.2) {
+          e.wanderT = 1.2;
+          e.wanderA = Math.random() * Math.PI * 2;
+          e.stuckTime = 0;
+        }
+      }
+
+      // Auf dem Gelände bleiben (Hügel folgen)
+      e.groundY = World.heightAt(p.x, p.z);
+
+      // Animationen
+      this.animate(e, dt);
+    }
+  },
+
+  animate(e, dt) {
+    const parts = e.parts;
+    const amp = e.moving ? .55 : .06;
+    const ph = e.walkPhase;
+
+    if (e.state === "dying") return;
+
+    // Beine schwingen, Knie beugen beim Zurückschwung
+    parts.legL.hip.rotation.x = Math.sin(ph) * amp;
+    parts.legR.hip.rotation.x = Math.sin(ph + Math.PI) * amp;
+    parts.legL.knee.rotation.x = Math.max(0, -Math.sin(ph + .6)) * amp * 1.3;
+    parts.legR.knee.rotation.x = Math.max(0, -Math.sin(ph + Math.PI + .6)) * amp * 1.3;
+
+    // Arme: entspannt schwingen ODER anlegen (Angriffsanimation)
+    e.attackAnim = Math.max(0, e.attackAnim - dt);
+    const w = Util.clamp(e.attackAnim / .25, 0, 1);   // 0 = laufen, 1 = zielen
+    const swingL = Math.sin(ph + Math.PI) * amp * (1 - w);
+    const swingR = Math.sin(ph) * amp * (1 - w);
+
+    parts.armL.shoulder.rotation.x = Util.lerp(swingL, -1.45, w);
+    parts.armR.shoulder.rotation.x = Util.lerp(swingR, -1.5, w);
+    parts.armL.elbow.rotation.x = Util.lerp(-.25, -.15, w);
+    parts.armR.elbow.rotation.x = Util.lerp(-.35, -.1, w);
+
+    // Treffer-Blitz zurücknehmen
+    if (e.flashTimer > 0) {
+      e.flashTimer -= dt;
+      if (e.flashTimer <= 0) for (const m of parts.root.userData.mats) m.emissive.setHex(0x000000);
+    }
+
+    // leichter Auf-und-ab beim Laufen (auf Geländehöhe)
+    const gy = e.groundY !== undefined ? e.groundY : 0;
+    e.group.position.y = gy + (e.moving ? Math.abs(Math.sin(ph)) * .05 : 0);
+  },
+
+  removeEnemy(e) {
+    this.scene.remove(e.group);
+    Util.disposeGroup(e.group);          // GPU-Speicher freigeben
+    this.enemies = this.enemies.filter(x => x !== e);
+    this.groups = this.groups.filter(g => g !== e.group);
+  },
+
+  aliveCount() { return this.enemies.length; },
+};

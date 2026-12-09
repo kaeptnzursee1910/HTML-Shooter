@@ -1,0 +1,329 @@
+"use strict";
+
+/* Main: Szene/Renderer/Lichter erstellen, Eingaben verarbeiten,
+   Spielzustandsmaschine (Start/Pause/Game-Over) und Hauptschleife. */
+
+const Main = {
+  mouseDown: false, lastScope: null, _minimapTimer: 0, _lastSecond: -1,
+  _shakeTmp: new THREE.Vector3(), _settingsReturn: "overlayStart",
+
+  start() {
+    // --- Szene, Kamera, Renderer ---
+    Game.scene = new THREE.Scene();
+    Game.scene.background = new THREE.Color(0x9db9d6);
+    Game.scene.fog = new THREE.Fog(0x9db9d6, 70, 250);   // gleiche Farbe wie Himmel, weitere Sicht für Bergkamm
+
+    Game.camera = new THREE.PerspectiveCamera(Game.settings.fov, innerWidth / innerHeight, .08, 400);
+    Game.camera.rotation.order = "YXZ";
+    // Kamera muss Teil der Szene sein, sonst wird das Viewmodel (Kind der
+    // Kamera) nie gerendert – wie bei regulären Ego-Shootern sichtbar.
+    Game.scene.add(Game.camera);
+
+    Game.renderer = new THREE.WebGLRenderer({ antialias: true });
+    Game.renderer.setSize(innerWidth, innerHeight);
+    Game.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+    Game.renderer.shadowMap.enabled = true;
+    Game.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // Filmischer Look: ACES-Tone-Mapping + sRGB-Ausgabe (Materialfarben werden
+    // in world.js accordingly in den linearen Raum umgerechnet)
+    if (THREE.ACESFilmicToneMapping !== undefined) {
+      Game.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      Game.renderer.toneMappingExposure = .95;
+    }
+    if (THREE.sRGBEncoding !== undefined) Game.renderer.outputEncoding = THREE.sRGBEncoding;
+    document.body.appendChild(Game.renderer.domElement);
+
+    // --- Licht (Tag) ---
+    const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x3a4235, .62);
+    Game.scene.add(hemi);
+    Game.hemi = hemi;
+    const sun = new THREE.DirectionalLight(0xfff2d9, 2.1);
+    sun.position.copy(World.SUN_DIR).multiplyScalar(120);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    const sc = sun.shadow.camera;
+    // Engerer Schattenausschnitt um den Spieler → deutlich schärfere Schatten
+    sc.left = -75; sc.right = 75; sc.top = 75; sc.bottom = -75; sc.near = 1; sc.far = 300;
+    sun.shadow.bias = -.0003;
+    sun.shadow.normalBias = .03;
+    Game.scene.add(sun);
+    Game.sun = sun;
+    // Schattenkamera folgt dem Spieler (Target muss in der Szene sein)
+    Game.scene.add(sun.target);
+
+    // --- Systeme ---
+    World.build(Game.scene);
+    Effects.init(Game.scene);
+    WeaponSys.init(Game.camera, Game.scene);
+    EnemySys.init(Game.scene);
+    Player.init();
+    UISys.init();
+
+    this.bindInput();
+    UISys.showScreen("overlayStart");
+
+    Game.clock = new THREE.Clock();
+    const loop = () => {
+      requestAnimationFrame(loop);
+      this.frame();
+    };
+    loop();
+  },
+
+  /* ---------- Eingaben ---------- */
+  bindInput() {
+    document.addEventListener("keydown", e => {
+      Game.keys[e.code] = true;
+      if (e.code === "Space") e.preventDefault();
+      if (!Game.state.playing) return;
+      const def = WeaponSys.def();
+      switch (e.code) {
+        case "KeyR": WeaponSys.startReload(); break;
+        case "Digit1": this.switchByIndex(0); break;
+        case "Digit2": this.switchByIndex(1); break;
+        case "Digit3": this.switchByIndex(2); break;
+        case "Digit4": this.switchByIndex(3); break;
+        case "Digit5": this.switchByIndex(4); break;
+        case "KeyQ": WeaponSys.cycle(-1); break;
+      }
+    });
+    document.addEventListener("keyup", e => Game.keys[e.code] = false);
+
+    document.addEventListener("mousemove", e => {
+      if (!Game.state.playing || document.pointerLockElement !== Game.renderer.domElement) return;
+      const s = .0022 * Game.settings.sens;
+      Game.state.yaw -= e.movementX * s;
+      Game.state.pitch = Util.clamp(Game.state.pitch - e.movementY * s, -1.5, 1.5);
+    });
+
+    document.addEventListener("mousedown", e => {
+      if (e.button === 0) {
+        this.mouseDown = true;
+        // Halbschockler: ein Schuss pro Klick
+        if (Game.state.playing && !WeaponSys.def().auto) WeaponSys.fire();
+      } else if (e.button === 2) {
+        e.preventDefault();
+        if (Game.state.playing && WeaponSys.def().zoomFov) {
+          WeaponSys.zooming = true;
+        }
+      }
+    });
+    document.addEventListener("mouseup", e => {
+      if (e.button === 0) this.mouseDown = false;
+      if (e.button === 2) WeaponSys.zooming = false;
+    });
+    document.addEventListener("contextmenu", e => e.preventDefault());
+
+    document.addEventListener("wheel", e => {
+      if (!Game.state.playing) return;
+      WeaponSys.cycle(e.deltaY > 0 ? 1 : -1);
+    }, { passive: true });
+
+    document.addEventListener("pointerlockchange", () => {
+      const locked = document.pointerLockElement === Game.renderer.domElement;
+      if (locked && !Game.state.dead) {
+        Game.state.playing = true;
+        this.mouseDown = false;
+        UISys.showScreen(null);
+      } else if (!Game.state.dead && Game.state.started) {
+        Game.state.playing = false;
+        this.mouseDown = false;
+        WeaponSys.zooming = false;
+        UISys.setScope(false);
+        UISys.showScreen("overlayPause");
+      }
+    });
+
+    // Menüs
+    // Multiplayer-Menü (P2P über vierstelligen Code)
+    document.getElementById("btnMulti").addEventListener("click", () => {
+      NetSys.init();
+      UISys.showScreen("overlayNet");
+    });
+    document.getElementById("btnHostCreate").addEventListener("click", () => {
+      NetSys.host();
+      const cd = document.getElementById("codeDisplay");
+      if (cd) cd.textContent = NetSys.code || "…";
+    });
+    document.getElementById("btnJoin").addEventListener("click", () => {
+      NetSys.init();
+      NetSys.join(document.getElementById("codeInput").value);
+    });
+    // Direktverbindung ohne Broker (manuelles WebRTC-Signaling per Copy & Paste)
+    document.getElementById("btnManualHost").addEventListener("click", () => NetSys.manualHost());
+    document.getElementById("btnManualAccept").addEventListener("click", () => NetSys.manualAccept());
+
+    document.getElementById("btnNetBack").addEventListener("click", () => UISys.showScreen("overlayStart"));
+
+    // Klick ins Bild → Pointer-Lock (z. B. direkt nach MP-Verbindung, wenn
+    // kein Overlay mehr sichtbar ist)
+    document.addEventListener("click", () => {
+      if (!Game.state.started || Game.state.playing || Game.state.dead) return;
+      for (const id of ["overlayStart", "overlayPause", "overlayGameOver", "overlaySettings", "overlayNet"]) {
+        const el = document.getElementById(id);
+        if (el && el.style.display === "flex") return;
+      }
+      this.lockPointer();
+    });
+
+    // Spielfeld-Auswahl (Startmenü): Map sofort laden + Spawn zurücksetzen
+    for (const id of Object.keys(World.MAPS)) {
+      const btn = document.getElementById("btnMap_" + id);
+      if (!btn) continue;
+      btn.addEventListener("click", () => this.selectMap(id));
+    }
+
+    document.getElementById("btnStart").addEventListener("click", () => this.startGame());
+    document.getElementById("btnResume").addEventListener("click", () => this.lockPointer());
+    document.getElementById("btnRestart").addEventListener("click", () => this.startGame());
+    document.getElementById("btnRestartPause").addEventListener("click", () => this.startGame());
+    document.getElementById("btnSettingsStart").addEventListener("click", () => {
+      this._settingsReturn = "overlayStart";
+      UISys.showScreen("overlaySettings");
+    });
+    document.getElementById("btnSettingsPause").addEventListener("click", () => {
+      this._settingsReturn = "overlayPause";
+      UISys.showScreen("overlaySettings");
+    });
+    document.getElementById("btnSettingsBack").addEventListener("click", () => {
+      UISys.showScreen(this._settingsReturn);
+    });
+
+    window.addEventListener("resize", () => {
+      Game.camera.aspect = innerWidth / innerHeight;
+      Game.camera.updateProjectionMatrix();
+      Game.renderer.setSize(innerWidth, innerHeight);
+    });
+  },
+
+  /* Spielfeld wechseln: Welt neu aufbauen, Systeme zurücksetzen */
+  selectMap(id) {
+    if (!World.MAPS[id]) return;
+    Game.state.mapId = id;
+    World.loadMap(Game.scene, id);
+    for (const mid of Object.keys(World.MAPS)) {
+      const b = document.getElementById("btnMap_" + mid);
+      if (b && b.classList) b.classList.toggle("active", mid === id);
+    }
+    Player.reset();
+    EnemySys.reset();
+    Effects.reset();
+    WeaponSys.placePickups();     // Pickups der neuen Karte verteilen
+  },
+
+  switchByIndex(i) {
+    const order = ["pistol", "smg", "rifle", "shotgun", "sniper"];
+    if (WeaponSys.owned[order[i]]) WeaponSys.switchTo(order[i]);
+  },
+
+  lockPointer() {
+    const p = Game.renderer.domElement.requestPointerLock();
+    if (p && p.catch) p.catch(() => {});   // z. B. Browser-Sperre direkt nach Esc
+  },
+
+  /* ---------- Spielzustand ---------- */
+  startGame() {
+    AudioSys.init();
+    AudioSys.setVolume(Game.settings.volume);
+    AudioSys.ambientStart();
+
+    Game.state.started = true;
+    Game.state.dead = false;
+    Game.state.score = 0;
+    Game.state.kills = 0;
+    Game.state.elapsed = 0;
+    this._lastSecond = -1;
+
+    Player.reset();
+    WeaponSys.reset();
+    if (Game.state.mode !== "mp") EnemySys.reset();
+    Effects.reset();
+    UISys.updateHud();
+    this.lockPointer();
+  },
+
+  gameOver() {
+    // MP-Modus: kein Game Over, sondern Respawn nach 3 s
+    if (Game.state.mode === "mp" && typeof NetSys !== "undefined" && NetSys.active) {
+      Game.state.dead = true;
+      NetSys.onLocalDeath();
+      return;
+    }
+    Game.state.dead = true;
+    Game.state.playing = false;
+    document.exitPointerLock();
+    const isNew = UISys.submitScore(Game.state.score);
+    UISys.el.finalStats.innerHTML =
+      "Punkte: <b>" + Game.state.score + "</b> &nbsp;·&nbsp; Abschüsse: <b>" + Game.state.kills + "</b> &nbsp;·&nbsp; Zeit: <b>" +
+      document.getElementById("timeValue").textContent + "</b>";
+    UISys.el.newRecord.style.display = isNew ? "block" : "none";
+    if (isNew) UISys.el.bestScore.textContent = "Bestleistung: " + Game.state.score;
+    UISys.showScreen("overlayGameOver");
+  },
+
+  /* ---------- Ein Frame ---------- */
+  frame() {
+    const dt = Math.min(Game.clock.getDelta(), .05);
+
+    if (Game.state.playing && !Game.state.dead) {
+      Game.state.elapsed += dt;
+
+      // Eingabe → Bewegung
+      const k = Game.keys;
+      const moveInput = {
+        x: (k["KeyD"] ? 1 : 0) - (k["KeyA"] ? 1 : 0),
+        z: (k["KeyS"] ? 1 : 0) * -1 + (k["KeyW"] ? 1 : 0),
+      };
+      const moveAmount = Player.update(dt, moveInput);
+
+      // Waffen (Auto-Feuer bei gedrücktem Klick)
+      if (this.mouseDown && WeaponSys.def().auto) WeaponSys.fire();
+      WeaponSys.update(dt, Player.pos, moveAmount);
+
+      // Gegner (im MP-Modus keine KI-Gegner)
+      if (Game.state.mode !== "mp") EnemySys.update(dt, Game.camera.position);
+
+      // Zielfernrohr-Overlay nur bei echter Zoom-Waffe
+      const scoped = !!(WeaponSys.zooming && WeaponSys.def().zoomFov);
+      if (scoped !== this.lastScope) {
+        this.lastScope = scoped;
+        UISys.setScope(scoped);
+      }
+
+      // HUD-Tick (Zeit + Minimap gedrosselt)
+      const sec = Math.floor(Game.state.elapsed);
+      if (sec !== this._lastSecond) { this._lastSecond = sec; UISys.updateTime(); }
+      this._minimapTimer -= dt;
+      if (this._minimapTimer <= 0) {
+        this._minimapTimer = .1;
+        UISys.minimapUpdate(Player.pos, Game.state.yaw);
+      }
+    }
+
+    // Netzwerk auch im Todeszustand laufen lassen (Respawn-Timer in MP)
+    NetSys.update(dt);
+
+    Effects.update(dt);
+    World.updateEnv(dt, Game.camera);   // Wasser, Wolken, Himmel folgt Kamera
+
+    // Sonne + Schattenkamera folgen dem Spieler → Schatten überall auf der Karte
+    if (Game.sun && Game.state.playing) {
+      const p = Player.pos;
+      // auf Schatten-Texel einrasten → kein Flimmern der Schattenkanten beim Laufen
+      const snap = 150 / 2048;
+      const tx = Math.round(p.x / snap) * snap, tz = Math.round(p.z / snap) * snap;
+      Game.sun.position.set(tx, p.y, tz).addScaledVector(World.SUN_DIR, 120);
+      Game.sun.target.position.set(tx, p.y, tz);
+    }
+
+    // Screen-Shake als Offset auf den Kamerastandpunkt (akkumuliert nicht)
+    if (Effects.trauma > 0) {
+      Effects.shakeOffset(this._shakeTmp);
+      Game.camera.position.add(this._shakeTmp);
+    }
+
+    Game.renderer.render(Game.scene, Game.camera);
+  },
+};
+
+Main.start();

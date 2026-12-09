@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>HTML Shooter</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #05070a;
+    font-family: "Segoe UI", system-ui, Arial, sans-serif; user-select: none; }
+  canvas { display: block; }
+
+  /* ================= HUD ================= */
+  #hud { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 5; }
+
+  .panel {
+    position: absolute; color: #eef2f6; text-shadow: 0 1px 3px rgba(0,0,0,.8);
+    background: linear-gradient(160deg, rgba(14,18,26,.72), rgba(14,18,26,.5));
+    border: 1px solid rgba(255,255,255,.09); border-radius: 10px;
+    padding: 10px 16px; backdrop-filter: blur(6px);
+  }
+
+  /* Minimap oben links */
+  #minimapWrap { position: absolute; left: 20px; top: 20px; border-radius: 12px; overflow: hidden;
+    border: 1px solid rgba(255,255,255,.14); box-shadow: 0 4px 18px rgba(0,0,0,.45); }
+
+  /* Fadenkreuz */
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+  #crosshair i { position: absolute; background: rgba(255,255,255,.9); box-shadow: 0 0 3px rgba(0,0,0,.7); }
+  #crosshair .n { left: -1px; top: -13px; width: 2px; height: 8px; }
+  #crosshair .s { left: -1px; top: 5px;   width: 2px; height: 8px; }
+  #crosshair .w { top: -1px; left: -13px; height: 2px; width: 8px; }
+  #crosshair .e { top: -1px; left: 5px;   height: 2px; width: 8px; }
+  #crosshair::after { content: ""; position: absolute; left: -1.5px; top: -1.5px; width: 3px; height: 3px;
+    border-radius: 50%; background: rgba(255,255,255,.95); }
+
+  /* Treffermarker */
+  #hitmarker { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
+  #hitmarker span { position: absolute; width: 12px; height: 2.5px; background: #fff; border-radius: 2px;
+    box-shadow: 0 0 4px rgba(0,0,0,.8); }
+  #hitmarker span:nth-child(1) { transform: translate(-14px,-10px) rotate(45deg); }
+  #hitmarker span:nth-child(2) { transform: translate(2px,-10px) rotate(-45deg); }
+  #hitmarker span:nth-child(3) { transform: translate(-14px,8px) rotate(-45deg); }
+  #hitmarker span:nth-child(4) { transform: translate(2px,8px) rotate(45deg); }
+  #hitmarker.show { animation: hitmark .28s ease-out; }
+  #hitmarker.kill span { background: #ff4d4d; width: 16px; height: 3px; }
+  @keyframes hitmark {
+    0% { opacity: 1; transform: scale(1.5); }
+    100% { opacity: 0; transform: scale(.9); }
+  }
+
+  /* Schadensrichtungs-Anzeige */
+  #dmgIndicator { position: absolute; left: 50%; top: 50%; width: 280px; height: 280px;
+    border-radius: 50%; border: 4px solid transparent; border-top-color: rgba(255,50,50,.95);
+    opacity: 0; transition: opacity .9s ease-out; filter: drop-shadow(0 0 6px rgba(255,0,0,.6)); }
+  #dmgIndicator.show { opacity: 1; transition: none; }
+
+  /* Punkte oben rechts */
+  #scorePanel { right: 20px; top: 20px; text-align: right; font-size: 13px; line-height: 1.5; letter-spacing: .5px; }
+  #scoreValue { font-size: 30px; font-weight: 800; color: #ffd24d; display: block; line-height: 1.1; }
+  #scorePanel .sub { opacity: .85; }
+
+  /* Kill-Feed */
+  #killFeed { position: absolute; right: 20px; top: 130px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
+  .feedItem { color: #ffe9c9; background: rgba(14,18,26,.7); border-right: 3px solid #ff5252;
+    padding: 6px 12px; border-radius: 6px; font-size: 13.5px; text-shadow: 0 1px 2px #000;
+    animation: feedIn .2s ease-out; }
+  @keyframes feedIn { from { transform: translateX(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  /* Leben unten links */
+  #healthPanel { left: 20px; bottom: 20px; width: 280px; }
+  #healthTop { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 7px; }
+  #healthLabel { font-size: 12px; letter-spacing: 2px; opacity: .75; }
+  #healthValue { font-size: 26px; font-weight: 800; }
+  #healthBarBg { height: 13px; background: rgba(255,255,255,.12); border-radius: 7px; overflow: hidden; }
+  #healthBar { height: 100%; width: 100%; border-radius: 7px; transition: width .18s ease-out;
+    background: linear-gradient(90deg,#37d67a,#8fe388); box-shadow: 0 0 8px rgba(55,214,122,.5); }
+
+  /* Munition unten rechts */
+  #ammoPanel { right: 20px; bottom: 20px; text-align: right; min-width: 190px; }
+  #weaponName { font-size: 13px; letter-spacing: 2.5px; text-transform: uppercase; color: #ffd24d; margin-bottom: 2px; }
+  #ammoRow { display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; }
+  #ammoCount { font-size: 46px; font-weight: 800; line-height: 1; }
+  #reserveCount { font-size: 19px; opacity: .75; font-weight: 600; }
+  #reloadHint { font-size: 13px; color: #ffd24d; height: 17px; margin-top: 5px; letter-spacing: 1px; }
+
+  /* Toast */
+  #toast { position: absolute; left: 50%; bottom: 130px; transform: translateX(-50%) translateY(8px);
+    background: rgba(14,18,26,.85); border: 1px solid rgba(255,210,77,.4); color: #ffe9c9;
+    padding: 10px 22px; border-radius: 8px; font-size: 16px; opacity: 0; transition: all .25s ease-out; }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ================= Vollbild-Effekte ================= */
+  #damageFlash { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 6;
+    background: radial-gradient(ellipse at center, transparent 35%, rgba(255,10,10,.6) 100%);
+    transition: opacity .35s ease-out; }
+
+  #scopeOverlay { position: fixed; inset: 0; pointer-events: none; z-index: 7; opacity: 0; transition: opacity .12s;
+    background: radial-gradient(circle at 50% 50%, transparent 0 27%, rgba(0,0,0,.98) 28.5%); }
+  #scopeOverlay.visible { opacity: 1; }
+  #scopeOverlay::before, #scopeOverlay::after { content: ""; position: absolute; background: rgba(0,0,0,.85); }
+  #scopeOverlay::before { left: calc(50% - 27vh); top: 50%; width: 54vh; height: 1.5px; transform: translateY(-50%); }
+  #scopeOverlay::after { top: calc(50% - 27vw); left: 50%; height: 54vw; width: 1.5px; transform: translateX(-50%); }
+
+  /* ================= Overlays / Menüs ================= */
+  .overlay { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center;
+    justify-content: flex-start; gap: 18px; text-align: center; z-index: 10; color: #eef2f6;
+    background: radial-gradient(ellipse at 50% 30%, rgba(24,32,48,.88), rgba(5,7,10,.94));
+    backdrop-filter: blur(4px); overflow-y: auto; padding: 26px 14px; }
+  /* Inhalt zentrieren – aber in kleinen Fenstern scrollbar, damit der
+     "Spielen"-Button immer erreichbar bleibt (kein Clipping durch Centering) */
+  .overlay > :first-child { margin-top: auto; }
+  .overlay > :last-child { margin-bottom: auto; }
+
+  .overlay h1 { font-size: 56px; letter-spacing: 4px; text-transform: uppercase; font-weight: 800;
+    background: linear-gradient(180deg,#fff,#b9c4d4); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .overlay h1 span { background: linear-gradient(180deg,#ff7b6b,#c62828); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .overlay h2 { font-size: 34px; letter-spacing: 3px; text-transform: uppercase; }
+  .overlay p { max-width: 560px; line-height: 1.7; opacity: .85; font-size: 15.5px; }
+
+  #bestScore { color: #ffd24d; font-weight: 700; letter-spacing: 1px; min-height: 22px; }
+  #newRecord { display: none; color: #37d67a; font-size: 22px; font-weight: 800; letter-spacing: 2px;
+    text-shadow: 0 0 14px rgba(55,214,122,.6); }
+
+  .keysGrid { display: grid; grid-template-columns: auto auto; gap: 7px 22px; font-size: 14.5px;
+    background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08);
+    padding: 16px 26px; border-radius: 10px; text-align: left; }
+  .keysGrid b { color: #ffd24d; font-weight: 700; white-space: nowrap; }
+
+  .overlay button { cursor: pointer; border: none; border-radius: 9px; padding: 14px 46px;
+    font-size: 18px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; color: #fff;
+    background: linear-gradient(135deg,#ff6b52,#c62828); box-shadow: 0 4px 22px rgba(255,82,82,.35);
+    transition: transform .1s, box-shadow .1s; }
+  .overlay button:hover { transform: scale(1.05); box-shadow: 0 6px 28px rgba(255,82,82,.5); }
+  .overlay button.secondary { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2); box-shadow: none; }
+  .btnRow { display: flex; gap: 14px; }
+
+  /* Einstellungen */
+  .settingsBox { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1);
+    border-radius: 12px; padding: 26px 34px; display: flex; flex-direction: column; gap: 20px; min-width: 420px; }
+  .settingRow { display: grid; grid-template-columns: 170px 1fr 60px; align-items: center; gap: 14px; font-size: 15px; }
+  .settingRow label { text-align: left; opacity: .9; letter-spacing: .5px; }
+  .settingRow output { text-align: right; color: #ffd24d; font-weight: 700; }
+  input[type=range] { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 3px;
+    background: rgba(255,255,255,.18); outline: none; cursor: pointer; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 18px; height: 18px;
+    border-radius: 50%; background: linear-gradient(135deg,#ff6b52,#c62828); box-shadow: 0 2px 8px rgba(0,0,0,.5); }
+
+  #finalStats { font-size: 21px; line-height: 1.8; }
+  #finalStats b { color: #ffd24d; }
+
+  /* Multiplayer-Overlay */
+  .netBox { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1);
+    border-radius: 12px; padding: 24px 30px; display: flex; flex-direction: column; gap: 16px;
+    min-width: 460px; align-items: center; }
+  .netRow { display: flex; gap: 12px; align-items: center; justify-content: center; width: 100%; }
+  #codeDisplay { font-size: 52px; font-weight: 800; letter-spacing: 14px; color: #ffd24d;
+    text-shadow: 0 0 18px rgba(255,210,77,.45); min-height: 62px; }
+  #codeInput { width: 130px; font-size: 30px; font-weight: 800; letter-spacing: 10px; text-align: center;
+    color: #fff; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.25);
+    border-radius: 9px; padding: 10px 6px; outline: none; text-transform: uppercase; }
+  #codeInput:focus { border-color: #ffd24d; }
+  #netStatus { min-height: 24px; color: #9fd8a7; font-size: 15px; letter-spacing: .5px; max-width: 520px; }
+  .netHint { font-size: 13.5px; opacity: .65; line-height: 1.6; max-width: 480px; }
+  .netBox textarea { width: 100%; height: 74px; resize: vertical; font-family: Consolas, monospace;
+    font-size: 11.5px; color: #cfe0f0; background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.18);
+    border-radius: 8px; padding: 8px 10px; outline: none; }
+  .netBox textarea:focus { border-color: #ffd24d; }
+  .netSep { width: 100%; height: 1px; background: rgba(255,255,255,.12); margin: 4px 0; }
+
+  /* Spielfeld-Auswahl im Startmenü */
+  .mapRow { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; max-width: 1020px; }
+  .mapCard { cursor: pointer; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06);
+    color: #eef2f6; border-radius: 10px; padding: 10px 16px; display: flex; flex-direction: column;
+    gap: 3px; min-width: 168px; text-transform: none; letter-spacing: .3px; font-weight: 600;
+    font-size: 15px; box-shadow: none; transition: background .12s, border-color .12s; }
+  .mapCard b { font-size: 15.5px; letter-spacing: .5px; }
+  .mapCard span { font-size: 12px; opacity: .7; font-weight: 400; }
+  .mapRow .mapCard:hover { transform: none; background: rgba(255,255,255,.13);
+    box-shadow: 0 0 12px rgba(255,210,77,.25); }
+  .mapRow .mapCard.active { border-color: #ffd24d; background: rgba(255,210,77,.1);
+    box-shadow: 0 0 16px rgba(255,210,77,.3); }
+
+  /* Bild-Look: dezente Vignette über dem Canvas (ohne Pointer-Interferenz) */
+  #vignette { position: fixed; inset: 0; pointer-events: none; z-index: 5;
+    background: radial-gradient(ellipse at center, transparent 58%, rgba(4,6,10,.42) 100%); }
+
+  /* Kleine Fenster: Startmenü kompakter, damit alles (inkl. "Spielen") sichtbar bleibt */
+  @media (max-height: 840px) {
+    .overlay h1 { font-size: 42px; }
+    .overlay p { font-size: 14px; line-height: 1.55; }
+    .keysGrid { font-size: 13px; gap: 5px 18px; padding: 12px 20px; }
+    .mapCard { min-width: 150px; padding: 8px 12px; }
+    .overlay button { padding: 12px 38px; font-size: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="vignette"></div>
+
+<!-- ================= HUD ================= -->
+<div id="hud">
+  <div id="minimapWrap"><canvas id="minimapCanvas" width="170" height="170"></canvas></div>
+
+  <div id="crosshair"><i class="n"></i><i class="s"></i><i class="w"></i><i class="e"></i></div>
+  <div id="hitmarker"><span></span><span></span><span></span><span></span></div>
+  <div id="dmgIndicator"></div>
+
+  <div class="panel" id="scorePanel">
+    PUNKTE
+    <span id="scoreValue">0</span>
+    <span class="sub">Abschüsse: <b id="killValue">0</b> &nbsp;·&nbsp; Zeit: <b id="timeValue">00:00</b></span>
+  </div>
+  <div id="killFeed"></div>
+
+  <div class="panel" id="healthPanel">
+    <div id="healthTop"><span id="healthLabel">LEBEN</span><span id="healthValue">100</span></div>
+    <div id="healthBarBg"><div id="healthBar"></div></div>
+  </div>
+
+  <div class="panel" id="ammoPanel">
+    <div id="weaponName">Pistole</div>
+    <div id="ammoRow"><span id="ammoCount">12</span><span id="reserveCount">/ ∞</span></div>
+    <div id="reloadHint"></div>
+  </div>
+
+  <div id="toast"></div>
+</div>
+
+<div id="damageFlash"></div>
+<div id="scopeOverlay"></div>
+
+<!-- ================= Start ================= -->
+<div class="overlay" id="overlayStart">
+  <h1>HTML <span>Shooter</span></h1>
+  <p>Die Stadt ist gefallen. Kämpfe dich durch drei Areale, sammle bessere Waffen und
+     überlebe so lange wie möglich. Die Roboter werden mit jedem Abschuss zahlreicher.</p>
+  <div id="bestScore"></div>
+  <div class="keysGrid">
+    <b>W A S D</b><span>Bewegen</span>
+    <b>Maus</b><span>Umsehen</span>
+    <b>Klick / halten</b><span>Schießen (Halbschockler: Klick)</span>
+    <b>R</b><span>Nachladen</span>
+    <b>Shift</b><span>Sprinten</span>
+    <b>Leertaste</b><span>Springen</span>
+    <b>1–5 / Rad / Q</b><span>Waffe wechseln</span>
+    <b>Rechtsklick</b><span>Zielen (Gewehr/Scharfschütze)</span>
+    <b>Esc</b><span>Pause</span>
+  </div>
+  <div class="mapRow" id="mapRow">
+    <button class="mapCard active" id="btnMap_stadt"><b>🏘️ Stadt</b><span>Wohnblocks, Läden &amp; Industriegebiet</span></button>
+    <button class="mapCard" id="btnMap_downtown"><b>🏙️ Downtown</b><span>New York: Skyline, Taxis &amp; Treppenhäuser</span></button>
+    <button class="mapCard" id="btnMap_jungle"><b>🌴 Dschungel</b><span>Vietnam: dichter Urwald &amp; Reisfelder</span></button>
+    <button class="mapCard" id="btnMap_alps"><b>⛰️ Alpen</b><span>Hochgebirge, Serpentinen &amp; Gipfel</span></button>
+  </div>
+  <div class="btnRow">
+    <button id="btnStart">Spielen</button>
+    <button id="btnMulti" class="secondary">Multiplayer (P2P)</button>
+    <button id="btnSettingsStart" class="secondary">Einstellungen</button>
+  </div>
+</div>
+
+<!-- ================= Multiplayer (P2P) ================= -->
+<div class="overlay" id="overlayNet">
+  <h2>Multiplayer <span style="color:#ffd24d">P2P</span></h2>
+  <p>Der Host erstellt einen <b>vierstelligen Code</b> und gibt ihn weiter. Der Gast gibt den
+     Code ein – danach läuft die Verbindung direkt zwischen den Browsern (WebRTC).</p>
+  <div class="netBox">
+    <div id="codeDisplay"></div>
+    <div class="netRow">
+      <button id="btnHostCreate">Raum erstellen</button>
+      <input id="codeInput" maxlength="4" inputmode="numeric" placeholder="Code">
+      <button id="btnJoin" class="secondary">Beitreten</button>
+    </div>
+    <div id="netStatus"></div>
+    <div class="netHint">Signaling über öffentliche MQTT-Broker (anonym) – Spieldaten laufen
+      direkt P2P. Für die Verbindung wird Internet benötigt; der Singleplayer bleibt offline.</div>
+  </div>
+  <div class="netBox">
+    <b style="letter-spacing:1px;">Direktverbindung (ohne Broker)</b>
+    <div class="netHint" style="text-align:left;">Reines WebRTC ohne dritten Dienst: Der Host erstellt einen
+      Verbindungscode und sendet ihn dem Gast (irgendwie, z. B. Chat). Der Gast fügt ihn ein,
+      bekommt einen Antwort-Code zurück und sendet ihn an den Host – danach läuft alles
+      direkt zwischen den Geräten.</div>
+    <textarea id="manualOut" readonly placeholder="Verbindungscode erscheint hier – komplett kopieren …"></textarea>
+    <textarea id="manualIn" placeholder="Verbindungscode der anderen Seite hier einfügen …"></textarea>
+    <div class="netRow">
+      <button id="btnManualHost">Code erstellen (Host)</button>
+      <button id="btnManualAccept" class="secondary">Verbinden</button>
+    </div>
+  </div>
+  <button id="btnNetBack" class="secondary">Zurück</button>
+</div>
+
+<!-- ================= Pause ================= -->
+<div class="overlay" id="overlayPause">
+  <h2>Pause</h2>
+  <p>Klicke auf „Weiter“, um zurück ins Gefecht.</p>
+  <div class="btnRow">
+    <button id="btnResume">Weiter</button>
+    <button id="btnRestartPause" class="secondary">Neustart</button>
+    <button id="btnSettingsPause" class="secondary">Einstellungen</button>
+  </div>
+</div>
+
+<!-- ================= Game Over ================= -->
+<div class="overlay" id="overlayGameOver">
+  <h2 style="color:#ff6b52">Game Over</h2>
+  <div id="newRecord">★ NEUE BESTLEISTUNG ★</div>
+  <div id="finalStats"></div>
+  <button id="btnRestart">Nochmal</button>
+</div>
+
+<!-- ================= Einstellungen ================= -->
+<div class="overlay" id="overlaySettings">
+  <h2>Einstellungen</h2>
+  <div class="settingsBox">
+    <div class="settingRow">
+      <label for="setSens">Maus-Sensitivität</label>
+      <input type="range" id="setSens" min="0.3" max="2" step="0.05">
+      <output id="setSensValue">100%</output>
+    </div>
+    <div class="settingRow">
+      <label for="setFov">Sichtfeld (FOV)</label>
+      <input type="range" id="setFov" min="60" max="100" step="1">
+      <output id="setFovValue">75°</output>
+    </div>
+    <div class="settingRow">
+      <label for="setVolume">Lautstärke</label>
+      <input type="range" id="setVolume" min="0" max="1" step="0.05">
+      <output id="setVolumeValue">80%</output>
+    </div>
+  </div>
+  <button id="btnSettingsBack" class="secondary">Zurück</button>
+</div>
+
+<!-- ================= Skripte (offline, klassische Skripte) ================= -->
+<script src="vendor/three.min.js"></script>
+<script src="js/core.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/effects.js"></script>
+<script src="js/world.js"></script>
+<script src="js/weapons.js"></script>
+<script src="js/enemies.js"></script>
+<script src="js/player.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/net.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,224 @@
+"use strict";
+
+/* UI: HUD (Leben, Munition, Waffe, Punkte), Minimap, Kill-Feed, Toasts,
+   Treffermarker, Schadensrichtungs-Anzeige, Zielfernrohr-Overlay, Menüs,
+   Einstellungen und Highscore (localStorage mit Fallback). */
+
+const UISys = {
+  el: {}, minimapCtx: null, _lastHud: {}, _feedCount: 0, _toastTimer: null,
+  highScore: 0, settingsAvailable: true,
+
+  init() {
+    const $ = id => document.getElementById(id);
+    this.el = {
+      hud: $("hud"), healthBar: $("healthBar"), healthValue: $("healthValue"),
+      weaponName: $("weaponName"), ammoCount: $("ammoCount"), reserveCount: $("reserveCount"),
+      reloadHint: $("reloadHint"), scoreValue: $("scoreValue"), killValue: $("killValue"), timeValue: $("timeValue"),
+      hitmarker: $("hitmarker"), killFeed: $("killFeed"), toast: $("toast"),
+      dmgIndicator: $("dmgIndicator"), damageFlash: $("damageFlash"), scope: $("scopeOverlay"),
+      minimap: $("minimapCanvas"), bestScore: $("bestScore"), finalStats: $("finalStats"), newRecord: $("newRecord"),
+    };
+    this.minimapCtx = this.el.minimap.getContext("2d");
+
+    // Highscore laden
+    try { this.highScore = parseInt(localStorage.getItem("htmlshooter_highscore") || "0", 10) || 0; } catch (e) { this.settingsAvailable = false; }
+    if (this.el.bestScore) this.el.bestScore.textContent = this.highScore > 0 ? ("Bestleistung: " + this.highScore) : "";
+
+    // Einstellungen laden + Slider binden
+    try {
+      const s = JSON.parse(localStorage.getItem("htmlshooter_settings") || "null");
+      if (s && typeof s === "object") Object.assign(Game.settings, s);
+    } catch (e) { /* Fallback: Standardwerte */ }
+
+    const bindSlider = (id, key, fmt) => {
+      const slider = $(id), label = $(id + "Value");
+      if (!slider) return;
+      slider.value = Game.settings[key];
+      if (label) label.textContent = fmt ? fmt(Game.settings[key]) : Game.settings[key];
+      slider.addEventListener("input", () => {
+        Game.settings[key] = parseFloat(slider.value);
+        if (label) label.textContent = fmt ? fmt(Game.settings[key]) : slider.value;
+        if (key === "volume") AudioSys.setVolume(Game.settings.volume);
+        this.saveSettings();
+      });
+    };
+    bindSlider("setSens", "sens", v => Math.round(v * 100) + "%");
+    bindSlider("setFov", "fov", v => Math.round(v) + "°");
+    bindSlider("setVolume", "volume", v => Math.round(v * 100) + "%");
+
+    this.updateHud();
+    this.updateWeaponHud();
+  },
+
+  saveSettings() {
+    if (!this.settingsAvailable) return;
+    try { localStorage.setItem("htmlshooter_settings", JSON.stringify(Game.settings)); } catch (e) { /* egal */ }
+  },
+
+  getHighScore() { return this.highScore; },
+
+  submitScore(score) {
+    const isNew = score > this.highScore;
+    if (isNew) {
+      this.highScore = score;
+      try { localStorage.setItem("htmlshooter_highscore", String(score)); } catch (e) { /* egal */ }
+    }
+    return isNew;
+  },
+
+  /* ---------- HUD ---------- */
+  updateHud() {
+    if (!this.el.healthBar) return;   // noch nicht initialisiert
+    const hp = Math.max(0, Math.round(Player.hp));
+    if (this._lastHud.hp !== hp) {
+      this.el.healthBar.style.width = hp + "%";
+      this.el.healthValue.textContent = hp;
+      this.el.healthBar.style.background = hp > 50
+        ? "linear-gradient(90deg,#37d67a,#8fe388)"
+        : hp > 25 ? "linear-gradient(90deg,#e6b93c,#ffd24d)"
+        : "linear-gradient(90deg,#d63737,#ff6b6b)";
+      this._lastHud.hp = hp;
+    }
+    this.el.scoreValue.textContent = Game.state.score;
+    this.el.killValue.textContent = Game.state.kills;
+  },
+
+  updateWeaponHud() {
+    if (!this.el.weaponName) return;   // noch nicht initialisiert
+    const info = WeaponSys.ammoInfo();
+    this.el.weaponName.textContent = info.name;
+    this.el.ammoCount.textContent = info.ammo;
+    this.el.reserveCount.textContent = "/ " + info.reserve;
+    this._lastHud.ammo = -1;   // erzwingt Update bei nächstem Schuss
+  },
+
+  updateTime() {
+    const t = Math.floor(Game.state.elapsed);
+    const mm = String(Math.floor(t / 60)).padStart(2, "0");
+    const ss = String(t % 60).padStart(2, "0");
+    this.el.timeValue.textContent = mm + ":" + ss;
+  },
+
+  /* ---------- Treffermarker ---------- */
+  showHitmarker(kill) {
+    const hm = this.el.hitmarker;
+    hm.classList.remove("show", "kill");
+    void hm.offsetWidth;               // Reflow → Animation neu starten
+    hm.classList.add("show");
+    if (kill) hm.classList.add("kill");
+  },
+
+  /* ---------- Kill-Feed ---------- */
+  killFeed(text) {
+    const div = document.createElement("div");
+    div.className = "feedItem";
+    div.textContent = text;
+    this.el.killFeed.appendChild(div);
+    while (this.el.killFeed.children.length > 6) this.el.killFeed.removeChild(this.el.killFeed.firstChild);
+    setTimeout(() => { if (div.parentNode) div.remove(); }, 3800);
+  },
+
+  /* ---------- Toast ---------- */
+  toast(text) {
+    const t = this.el.toast;
+    t.textContent = text;
+    t.classList.add("show");
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => t.classList.remove("show"), 1800);
+  },
+
+  /* ---------- Schadensrichtungs-Anzeige ---------- */
+  damageIndicator(angleRad) {
+    const d = this.el.dmgIndicator;
+    d.style.transform = "translate(-50%,-50%) rotate(" + (angleRad * 180 / Math.PI) + "deg)";
+    d.classList.remove("show");
+    void d.offsetWidth;
+    d.classList.add("show");
+    setTimeout(() => d.classList.remove("show"), 90);   // danach ausgeblendet (CSS-Transition)
+    // roter Bildschirmblitz
+    const f = this.el.damageFlash;
+    f.style.opacity = ".9";
+    setTimeout(() => f.style.opacity = "0", 130);
+  },
+
+  /* ---------- Zielfernrohr ---------- */
+  setScope(on) {
+    this.el.scope.classList.toggle("visible", on);
+    document.getElementById("crosshair").style.display = on ? "none" : "";
+  },
+
+  /* ---------- Screens ---------- */
+  showScreen(name) {
+    for (const id of ["overlayStart", "overlayPause", "overlayGameOver", "overlaySettings", "overlayNet"]) {
+      const el = document.getElementById(id);
+      if (el) el.style.display = (id === name) ? "flex" : "none";
+    }
+    this.el.hud.style.display = (name === null && Game.state.started && !Game.state.dead) ? "block" : "none";
+  },
+
+  /* ---------- Minimap ---------- */
+  minimapUpdate(playerPos, yaw) {
+    const ctx = this.minimapCtx;
+    const S = this.el.minimap.width;          // Canvas ist quadratisch
+    const viewMeters = 150;                   // sichtbarer Bereich in Metern
+    const scale = S / viewMeters;
+    const px = x => (x - playerPos.x) * scale + S / 2;
+    const pz = z => (z - playerPos.z) * scale + S / 2;
+
+    ctx.clearRect(0, 0, S, S);
+    ctx.fillStyle = "rgba(16,20,26,.82)";
+    ctx.fillRect(0, 0, S, S);
+
+    // Gebäude/Strukturen
+    for (const r of World.minimapRects) {
+      const x0 = px(r.x - r.w / 2), z0 = pz(r.z - r.d / 2);
+      const w = r.w * scale, h = r.d * scale;
+      if (x0 > S || z0 > S || x0 + w < 0 || z0 + h < 0) continue;
+      ctx.fillStyle = r.c || "#7c848e";
+      ctx.globalAlpha = .75;
+      ctx.fillRect(x0, z0, Math.max(1.5, w), Math.max(1.5, h));
+    }
+    ctx.globalAlpha = 1;
+
+    // Pickups
+    for (const p of WeaponSys.pickups) {
+      if (!p.active) continue;
+      const x = px(p.group.position.x), y = pz(p.group.position.z);
+      if (x < -4 || y < -4 || x > S + 4 || y > S + 4) continue;
+      ctx.fillStyle = p.kind === "weapon" ? "#ffc94d" : p.kind === "ammo" ? "#8fd66a" : "#ff6b6b";
+      ctx.beginPath();
+      ctx.arc(x, y, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Gegner (nur wenn gesichtet oder nah)
+    for (const e of EnemySys.enemies) {
+      if (e.state !== "alive") continue;
+      const dx = e.group.position.x - playerPos.x, dz = e.group.position.z - playerPos.z;
+      const d2 = dx * dx + dz * dz;
+      if (!e.alerted && d2 > 45 * 45) continue;
+      const x = px(e.group.position.x), y = pz(e.group.position.z);
+      ctx.fillStyle = e.typeId === "heavy" ? "#ff8c3a" : "#ff4d4d";
+      ctx.beginPath();
+      ctx.arc(x, y, e.typeId === "heavy" ? 4 : 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Spieler (Dreieck in Blickrichtung)
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    ctx.save();
+    ctx.translate(S / 2, S / 2);
+    ctx.rotate(Math.atan2(fz, fx));
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.moveTo(7, 0); ctx.lineTo(-5, -4.5); ctx.lineTo(-5, 4.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Rahmen
+    ctx.strokeStyle = "rgba(255,255,255,.25)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, S - 2, S - 2);
+  },
+};
