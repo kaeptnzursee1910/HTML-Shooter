@@ -38,7 +38,8 @@ const Player = {
 
   /* Schaden vom Gegner aus (fromPos für Schadensrichtungs-Anzeige) */
   damage(amount, fromPos) {
-    if (Game.state.dead || !Game.state.playing) return;
+    // Im Multiplayer schützt das Pausenmenü nicht (sonst unverwundbar per Esc)
+    if (Game.state.dead || (!Game.state.playing && Game.state.mode !== "mp")) return;
     amount = Math.round(amount);
     this.hp -= amount;
     AudioSys.hurt();

@@ -75,6 +75,8 @@ const Main = {
     document.addEventListener("keydown", e => {
       Game.keys[e.code] = true;
       if (e.code === "Space") e.preventDefault();
+      // Rangliste im Multiplayer (gedrückt halten)
+      if (e.code === "Tab" && typeof NetSys !== "undefined" && NetSys.active) { e.preventDefault(); NetSys.showScoreboard(true); }
       if (!Game.state.playing) return;
       const def = WeaponSys.def();
       switch (e.code) {
@@ -87,7 +89,10 @@ const Main = {
         case "KeyQ": WeaponSys.cycle(-1); break;
       }
     });
-    document.addEventListener("keyup", e => Game.keys[e.code] = false);
+    document.addEventListener("keyup", e => {
+      Game.keys[e.code] = false;
+      if (e.code === "Tab" && typeof NetSys !== "undefined") NetSys.showScoreboard(false);
+    });
 
     document.addEventListener("mousemove", e => {
       if (!Game.state.playing || document.pointerLockElement !== Game.renderer.domElement) return;

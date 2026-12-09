@@ -796,37 +796,42 @@ const World = {
     this.house2List.push({ cx, cz, w, d, face: opts.face || "S", stX: stX0 + stW / 2, stZ1, lvl2 });
   },
 
+  /* ---------- Treppenhauskern eines Turms (Südostecke) ----------
+     Der Kern ist ein eigener, ummauerter Schacht an der Ostwand: Flucht A
+     (Westband, steigt nach Norden) → Podest (volle Kernbreite, +floorH/2) →
+     Flucht B (Ostband, steigt nach Süden). Südlich der Treppen liegt auf jeder
+     Etage ein Vorraum mit Tür nach Westen in die Etagenräume. */
+  _towerCore(cx, cz, w, d, t) {
+    const steps = 7, stW = 1.35, stD = .34, coreW = 3.9;
+    const x1 = cx + w / 2 - t, x0 = x1 - coreW;            // Kern-Innenkanten (x)
+    const innerS = cz + d / 2 - t, innerN = cz - d / 2 + t, innerW = cx - w / 2 + t;
+    const stXA = x0 + .15, stXB = x1 - .15 - stW;          // Westkanten der Fluchten
+    const zA0 = innerS - 2.3;                              // Fußende Flucht A (Stufenmitte)
+    const zL0 = zA0 - steps * stD;                         // Nordkante Lauf A / Südkante Podest
+    const holeZ0 = zL0 - 1.15, holeZ1 = zA0 - .05;         // Deckenöffnung (nur im Kern)
+    const wallZ = holeZ0 - t / 2;                          // Nordwand Kern = Trennwand der Etage
+    const doorZ = innerS - 1.15;                           // Kerntür (Mitte, z) im Vorraum
+    return { steps, stW, stD, coreW, x0, x1, innerS, innerN, innerW, stXA, stXB, zA0, zL0, holeZ0, holeZ1, wallZ, doorZ };
+  },
+
   /* ---------- Wendeltreppe eines Etagenwechsels (für buildTower) ----------
-     Flucht A (Westband, steigt nach Norden) → Landing (volle Innenbreite,
-     +floorH/2) → Flucht B (Ostband, steigt wieder nach Süden) → Etage oben.
-     Die Stufen sind schmale Trittplatten: So bleibt unter der gestapelten
-     Treppe der nächsten Etage genug Kopffreiheit (resolve() würde sonst
-     überlaufende Stufenboxen wie eine Kette nach Norden schieben). */
+     Schmale Trittplatten: So bleibt unter der gestapelten Treppe der nächsten
+     Etage genug Kopffreiheit. */
   _towerStairs(scene, cx, cz, w, d, t, floorH, slabT, by) {
-    const steps = 7, rise = floorH / (steps * 2);     // ~0.21 m – begehbar
-    const stW = 1.35, stD = .34;
-    const innerS = cz + d / 2 - t;                    // Südinnenwand
-    const stXA = cx - w / 2 + t + .15;                // Westkante Flucht A
-    const stXB = cx + w / 2 - t - .15 - stW;          // Westkante Flucht B
-    const zA0 = innerS - 2.3;                         // Fußende Flucht A (Stufenmitte)
-    const zL0 = zA0 - steps * stD;                    // Nordkante Lauf A / Südlandung
+    const C = this._towerCore(cx, cz, w, d, t);
+    const steps = C.steps, rise = floorH / (steps * 2);   // ~0.21 m – begehbar
+    const stW = C.stW, stD = C.stD;
+    const o = { collide: true, blocker: true, shootTarget: true };
     // Flucht A: Trittplatten steigen nach Norden (-z), von by auf by+floorH/2
     for (let j = 0; j < steps; j++) {
-      const top = (j + 1) * rise;
-      this.addBox(scene, this.MAT.concrete, stW, .14, stD,
-        stXA + stW / 2, by + top - .07, zA0 - j * stD,
-        { collide: true, blocker: true, shootTarget: true });
+      this.addBox(scene, this.MAT.concrete, stW, .14, stD, C.stXA + stW / 2, by + (j + 1) * rise - .07, C.zA0 - j * stD, o);
     }
-    // Landing: volle Innenbreite, Oberkante = by + floorH/2
-    this.addBox(scene, this.MAT.concrete, w - 2 * t, slabT, .95,
-      cx, by + floorH / 2 - slabT / 2, zL0 - .475,
-      { collide: true, blocker: true, shootTarget: true });
+    // Podest: volle Kernbreite, Oberkante = by + floorH/2
+    this.addBox(scene, this.MAT.concrete, C.coreW, slabT, .95, (C.x0 + C.x1) / 2, by + floorH / 2 - slabT / 2, C.zL0 - .475, o);
     // Flucht B: Trittplatten steigen nach Süden (+z), von by+floorH/2 auf by+floorH
     for (let j = 0; j < steps; j++) {
-      const top = floorH / 2 + (j + 1) * rise;
       this.addBox(scene, this.MAT.concrete, stW, .14, stD,
-        stXB + stW / 2, by + top - .07, zL0 + stD / 2 + j * stD,
-        { collide: true, blocker: true, shootTarget: true });
+        C.stXB + stW / 2, by + floorH / 2 + (j + 1) * rise - .07, C.zL0 + stD / 2 + j * stD, o);
     }
   },
 
@@ -846,17 +851,12 @@ const World = {
     this.buildings.push({ cx, cz, w, d, face: opts.face || "S" });
     this.minimapRects.push({ x: cx, z: cz, w, d, c: "#6e7887" });
 
-    /* ----- Treppenhaus-Geometrie: Wendeltreppe (pro Etagenwechsel identisch,
-       gestapelt). Schacht-Öffnung in den Decken über beiden Fluchten + Landing. */
-    const steps = 7, rise = floorH / (steps * 2);     // ~0.21 m – begehbar
-    const stW = 1.35, stD = .34;
-    const innerS = cz + d / 2 - t;                    // Südinnenwand
-    const stXA = cx - w / 2 + t + .15;                // Westkante Flucht A
-    const stXB = cx + w / 2 - t - .15 - stW;          // Westkante Flucht B
-    const zA0 = innerS - 2.3;                         // Fußende Flucht A (Stufenmitte)
-    const zL0 = zA0 - steps * stD;                    // Nordkante Lauf A / Südlandung
-    const holeX0 = stXA - .15, holeX1 = stXB + stW + .15;
-    const holeZ0 = zL0 - 1.15, holeZ1 = zA0 - .05;
+    /* ----- Treppenhaus: ummauerter Kern in der Südostecke (siehe _towerCore).
+       Etage = zwei Räume: Südraum (mit Kerntür) und Nordraum (über Tür in der
+       Trennwand), beide auf jeder Etage vom Treppenhaus aus erreichbar. */
+    const C = this._towerCore(cx, cz, w, d, t);
+    const { stW, stXA, stXB, zA0, innerS, innerN, innerW, x0, x1, holeZ0, holeZ1, wallZ, doorZ } = C;
+    const roomDoorX = (innerW + x0) / 2 - 1.2;                      // Tür in der Trennwand (Westteil)
 
     // Fenster grobmaschig entlang einer Wandlänge (Performance: wenige
     // Öffnungen → weniger Segmente/Rahmen pro Turm)
@@ -902,6 +902,15 @@ const World = {
       // Wendeltreppe zur nächsten Etage (außer über der obersten)
       if (f < floors - 1) this._towerStairs(scene, cx, cz, w, d, t, floorH, slabT, by);
 
+      // Treppenhauswände: Nordwand des Kerns läuft als Trennwand der Etage
+      // von Westwand bis Ostwand durch (Tür zum Nordraum im Westteil);
+      // Westwand des Kerns mit Tür vom Vorraum in den Südraum.
+      const dw = 1.3;
+      this.buildWallRun(scene, innerW, wallZ, x1, wallZ, floorH, t * .7, this.MAT.plaster,
+        [{ c: roomDoorX - innerW, w: dw, b: 0, top: 2.3 }], { baseY: by });
+      this.buildWallRun(scene, x0 - t * .35, wallZ, x0 - t * .35, innerS, floorH, t * .7, this.MAT.plaster,
+        [{ c: doorZ - wallZ, w: 1.4, b: 0, top: 2.3 }], { baseY: by });
+
       // Einrichtung: EG Büro (Theke+Regal), Obergeschosse abwechselnd Schreibtisch
       if (f === 0) {
         this.addCounter(scene, cx - w * .15, cz + d * (faceN ? -.3 : .3), by, Math.min(2.4, w * .3), .7, .95);
@@ -914,25 +923,22 @@ const World = {
       }
     }
 
-    /* ----- Decken (Etagenböden 1..floors-1): Süd- + Nordstreifen; der Schacht
-       über beiden Treppfluchten + Landing bleibt offen (Kopffreiheit). ---- */
+    /* ----- Decken (Etagenböden 1..floors-1): ganze Etage begehbar, offen ist
+       nur der Schacht im Treppenhauskern über beiden Fluchten + Podest. ---- */
+    const SO = { collide: true, blocker: true, shootTarget: true };
+    const slabParts = (y, ext) => {
+      const wx0 = innerW - ext, n0 = innerN - ext, s1 = innerS + ext, e1 = x1 + ext;
+      this.addBox(scene, this.MAT.concrete, x0 - wx0, slabT, s1 - n0, (wx0 + x0) / 2, y, (n0 + s1) / 2, SO);        // Westteil (Räume)
+      this.addBox(scene, this.MAT.concrete, e1 - x0, slabT, s1 - holeZ1, (x0 + e1) / 2, y, (holeZ1 + s1) / 2, SO);  // Vorraum im Kern
+      this.addBox(scene, this.MAT.concrete, e1 - x0, slabT, holeZ0 - n0, (x0 + e1) / 2, y, (n0 + holeZ0) / 2, SO);  // Nordraum-Ostteil
+    };
+    const railMid = (y) => this.addBox(scene, this.MAT.metalDark, stXB - .25 - (stXA + stW + .25), 1.05, .12,
+      (stXA + stW + .25 + stXB - .25) / 2, y + .525, holeZ1 + .06, SO);
     for (let lvl = 1; lvl < floors; lvl++) {
-      const slabY = lvl * floorH - slabT / 2;
-      // Südstreifen (Ankunfts-/Abgangsbereich der Wendeltreppe)
-      this.addBox(scene, this.MAT.concrete, holeX1 - holeX0, slabT, innerS - holeZ1,
-        (holeX0 + holeX1) / 2, slabY, (holeZ1 + innerS) / 2, { collide: true, blocker: true, shootTarget: true });
-      // Nordstreifen
-      this.addBox(scene, this.MAT.concrete, holeX1 - holeX0, slabT, holeZ0 - (cz - d / 2 + t),
-        (holeX0 + holeX1) / 2, slabY, (cz - d / 2 + t + holeZ0) / 2, { collide: true, blocker: true, shootTarget: true });
-      // Geländer Nordkante des Schachts (volle Breite – blockiert nichts)
-      this.addBox(scene, this.MAT.metalDark, holeX1 - holeX0, 1.05, .12,
-        (holeX0 + holeX1) / 2, lvl * floorH + .525, holeZ0 - .06,
-        { collide: true, blocker: true, shootTarget: true });
-      // Geländer Südstreifen-Kante nur MITTEN zwischen den Treppfluchten
+      slabParts(lvl * floorH - slabT / 2, 0);
+      // Geländer Vorraum-Kante nur MITTEN zwischen den Fluchten
       // (Westkante = Abgang Flucht A, Ostkante = Ankunft Flucht B → frei)
-      this.addBox(scene, this.MAT.metalDark, stXB - .25 - (stXA + stW + .25), 1.05, .12,
-        (stXA + stW + .25 + stXB - .25) / 2, lvl * floorH + .525, holeZ1 + .06,
-        { collide: true, blocker: true, shootTarget: true });
+      railMid(lvl * floorH);
     }
 
     /* ----- Dach mit Attika ---- */
@@ -942,10 +948,13 @@ const World = {
       // (Platten wie bei den Decken, nur mit .35-Überstand bis zur Attika)
       const rx0 = cx - w / 2 - .35, rx1 = cx + w / 2 + .35;
       const rz0 = cz - d / 2 - .35, rz1 = cz + d / 2 + .35;
-      this.addBox(scene, this.MAT.roofGrey, rx1 - rx0, .3, rz1 - holeZ1,
-        (rx0 + rx1) / 2, roofY + .15, (holeZ1 + rz1) / 2, { collide: true, blocker: true, shootTarget: true });
-      this.addBox(scene, this.MAT.roofGrey, rx1 - rx0, .3, holeZ0 - rz0,
-        (rx0 + rx1) / 2, roofY + .15, (rz0 + holeZ0) / 2, { collide: true, blocker: true, shootTarget: true });
+      this.addBox(scene, this.MAT.roofGrey, x0 - rx0, .3, rz1 - rz0, (rx0 + x0) / 2, roofY + .15, cz, SO);
+      this.addBox(scene, this.MAT.roofGrey, rx1 - x0, .3, rz1 - holeZ1, (x0 + rx1) / 2, roofY + .15, (holeZ1 + rz1) / 2, SO);
+      this.addBox(scene, this.MAT.roofGrey, rx1 - x0, .3, holeZ0 - rz0, (x0 + rx1) / 2, roofY + .15, (rz0 + holeZ0) / 2, SO);
+      // Absturzsicherung um die Dachluke (Nord- + Westkante, Mitte Süd)
+      this.addBox(scene, this.MAT.metalDark, x1 - x0, 1.05, .12, (x0 + x1) / 2, roofY + .3 + .525, holeZ0 - .06, SO);
+      this.addBox(scene, this.MAT.metalDark, .12, 1.05, holeZ1 - holeZ0, x0 - .06, roofY + .3 + .525, (holeZ0 + holeZ1) / 2, SO);
+      railMid(roofY + .3);
       // Letzte Wendeltreppe: von der obersten Etage aufs Dach
       this._towerStairs(scene, cx, cz, w, d, t, floorH, slabT, (floors - 1) * floorH);
     } else {
@@ -1009,7 +1018,8 @@ const World = {
     this.pickupSpots.push({ x: cx + w * .25, z: cz - d * .15, type: kinds[this.buildings.length % 3] });
 
     // Treppen-Referenz für Tests (Fußende Flucht A der ersten Wendeltreppe)
-    this.house2List.push({ cx, cz, w, d, face: opts.face || "S", stX: stXA + stW / 2, stZ1: zA0, lvl2: floorH });
+    this.house2List.push({ cx, cz, w, d, face: opts.face || "S", stX: stXA + stW / 2, stZ1: zA0, lvl2: floorH,
+                           xB: stXB + stW / 2, coreX0: x0, doorZ, wallZ, roomDoorX });
   },
 
   /* ---------- Props: parkende Autos & Roller ---------- */

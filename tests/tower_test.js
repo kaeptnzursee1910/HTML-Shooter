@@ -84,7 +84,7 @@ src += `
     for (; k < 450 && Player.pos.z > zLand; k++) { Player.hp = 100; Main.frame(); }
     // Phase 2: über die Landing nach Osten zur Flucht B (Blick +x → yaw=-π/2)
     Game.state.yaw = -Math.PI / 2;
-    const xTarget = t.cx + t.w / 2 - 1.6;        // Mitte des Ostbands
+    const xTarget = t.xB;                        // Mitte des Ostbands (Flucht B)
     for (; k < 900 && Player.pos.x < xTarget; k++) { Player.hp = 100; Main.frame(); }
     // Phase 3: Flucht B südwärts hinauf bis Etage 1 (Blick +z → yaw=π)
     Game.state.yaw = Math.PI;
@@ -94,9 +94,25 @@ src += `
     Game.keys["KeyW"] = false;
 
     const onLvl1 = Math.abs(Player.pos.y - t.lvl2) < .2;
+    const outOfHole = Player.pos.z > t.stZ1 + .3 && Math.abs(Player.pos.x - t.cx) < t.w / 2;
+
+    // Phase 5: im Vorraum zur Kerntür (nordwärts bis doorZ), dann westwärts
+    // durch die Tür in den Südraum und durch die Trennwandtür in den Nordraum
+    Game.keys["KeyW"] = true;
+    Game.state.yaw = 0;
+    for (k = 0; k < 120 && Player.pos.z > t.doorZ; k++) { Player.hp = 100; Main.frame(); }
+    Game.state.yaw = Math.PI / 2;
+    for (k = 0; k < 300 && Player.pos.x > t.roomDoorX; k++) { Player.hp = 100; Main.frame(); }
+    const inSouthRoom = Player.pos.x < t.coreX0 - 1 && Math.abs(Player.pos.y - t.lvl2) < .2;
+    Game.state.yaw = 0;
+    for (k = 0; k < 200 && Player.pos.z > t.wallZ - 2; k++) { Player.hp = 100; Main.frame(); }
+    Game.keys["KeyW"] = false;
+    const inNorthRoom = Player.pos.z < t.wallZ - 1 && Math.abs(Player.pos.y - t.lvl2) < .2;
+    check(inSouthRoom && inNorthRoom, "Turm (" + t.cx.toFixed(0) + "," + t.cz.toFixed(0) + ") Räume der Etage 1 vom Treppenhaus erreichbar"
+      + (inSouthRoom ? "" : " – Südraum NICHT") + (inNorthRoom ? "" : " – Nordraum NICHT")
+      + " pos=(" + Player.pos.x.toFixed(1) + "," + Player.pos.y.toFixed(1) + "," + Player.pos.z.toFixed(1) + ")");
     // Auf dem Südstreifen: südlich der Schacht-Kante (stZ1 = Fußende Flucht A)
-    const outOfHole = Player.pos.z > t.stZ1 + .3
-      && Math.abs(Player.pos.x - t.cx) < t.w / 2;
+
     if (onLvl1 && outOfHole) climbed++;
     check(onLvl1, "Turm (" + t.cx.toFixed(0) + "," + t.cz.toFixed(0) + ") Etage 1 erreicht – y="
       + Player.pos.y.toFixed(2) + " Soll≈" + t.lvl2 + ", pos=(" + Player.pos.x.toFixed(1)
