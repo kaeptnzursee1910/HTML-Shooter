@@ -292,7 +292,7 @@ src += `
         "manualAccept meldet sich bei ungültigem Code (kein Crash)");
 
   // Zustandsnachricht erzeugt einen Fernspieler-Avatar
-  NetSys._onState({ t: "st", x: 12.5, y: 0, z: -8.25, yaw: .5, pitch: 0, hp: 80, w: "rifle" }, "testpeer");
+  NetSys._onState({ t: "st", from: "testpeer", x: 12.5, y: 0, z: -8.25, yaw: .5, pitch: 0, hp: 80, w: "rifle" });
   check(!!NetSys.peers.testpeer && NetSys.peers.testpeer.tx === 12.5 && !!NetSys.peers.testpeer.group,
         "Fernspieler-Zustand erzeugt Avatar + Zielposition");
 
