@@ -29,13 +29,13 @@
 
 ## Vorgehen
 
-### Phase 0 – Repo aufsetzen *(braucht deine Freigabe zum Pushen)*
+### Phase 0 – Repo aufsetzen ✅ erledigt
 1. `git init` im Projektordner, `.gitignore` (Debug-Dateien `_dbg.js`, `tests/_debug_tower.js`, `.claude/`).
 2. Erster Commit = aktueller Stand inkl. der neuen Maps.
 3. Push auf `main` des leeren GitHub-Repos.
 4. Danach Arbeit auf einem Branch `multiplayer`, Ergebnis als Pull Request.
 
-### Phase 1 – Multiplayer spielbar machen (P2P bleibt)
+### Phase 1 – Multiplayer spielbar machen (P2P bleibt) ✅ umgesetzt (Branch `multiplayer`, Test `tests/net_test.js`)
 - **Map-Sync:** Host sendet beim Verbinden `{t:'cfg', map, mode, limits}`; Gast lädt dieselbe Map, Map-Wahl ist für Gäste gesperrt.
 - **Spielernamen:** Namensfeld im MP-Menü (localStorage), Übertragung per `hello`.
 - **Kills & Scoreboard:** Opfer meldet `{t:'kill', by, wid, head}`; alle führen Kills/Tode; Kill-Feed-Einträge; Rangliste auf **Tab**.
