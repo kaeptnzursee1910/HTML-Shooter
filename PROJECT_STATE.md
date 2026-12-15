@@ -27,7 +27,8 @@ Stand: 2026-12-09d · Projekt: HTML Egoshooter (offline, Three.js r128 lokal) ·
 - Robustheit: Host-Code-Kollision → bis 5 Neuversuche; `_keepAlive` meldet den Host nach Vermittler-Abbruch neu an; Gast-Timeout 20 s + 1 Wiederholung bei `peer-unavailable`; ICE-`failed/closed` beendet die Verbindung; Gast landet bei Hostverlust im MP-Menü.
 - ICE: STUN (Google, Metered) + PeerJS-TURN; optional eigener Metered-TURN im MP-Menü (localStorage, nicht im Code). Modi auto/direct/relay.
 - Tests: `tests/peer_test.js` (Fake-PeerJS im Speicher: Multi-Gast, Weiterleitung, voll, Abbruch, TURN-Config).
-- Offen: echter Zwei-Geräte-Test (NAT/Mobilfunk); `st`-Updates laufen über den zuverlässigen Kanal (ggf. später separater unreliable-Kanal).
+- **Positionsupdates 60 Hz** (`NET_STATE_HZ`) auf **eigenem Kanal**: Gast öffnet nach dem Haupt-Kanal eine zweite PeerJS-Verbindung (`label:'state'`, `reliable:false` = ungeordnet), der Host hängt sie an den Gast (`dc.attachState`). Nur `t:'st'` geht dorthin (mit Sequenznummer `q`, veraltete Pakete werden verworfen); fällt der Kanal aus, läuft `st` über den zuverlässigen. Host-Upload ≈ 60 × Spieler² × ~130 B (8 Spieler ≈ 3,5 Mbit/s).
+- Offen: echter Zwei-Geräte-Test (NAT/Mobilfunk). PeerJS erlaubt kein `maxRetransmits:0`; der Kanal ist ungeordnet, aber mit Wiederholung.
 
 ## (Historie, 2026-12-09b): Multiplayer P2P (Infrastruktur) – Signaling-Teil überholt, siehe oben
 - **`js/net.js` (NetSys):** Direktes P2P über WebRTC-DataChannels; Verbindung nur mit **vierstelligem Raumcode** (Host generiert via `genCode()`, Gast gibt ihn ein).

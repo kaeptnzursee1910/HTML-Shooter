@@ -29,8 +29,9 @@ class FakePeer extends Emitter {
       registry.set(this.id, this); this.emit("open", this.id);
     });
   }
-  connect(id) {
+  connect(id, opts) {
     const mine = new Conn(id), theirs = new Conn(this.id);
+    mine.label = theirs.label = (opts && opts.label) || "main"; mine.reliable = (opts && opts.reliable) !== false;
     mine.other = theirs; theirs.other = mine;
     setImmediate(() => {
       const t = registry.get(id);
@@ -105,6 +106,19 @@ async function until(f, ms = 2000) { const t = Date.now(); while (!f() && Date.n
   check(!guests[0].log.game.some(m => m.t === "x"), "…aber nicht ihn selbst zurück");
   H._send({ t: "y" });
   check(await until(() => guests.every(g => g.log.game.some(m => m.t === "y"))), "Host-Broadcast erreicht alle Gäste");
+
+  // Positionsupdates laufen über den eigenen Kanal, Rest über den zuverlässigen
+  await until(() => guests.every(g => g._dc.state && g._dc.state.readyState === "open") && H._guests.every(g => g.dc.state));
+  check(guests.every(g => g._dc.state) && H._guests.every(g => g.dc.state && g.dc.state.conn.label === "state" && !g.dc.state.conn.reliable),
+        "Jeder Gast hat einen eigenen unzuverlässigen Zustandskanal");
+  const sent = [];
+  for (const g of guests) { const o = g._dc.state.send; g._dc.state.send = s => { sent.push(JSON.parse(s).t); o.call(g._dc.state, s); }; }
+  guests[0]._send({ t: "st", q: 1, x: 1 }); guests[0]._send({ t: "chat" });
+  check(sent.join() === "st", "„st“ geht über den Zustandskanal, andere Nachrichten nicht");
+  check(await until(() => guests[2].log.game.some(m => m.t === "st")), "Zustand erreicht andere Gäste über den Host");
+  guests[1]._dc.state.close();
+  guests[1]._send({ t: "st", q: 2 });
+  check(await until(() => H.log.game.some(m => m.t === "st" && m.q === 2)), "Fällt der Zustandskanal aus, greift der zuverlässige Kanal");
 
   // Voller Raum: bis 8 Spieler inkl. Host
   const more = [];

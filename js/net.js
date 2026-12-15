@@ -17,7 +17,7 @@
      aktiv und ist komplett optionbar (typeof-Guards in anderen Modulen).
 
    Protokoll (JSON über den DataChannel):
-     st  Zustand   {t:'st', x,y,z, yaw,pitch, hp, w}          (NET_STATE_HZ, 30 Hz)
+     st  Zustand   {t:'st', x,y,z, yaw,pitch, hp, w}          (NET_STATE_HZ, 60 Hz, eigener unzuverlässiger Kanal)
      sh  Schuss    {t:'sh', wid, o:[x,y,z], d:[dx,dy,dz]}      (Hitscan-Validierung beim Empfänger)
      hi  Treffer   {t:'hi', to, dmg, head}                     (Bestätigung an den Schützen → Score)
      hello Vorstellung {t:'hello', name, k, d, re}              (Name + Bilanz; re = Antwort)
@@ -27,7 +27,7 @@
      bye           Spieler hat die Runde verlassen {t:'bye', id} */
 
 const NET_PREFIX = "htmlshooter-v1-";       // Peer-ID = Präfix + Raumcode
-const NET_STATE_HZ = 30;                    // Positionsupdates pro Sekunde (Host-Upload ≈ Hz × Spieler²)
+const NET_STATE_HZ = 60;                    // Positionsupdates pro Sekunde (Host-Upload ≈ Hz × Spieler²)
 const NET_MAX_PLAYERS = 8;                  // inkl. Host
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
@@ -42,7 +42,7 @@ const NetSys = {
 
   _peer: null,                              // PeerJS-Peer (Vermittlung)
   _pc: null, _dc: null, _guests: [],        // Gast: _dc zum Host; Host: eine DC pro Gast
-  _stateTimer: 0, _pingTimer: 0, _respawnTimer: 0,
+  _stateTimer: 0, _stateSeq: 0, _pingTimer: 0, _respawnTimer: 0,
   peers: {},                                 // id -> {group, parts, tx,tz,tyaw, hp, lastSeen}
   stats: {},                                 // id -> {name, k, d}  (inkl. eigener Eintrag)
   name: "",
@@ -127,12 +127,13 @@ const NetSys = {
     const dc = {
       conn, readyState: conn.open ? "open" : "connecting",
       send(s) { conn.send(s); },
-      close() { dc.readyState = "closed"; try { conn.close(); } catch (e) {} },
+      close() { dc.readyState = "closed"; try { conn.close(); } catch (e) {} if (dc.state) dc.state.close(); },
     };
     const lost = () => {
       if (dc.readyState === "closed") return;
       dc.readyState = "closed";
       try { conn.close(); } catch (e) {}
+      if (dc.state) dc.state.close();
       if (dc.onclose) dc.onclose();
     };
     const opened = () => {
@@ -328,6 +329,13 @@ const NetSys = {
   },
 
   _acceptConn(conn) {
+    // Zweite Verbindung eines schon verbundenen Gasts: Kanal nur für Positionsupdates
+    if (conn.label === "state") {
+      const g = this._guests.find(x => x.id === conn.peer);
+      if (g && g.dc.attachState) g.dc.attachState(this._wrapConn(conn));
+      else { const c = () => { try { conn.close(); } catch (e) {} }; if (conn.open) c(); else conn.on("open", c); }
+      return;
+    }
     // Beitritt läuft über open: erst dann ist klar, ob noch Platz ist
     if (this._guests.length + 1 >= NET_MAX_PLAYERS) {
       const reject = () => {
@@ -371,6 +379,12 @@ const NetSys = {
       };
       conn.on("open", prevOpen);
       this._wireDataChannel(dc, "host");
+      // Positionsupdates auf eigenem, ungeordnetem Kanal: ein verlorenes Paket blockiert nichts
+      conn.on("open", () => {
+        if (this._dc === dc && !this._peer.destroyed) {
+          dc.attachState(this._wrapConn(p.connect(NET_PREFIX + code, { reliable: false, serialization: "raw", label: "state" })));
+        }
+      });
     });
     p.on("error", e => {
       if (done) {
@@ -413,6 +427,11 @@ const NetSys = {
       }
     };
     if (!this.isHost) this._dc = dc;
+    dc.attachState = (sc) => {
+      dc.state = sc;
+      sc.onmessage = (ev) => dc.onmessage(ev);
+      sc.onclose = () => { if (dc.state === sc) dc.state = null; };   // Rückfall auf den zuverlässigen Kanal
+    };
     dc.onmessage = (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
       if (!m || typeof m !== "object" || typeof m.from !== "string" || m.from === this.peerId) return;
@@ -420,20 +439,26 @@ const NetSys = {
       // Host leitet Nachrichten an alle anderen Gäste weiter (Star-Topologie)
       if (this.isHost) {
         for (const g of this._guests) {
-          if (g.id !== guestId && g.dc.readyState === "open") g.dc.send(ev.data);
+          if (g.id !== guestId) this._sendVia(g, ev.data, m.t === "st");
         }
       }
       this._onGameMsg(m, guestId);
     };
   },
 
+  /* Senden über den Zustandskanal (falls offen), sonst über den zuverlässigen */
+  _sendVia(g, s, fast) {
+    const dc = g.dc || g;
+    const ch = fast && dc.state && dc.state.readyState === "open" ? dc.state : dc;
+    if (ch.readyState === "open") { try { ch.send(s); } catch (e) {} }
+  },
   _send(obj) {
     obj.from = this.peerId;
-    const s = JSON.stringify(obj);
+    const s = JSON.stringify(obj), fast = obj.t === "st";
     if (this.isHost) {
-      for (const g of this._guests) if (g.dc.readyState === "open") g.dc.send(s);
-    } else if (this._dc && this._dc.readyState === "open") {
-      this._dc.send(s);
+      for (const g of this._guests) this._sendVia(g, s, fast);
+    } else if (this._dc) {
+      this._sendVia(this._dc, s, fast);
     }
   },
 
@@ -477,9 +502,9 @@ const NetSys = {
 
     this._stateTimer -= dt;
     if (this._stateTimer <= 0) {
-      this._stateTimer = 1 / NET_STATE_HZ;
+      this._stateTimer = Math.max(0, this._stateTimer + 1 / NET_STATE_HZ);   // Rest mitnehmen → stabiler Takt
       this._send({
-        t: "st",
+        t: "st", q: this._stateSeq = (this._stateSeq + 1) | 0,
         x: +Player.pos.x.toFixed(2), y: +Player.pos.y.toFixed(2), z: +Player.pos.z.toFixed(2),
         yaw: +Game.state.yaw.toFixed(3), pitch: +Game.state.pitch.toFixed(3),
         hp: Player.hp, w: WeaponSys.current,
@@ -540,6 +565,11 @@ const NetSys = {
     if (![m.x, m.y, m.z, m.yaw].every(Number.isFinite)) return;
     let p = this.peers[id];
     if (!p) p = this.peers[id] = this._addAvatar(id);
+    // Ungeordneter Kanal: veraltete Pakete verwerfen (Nummer zählt hoch, Wrap/Neustart wird toleriert)
+    if (Number.isInteger(m.q)) {
+      if (p.lastQ !== undefined && m.q <= p.lastQ && p.lastQ - m.q < 100000) return;
+      p.lastQ = m.q;
+    }
     // Erstkontakt oder Respawn/Teleport: hart setzen statt quer über die Karte gleiten
     if (Math.hypot(m.x - p.group.position.x, m.z - p.group.position.z) > 8 || p.groundY === undefined) {
       p.group.position.set(m.x, m.y, m.z); p.groundY = m.y;
@@ -717,7 +747,7 @@ const NetSys = {
 
   /* ---------- Avatar-Animation (Laufen, Schießen, Umfallen) ---------- */
   _animateAvatar(p, dt) {
-    const g = p.group, k = Math.min(1, dt * 18);   // schnellere Glättung passend zu 30 Hz
+    const g = p.group, k = Math.min(1, dt * 22);   // schnelle Glättung passend zu 60 Hz
     const ox = g.position.x, oz = g.position.z;
     g.position.x += (p.tx - g.position.x) * k;
     g.position.z += (p.tz - g.position.z) * k;
