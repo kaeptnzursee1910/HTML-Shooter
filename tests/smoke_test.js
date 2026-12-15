@@ -272,12 +272,9 @@ src += `
   NetSys.init();
   check(/^[0-9]{4}$/.test(NetSys.genCode()), "Raumcode ist vierstellig");
 
-  // MQTT-Paket-Encoding/Decoding: PUBLISH-Rundlauf (pong → Latenzmessung)
-  const pubFrame = NetSys._encPublish("htmlshooter/mp/1234/sig",
-    JSON.stringify({ t: "pong", to: NetSys.peerId, ts: Date.now() - 42 }));
-  check(pubFrame[0] === 0x30, "PUBLISH-Paket hat korrekten Header (0x30)");
+  // Ping/Pong misst Latenz (Spielprotokoll, transportunabhängig)
   NetSys.latency = 0;
-  NetSys._onMqttFrame(pubFrame);
+  NetSys._onGameMsg({ t: "pong", to: NetSys.peerId, ts: Date.now() - 42, from: "x" }, "x");
   check(NetSys.latency >= 35 && NetSys.latency <= 60,
         "Ping/Pong misst Latenz (" + NetSys.latency + " ms)");
 

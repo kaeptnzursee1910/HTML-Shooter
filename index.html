@@ -289,11 +289,28 @@
       <button id="btnJoin" class="secondary">Beitreten</button>
     </div>
     <div id="netStatus"></div>
-    <div class="netHint">Signaling über öffentliche MQTT-Broker (anonym) – Spieldaten laufen
-      direkt P2P. Für die Verbindung wird Internet benötigt; der Singleplayer bleibt offline.</div>
+    <div class="netHint">Bis zu 8 Spieler. Der Vermittlungsserver (PeerJS) tauscht nur den
+      Verbindungsaufbau aus – Spieldaten laufen direkt P2P, bei strengem NAT/Mobilfunk über einen
+      Relay-Server. Der Singleplayer bleibt offline.</div>
+    <details style="margin-top:8px;">
+      <summary style="cursor:pointer;opacity:.8;">Verbindungs-Einstellungen</summary>
+      <div class="netRow">
+        <label for="netMode" style="opacity:.75;">Weg</label>
+        <select id="netMode">
+          <option value="auto">Automatisch (direkt, sonst Relay)</option>
+          <option value="direct">Nur direkt (P2P)</option>
+          <option value="relay">Immer über Server (Relay)</option>
+        </select>
+      </div>
+      <div class="netRow">
+        <input id="turnUser" placeholder="TURN-Benutzer (optional, metered.ca)" autocomplete="off">
+        <input id="turnPass" type="password" placeholder="TURN-Passwort" autocomplete="off">
+        <button id="btnTurnSave" class="secondary">Speichern</button>
+      </div>
+    </details>
   </div>
   <div class="netBox">
-    <b style="letter-spacing:1px;">Direktverbindung (ohne Broker)</b>
+    <b style="letter-spacing:1px;">Direktverbindung (ohne Server, 2 Spieler)</b>
     <div class="netHint" style="text-align:left;">Reines WebRTC ohne dritten Dienst: Der Host erstellt einen
       Verbindungscode und sendet ihn dem Gast (irgendwie, z. B. Chat). Der Gast fügt ihn ein,
       bekommt einen Antwort-Code zurück und sendet ihn an den Host – danach läuft alles
@@ -352,6 +369,7 @@
 
 <!-- ================= Skripte (offline, klassische Skripte) ================= -->
 <script src="vendor/three.min.js"></script>
+<script src="vendor/peerjs.min.js"></script>
 <script src="js/core.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/effects.js"></script>

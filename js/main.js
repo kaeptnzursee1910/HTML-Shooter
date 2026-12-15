@@ -146,9 +146,10 @@ const Main = {
       UISys.showScreen("overlayNet");
     });
     document.getElementById("btnHostCreate").addEventListener("click", () => {
-      NetSys.host();
+      NetSys.init();
       const cd = document.getElementById("codeDisplay");
-      if (cd) cd.textContent = NetSys.code || "…";
+      if (cd) cd.textContent = "…";
+      NetSys.host(code => { if (cd) cd.textContent = code; });
     });
     document.getElementById("btnJoin").addEventListener("click", () => {
       NetSys.init();
@@ -157,6 +158,18 @@ const Main = {
     // Direktverbindung ohne Broker (manuelles WebRTC-Signaling per Copy & Paste)
     document.getElementById("btnManualHost").addEventListener("click", () => NetSys.manualHost());
     document.getElementById("btnManualAccept").addEventListener("click", () => NetSys.manualAccept());
+
+    // Verbindungsweg + optionaler TURN-Zugang (bleibt nur in diesem Browser gespeichert)
+    const modeSel = document.getElementById("netMode"), tu = document.getElementById("turnUser"), tp = document.getElementById("turnPass");
+    if (modeSel) {
+      modeSel.value = NetSys.getMode();
+      const k = NetSys.getTurnKey(); if (k) { tu.value = k.user; tp.value = k.pass; }
+      modeSel.addEventListener("change", () => NetSys.setMode(modeSel.value));
+      document.getElementById("btnTurnSave").addEventListener("click", () => {
+        NetSys.setTurnKey(tu.value.trim(), tp.value.trim());
+        NetSys._setStatus(tu.value.trim() && tp.value.trim() ? "TURN-Zugang gespeichert." : "TURN-Zugang entfernt.");
+      });
+    }
 
     document.getElementById("btnNetBack").addEventListener("click", () => UISys.showScreen("overlayStart"));
 

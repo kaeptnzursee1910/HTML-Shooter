@@ -45,8 +45,8 @@ Ein kompletter 3D-Egoshooter (Three.js), der **komplett offline** per Doppelklic
 - **Einstellungen** (Maus-Sensitivität, FOV, Lautstärke) und **Highscore**, beides in `localStorage` persistiert.
 - **Audio:** komplett synthetisch per WebAudio (waffenspezifische Schüsse, Schritte, Wind-Ambient, Stereo-Panorama für Gegnerschüsse).
 - **Multiplayer (P2P, optional):** Im Startmenü „Multiplayer (P2P)“ – zwei Verbindungswege:
-  - **4-stelliger Code:** Host erstellt einen Code, Gast gibt ihn ein; der Handshake läuft über öffentliche MQTT-Broker (anonym).
-  - **Direktverbindung ohne Broker:** Reines WebRTC per Copy-&-Paste – Host erzeugt einen Verbindungscode, Gast antwortet mit einem Antwort-Code; danach keine dritten Dienste mehr.
+  - **4-stelliger Code (PeerJS):** Host erstellt einen Code, Gäste geben ihn ein (bis 8 Spieler). PeerJS vermittelt nur den Handshake, Spieldaten laufen direkt P2P; hinter strengem NAT/Mobilfunk springt automatisch ein TURN-Relay ein. Unter „Verbindungs-Einstellungen“ lassen sich der Weg (automatisch / nur direkt / immer Relay) und ein eigener TURN-Zugang (z. B. metered.ca) einstellen. Der Host bleibt nach Netzaussetzern automatisch beim Vermittler angemeldet, Beitritt wird einmal wiederholt.
+  - **Direktverbindung ohne Server (2 Spieler):** Reines WebRTC per Copy-&-Paste – Host erzeugt einen Verbindungscode, Gast antwortet mit einem Antwort-Code; danach keine dritten Dienste mehr.
   In beiden Fällen laufen die Spieldaten **direkt zwischen den Browsern** (WebRTC DataChannel). Der Host bestimmt die Karte (Gäste laden sie automatisch). Mitspieler erscheinen als animierte Avatare mit Namen, ihre Schüsse sind mit Tracer und Raumklang sichtbar/hörbar und werden beim Empfänger per Hitscan validiert (keine Treffer durch Wände). Abschüsse landen im Kill-Feed, **Tab** zeigt die Rangliste; Tod → Respawn nach 3 s an einem Punkt fern der Gegner. Für den MP-Modus wird Internet benötigt – der Singleplayer bleibt vollständig offline.
 
 ## Projektstruktur
@@ -62,7 +62,8 @@ js/weapons.js       – Waffen, Viewmodelle, Pickups
 js/enemies.js       – Gegnermodelle + KI
 js/player.js        – Bewegung, Schaden
 js/ui.js            – HUD, Menüs, Einstellungen
-js/net.js           – Multiplayer P2P (WebRTC + MQTT-Signaling, 4-stelliger Code)
+js/net.js           – Multiplayer P2P (WebRTC via PeerJS, 4-stelliger Code, TURN-Rückfall)
+vendor/peerjs.min.js – PeerJS 1.5.4 (MIT)
 js/main.js          – Setup, Eingaben, Hauptschleife
 tests/smoke_test.js – Headless-Test (node tests/smoke_test.js)
 tests/door_test.js    – Begehbarkeit + Treppe/Balkon (node tests/door_test.js)

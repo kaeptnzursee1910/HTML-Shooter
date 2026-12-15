@@ -21,7 +21,15 @@ Stand: 2026-12-09d · Projekt: HTML Egoshooter (offline, Three.js r128 lokal) ·
 - **UI:** Startmenü `.mapRow` mit 4 Kacheln (`btnMap_<id>`, Klasse `active`); `Main.selectMap(id)` lädt sofort + setzt Player/Enemy/Effects/Pickups zurück. `Player.reset()` nutzt `World.MAPS[Game.state.mapId].spawn`.
 - **Tests:** smoke_test lädt JEDE Map und prüft Gebäude/Kollider (<9000), flachen Spawn, Pickups ≥8, Spieler-Spawn; Downtown-Treppen ≥10. Stadt-Checks (Kugeln/Türme) laufen vor dem Map-Loop auf der unveränderten Stadt.
 
-## Neu (2026-12-09b): Multiplayer P2P (Infrastruktur)
+## Neu (2026-12-15): Netzwerk-Transport auf PeerJS umgestellt (nach Vorbild Horizon Rush)
+- MQTT-Signaling und die Einzel-`_pc` (Gast 2 überschrieb Gast 1) sind weg. Jetzt: `vendor/peerjs.min.js`, Peer-ID = `htmlshooter-v1-<Code>`, **eine Verbindung pro Gast**, bis 8 Spieler (`NET_MAX_PLAYERS`), volle Räume bekommen `{t:'full'}`.
+- `_wrapConn()` kapselt die PeerJS-Verbindung als dc-Interface → `_wireDataChannel` und Spielprotokoll unverändert. Serialisierung `raw` (Strings).
+- Robustheit: Host-Code-Kollision → bis 5 Neuversuche; `_keepAlive` meldet den Host nach Vermittler-Abbruch neu an; Gast-Timeout 20 s + 1 Wiederholung bei `peer-unavailable`; ICE-`failed/closed` beendet die Verbindung; Gast landet bei Hostverlust im MP-Menü.
+- ICE: STUN (Google, Metered) + PeerJS-TURN; optional eigener Metered-TURN im MP-Menü (localStorage, nicht im Code). Modi auto/direct/relay.
+- Tests: `tests/peer_test.js` (Fake-PeerJS im Speicher: Multi-Gast, Weiterleitung, voll, Abbruch, TURN-Config).
+- Offen: echter Zwei-Geräte-Test (NAT/Mobilfunk); `st`-Updates laufen über den zuverlässigen Kanal (ggf. später separater unreliable-Kanal).
+
+## (Historie, 2026-12-09b): Multiplayer P2P (Infrastruktur) – Signaling-Teil überholt, siehe oben
 - **`js/net.js` (NetSys):** Direktes P2P über WebRTC-DataChannels; Verbindung nur mit **vierstelligem Raumcode** (Host generiert via `genCode()`, Gast gibt ihn ein).
   - Signaling: handgemachter **Minimal-MQTT-Client** (v3.1.1, QoS 0) über öffentliche Broker (`NET_BROKERS`: HiveMQ, EMQX; Fallback-Kette). Topic = `htmlshooter/mp/<code>/h|sig`. **Achtung: MQTT-Strings sind UTF-8** (`_encStr` mit TextEncoder), PUBLISH-Typ ist 3 (nicht 9=SUBACK).
   - Topologie: Star – Host ist Relay-Hub für Gäste; SDP/ICE via Broker, Spieldaten direkt P2P. STUN: Google.

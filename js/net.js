@@ -1,13 +1,18 @@
 "use strict";
 
-/* NetSys: Direktes P2P-Multiplayer über WebRTC-DataChannels, Verbindung nur
-   mit einem vierstelligen Raumcode (den der Host kennt und weitergibt).
+/* NetSys: P2P-Multiplayer über WebRTC-DataChannels, Verbindung mit einem
+   vierstelligen Raumcode (den der Host kennt und weitergibt).
 
    Architektur:
-   - Signaling (SDP/ICE-Austausch) läuft über öffentliche MQTT-Broker
-     (anonym, kein Account, kein eigener Server) – Topic = der 4-stellige Code.
-   - Nach dem Handshake fließen alle Spieldaten DIREKT zwischen den Browsern
-     (WebRTC DataChannel). Der Host ist additionally Relay-Hub für weitere Gäste.
+   - Verbindungsaufbau über PeerJS (vendor/peerjs.min.js): der Code ist Teil der
+     Peer-ID, der Vermittlungsserver tauscht nur SDP/ICE aus. Jeder Gast hat eine
+     eigene Verbindung zum Host (bis NET_MAX_PLAYERS), Host-Anmeldung wird nach
+     Netzaussetzern automatisch erneuert, Beitritt versucht es zweimal.
+   - STUN + TURN-Rückfall (hinter Mobilfunk/strengem NAT); eigener TURN-Zugang
+     und Verbindungsweg sind im MP-Menü einstellbar.
+   - Nach dem Handshake fließen alle Spieldaten DIREKT zwischen den Browsern.
+     Der Host ist Relay-Hub für weitere Gäste (Stern-Topologie).
+   - Ohne jeden Dienst geht es per Copy & Paste (manueller Code, 2 Spieler).
    - Singleplayer bleibt vollständig offline; dieses Modul wird nur im MP-Modus
      aktiv und ist komplett optionbar (typeof-Guards in anderen Modulen).
 
@@ -21,10 +26,10 @@
      ping/pong     Latenzmessung
      bye           Spieler hat die Runde verlassen {t:'bye', id} */
 
-const NET_BROKERS = [
-  "wss://broker.hivemq.com:8884/mqtt",
-  "wss://broker.emqx.io:8084/mqtt",
-];
+const NET_PREFIX = "htmlshooter-v1-";       // Peer-ID = Präfix + Raumcode
+const NET_MAX_PLAYERS = 8;                  // inkl. Host
+const NET_KEY_STORE = "htmlshooter_turn";
+const NET_MODE_STORE = "htmlshooter_conn_mode";
 
 const NetSys = {
   active: false,          // MP-Sitzung läuft
@@ -34,9 +39,8 @@ const NetSys = {
   connected: false,
   latency: 0,
 
-  _ws: null, _brokerIdx: 0, _pktId: 1,
-  _pc: null, _dc: null, _guests: [],       // Host: eine DC pro Gast
-  _pendingIce: [],                          // ICE-Kandidaten vor DC-Open puffern
+  _peer: null,                              // PeerJS-Peer (Vermittlung)
+  _pc: null, _dc: null, _guests: [],        // Gast: _dc zum Host; Host: eine DC pro Gast
   _stateTimer: 0, _pingTimer: 0, _respawnTimer: 0,
   peers: {},                                 // id -> {group, parts, tx,tz,tyaw, hp, lastSeen}
   stats: {},                                 // id -> {name, k, d}  (inkl. eigener Eintrag)
@@ -62,25 +66,137 @@ const NetSys = {
   _clean(n) { return String(n || "?").replace(/[\u0000-\u001f<>]/g, "").slice(0, 14) || "?"; },
   nameOf(id) { return id === this.peerId ? this.name : (this.stats[id] ? this.stats[id].name : id.toUpperCase()); },
 
+  /* ================= Verbindungsaufbau über PeerJS =================
+     PeerJS vermittelt nur den WebRTC-Handshake (Code → Peer-ID); die Spieldaten
+     laufen danach direkt zwischen den Browsern. Jeder Gast bekommt eine eigene
+     Verbindung zum Host (Stern-Topologie, bis zu NET_MAX_PLAYERS Spieler). */
+
   genCode() { return String(Util.randInt(1000, 9999)); },
 
-  /* ================= Direktverbindung ohne Broker (manuelles Signaling) =====
-     Reines WebRTC: Verbindungscode (SDP, base64) per Copy & Paste zwischen
-     den Geräten austauschen – kein Broker, kein Server. Danach läuft alles
-     direkt P2P über den DataChannel.
-       Host:   „Code erstellen“  → Code an Gast senden
-       Gast:   Code einfügen + „Verbinden“ → Antwort-Code erscheint
-               → an Host zurücksenden
-       Host:   Antwort-Code einfügen + „Verbinden“ → Verbindung steht */
-
-  _manualRole: null,          // 'hostOffer' | 'guestAnswer' | null
-  _manualTimeout: 0,
-
-  _rtcConfig() {
-    return { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
+  /* ----- Verbindungsweg / Relay (TURN) – nur lokal im Browser gespeichert ----- */
+  MODES: { auto: "Automatisch", direct: "Nur direkt (P2P)", relay: "Immer über Server" },
+  getMode() {
+    try { const m = localStorage.getItem(NET_MODE_STORE); return this.MODES[m] ? m : "auto"; } catch (e) { return "auto"; }
+  },
+  setMode(m) { try { if (this.MODES[m]) localStorage.setItem(NET_MODE_STORE, m); } catch (e) {} },
+  getTurnKey() {
+    try { return JSON.parse(localStorage.getItem(NET_KEY_STORE) || "null"); } catch (e) { return null; }
+  },
+  setTurnKey(user, pass) {
+    try {
+      if (user && pass) localStorage.setItem(NET_KEY_STORE, JSON.stringify({ user, pass }));
+      else localStorage.removeItem(NET_KEY_STORE);
+    } catch (e) {}
   },
 
-  // Base64 für Unicode-sichere Codes (SDP ist ASCII, aber sicherheitshalber)
+  _iceServers() {
+    const mode = this.getMode();
+    const ice = mode === "relay" ? [] : [
+      { urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" },
+      { urls: "stun:stun.relay.metered.ca:80" }];
+    if (mode !== "direct") {
+      // frei nutzbarer PeerJS-Relay als Rückfall hinter strengem NAT / Mobilfunk
+      ice.push({ urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"], username: "peerjs", credential: "peerjsp" });
+      const k = this.getTurnKey();           // eigener TURN-Zugang (z. B. Metered), optional
+      if (k) for (const u of ["turn:global.relay.metered.ca:80", "turn:global.relay.metered.ca:80?transport=tcp",
+        "turn:global.relay.metered.ca:443", "turns:global.relay.metered.ca:443?transport=tcp"]) {
+        ice.push({ urls: u, username: k.user, credential: k.pass });
+      }
+    }
+    return ice;
+  },
+  _rtcConfig() {
+    return { iceServers: this._iceServers(), iceTransportPolicy: this.getMode() === "relay" ? "relay" : "all" };
+  },
+
+  _makePeer(id) {
+    const opts = Object.assign({ debug: 0, config: this._rtcConfig() }, (typeof window !== "undefined" && window.HTMLSHOOTER_PEER_SERVER) || {});
+    return id ? new Peer(id, opts) : new Peer(opts);
+  },
+  _peerOk() {
+    if (typeof Peer === "function") return true;
+    this._setStatus("PeerJS konnte nicht geladen werden (vendor/peerjs.min.js).");
+    return false;
+  },
+
+  /* PeerJS-DataConnection → dasselbe schmale Interface wie ein RTCDataChannel
+     (readyState, send, close, onopen/onmessage/onclose), damit das Spielprotokoll
+     in _wireDataChannel unverändert bleibt. */
+  _wrapConn(conn) {
+    const dc = {
+      conn, readyState: conn.open ? "open" : "connecting",
+      send(s) { conn.send(s); },
+      close() { dc.readyState = "closed"; try { conn.close(); } catch (e) {} },
+    };
+    const lost = () => {
+      if (dc.readyState === "closed") return;
+      dc.readyState = "closed";
+      try { conn.close(); } catch (e) {}
+      if (dc.onclose) dc.onclose();
+    };
+    const opened = () => {
+      if (dc.readyState !== "connecting") return;
+      dc.readyState = "open";
+      const pc = conn.peerConnection;     // ICE-Abbruch (WLAN-Wechsel, Standby) schnell erkennen
+      if (pc && pc.addEventListener) pc.addEventListener("iceconnectionstatechange", () => {
+        if (pc.iceConnectionState === "failed" || pc.iceConnectionState === "closed") lost();
+      });
+      if (dc.onopen) dc.onopen();
+    };
+    conn.on("open", opened);
+    conn.on("data", d => { if (dc.onmessage) dc.onmessage({ data: typeof d === "string" ? d : String(d) }); });
+    conn.on("close", lost);
+    conn.on("error", lost);
+    if (conn.open) setTimeout(opened, 0);
+    return dc;
+  },
+
+  /* Gewählter Weg einer Verbindung: "direkt" oder "Relay" (null = unbekannt) */
+  async _connType(conn) {
+    const pc = conn && conn.peerConnection;
+    if (!pc || !pc.getStats) return null;
+    try {
+      const st = await pc.getStats();
+      let pair = null;
+      st.forEach(r => { if (r.type === "transport" && r.selectedCandidatePairId) pair = st.get(r.selectedCandidatePairId); });
+      if (!pair) st.forEach(r => { if (r.type === "candidate-pair" && r.nominated && r.state === "succeeded") pair = r; });
+      if (!pair) return null;
+      const l = st.get(pair.localCandidateId), r = st.get(pair.remoteCandidateId);
+      return (l && l.candidateType === "relay") || (r && r.candidateType === "relay") ? "Relay" : "direkt";
+    } catch (e) { return null; }
+  },
+
+  _errText(e) {
+    switch (e && e.type) {
+      case "peer-unavailable": return "Kein Raum mit diesem Code gefunden.";
+      case "network": case "server-error": case "socket-error": case "socket-closed":
+        return "Keine Verbindung zum Vermittlungsserver. Ist das Gerät online?";
+      case "browser-incompatible": return "Dieser Browser unterstützt kein WebRTC.";
+      default: return "Verbindungsfehler: " + ((e && (e.type || e.message)) || "unbekannt");
+    }
+  },
+
+  /* Alles Netzwerk (Peer, Verbindungen, manuelles WebRTC) abbauen */
+  _closeTransport() {
+    clearTimeout(this._joinTimer); clearTimeout(this._keepAliveT); clearTimeout(this._manualTimeout);
+    this._hostPeerSeq = (this._hostPeerSeq || 0) + 1;       // laufende Verbindungsversuche verwerfen
+    for (const g of this._guests) { try { g.dc.close(); } catch (e) {} }
+    this._guests = [];
+    try { if (this._dc) this._dc.close(); } catch (e) {}
+    try { if (this._pc) this._pc.close(); } catch (e) {}
+    try { if (this._peer) this._peer.destroy(); } catch (e) {}
+    this._dc = null; this._pc = null; this._peer = null;
+  },
+
+  /* ================= Direktverbindung ohne Server (Copy & Paste) =============
+     Rückfall ohne jeden dritten Dienst; verbindet genau zwei Geräte.
+       Host:   „Code erstellen“  → Code an Gast senden
+       Gast:   Code einfügen + „Verbinden“ → Antwort-Code → an Host zurücksenden
+       Host:   Antwort-Code einfügen + „Verbinden“ → Verbindung steht */
+
+  _manualRole: null,
+  _manualTimeout: 0,
+
   _encB64(str) {
     const bytes = new TextEncoder().encode(str);
     let bin = ""; for (const b of bytes) bin += String.fromCharCode(b);
@@ -93,8 +209,7 @@ const NetSys = {
     return new TextDecoder().decode(bytes);
   },
 
-  // Wartet, bis alle ICE-Kandidaten gesammelt sind, dann Callback mit SDP.
-  // (Non-Trickle: ein einziger Code enthält alles → Copy & Paste reicht.)
+  // Wartet, bis alle ICE-Kandidaten gesammelt sind (Non-Trickle: ein Code enthält alles)
   _waitGathered(cb) {
     let done = false;
     const finish = () => {
@@ -105,13 +220,13 @@ const NetSys = {
     this._pc.onicegatheringstatechange = () => {
       if (this._pc.iceGatheringState === "complete") finish();
     };
-    // Fallback: manche Browser melden 'complete' nicht zuverlässig
     clearTimeout(this._manualTimeout);
     this._manualTimeout = setTimeout(finish, 6000);
   },
 
   manualHost() {
     if (typeof RTCPeerConnection === "undefined") { this._setStatus("WebRTC ist in diesem Browser nicht verfügbar."); return; }
+    this._closeTransport();
     this.isHost = true;
     this.code = null;
     this._pc = new RTCPeerConnection(this._rtcConfig());
@@ -128,7 +243,6 @@ const NetSys = {
     }).catch(() => this._setStatus("Fehler beim Erstellen des Verbindungs-Codes."));
   },
 
-  // Code aus dem Eingabefeld verarbeiten – Typ wird am Inhalt erkannt
   manualAccept() {
     const inp = document.getElementById("manualIn");
     const raw = inp ? inp.value.trim() : "";
@@ -141,7 +255,7 @@ const NetSys = {
     if (typeof RTCPeerConnection === "undefined") { this._setStatus("WebRTC ist in diesem Browser nicht verfügbar."); return; }
 
     if (msg.k === "offer") {
-      // Gast-Seite: Angebot annehmen, Antwort erstellen
+      this._closeTransport();
       this.isHost = false;
       this._pc = new RTCPeerConnection(this._rtcConfig());
       this._pc.ondatachannel = (ev) => this._wireDataChannel(ev.channel, "manual");
@@ -157,7 +271,6 @@ const NetSys = {
           });
         }).catch(() => this._setStatus("Angebot konnte nicht verarbeitet werden."));
     } else if (msg.k === "answer") {
-      // Host-Seite: Antwort übernehmen → Verbindung steht
       if (!this._pc) { this._setStatus("Bitte zuerst „Code erstellen“ (Host) ausführen."); return; }
       this._pc.setRemoteDescription(new RTCSessionDescription({ type: "answer", sdp: msg.sdp }))
         .then(() => this._setStatus("Verbindung wird aufgebaut …"))
@@ -167,175 +280,111 @@ const NetSys = {
     }
   },
 
-  /* ================= Sitzungs-Start ================= */
+  /* ================= Raum eröffnen / beitreten ================= */
 
-  host() {
+  /* Host: eröffnet einen Raum. onCode(code) kommt, sobald der Code beim Vermittler registriert ist. */
+  host(onCode) {
+    if (!this._peerOk()) return;
+    this._closeTransport();
     this.isHost = true;
-    this.code = this.genCode();
-    this._setStatus("Verbinde mit Signaling-Broker …");
-    this._connect(() => {
-      this._subscribe(this._topic("/h"));
-      this._setStatus("Raum " + this.code + " erstellt – Code an Mitspieler weitergeben.");
-      UISys.toast("MP-Raum " + this.code + " erstellt");
-    });
-  },
-
-  join(code) {
-    this.isHost = false;
-    this.code = String(code || "").trim();
-    if (!/^\d{4}$/.test(this.code)) { this._setStatus("Bitte einen vierstelligen Code eingeben."); return; }
-    this._setStatus("Verbinde mit Signaling-Broker …");
-    this._connect(() => {
-      this._subscribe(this._topic("/h"));
-      this._subscribe(this._topic("/sig"));
-      this._publish({ t: "join", from: this.peerId }, "/h");
-      this._setStatus("Code " + this.code + " eingegeben – warte auf Host …");
-    });
-  },
-
-  /* ================= Minimal-MQTT-Client (Handgemachte Pakete) ================= */
-
-  _topic(suffix) { return "htmlshooter/mp/" + this.code + suffix; },
-
-  _connect(cb) {
-    if (typeof WebSocket === "undefined") { this._setStatus("WebSocket nicht verfügbar."); return; }
-    const url = NET_BROKERS[this._brokerIdx % NET_BROKERS.length];
-    let ws;
-    try { ws = new WebSocket(url, "mqtt"); } catch (e) { this._brokerFail(); return; }
-    this._ws = ws;
-    ws.binaryType = "arraybuffer";
-    ws.onopen = () => { ws.send(this._encConnect("mp" + this.peerId + Util.randInt(100, 999))); };
-    ws.onmessage = (ev) => this._onMqttFrame(ev.data);
-    ws.onerror = () => this._brokerFail();
-    ws.onclose = () => { if (!this.connected && !this.active) this._setStatus("Broker-Verbindung getrennt."); };
-    this._connectCb = cb;
-  },
-
-  _brokerFail() {
-    this._brokerIdx++;
-    if (this._brokerIdx < NET_BROKERS.length * 2) {
-      this._setStatus("Broker nicht erreichbar – nächster Versuch …");
-      setTimeout(() => this._connect(this._connectCb), 800);
-    } else {
-      this._setStatus("Kein Signaling-Broker erreichbar. (Internetverbindung nötig)");
-    }
-  },
-
-  // --- Paket-Encoding (MQTT 3.1.1, QoS 0) ---
-  _encLen(n) { const b = []; do { let d = n % 128; n = Math.floor(n / 128); if (n > 0) d |= 128; b.push(d); } while (n > 0); return b; },
-  // MQTT-Strings sind UTF-8 (nicht UTF-16!): Länge in Bytes + Rohbytes
-  _encStr(s) {
-    const u = Array.from(new TextEncoder().encode(s));
-    return [(u.length >> 8) & 255, u.length & 255].concat(u);
-  },
-
-  _encConnect(clientId) {
-    // Variabeln Header: Protocol-Name, Level 4, CleanSession+KeepAlive, Client-ID
-    const proto = this._encStr("MQTT");
-    const body = proto.concat([4, 0x02, 0, 60], this._encStr(clientId));
-    return new Uint8Array([0x10].concat(this._encLen(body.length), body));
-  },
-
-  _encSubscribe(topic) {
-    const id = (this._pktId++) & 255 || 1;
-    const body = [(id >> 8) & 255, id & 255].concat(this._encStr(topic), [0]);
-    return new Uint8Array([0x82].concat(this._encLen(body.length), body));
-  },
-
-  _encPublish(topic, payloadStr) {
-    const body = this._encStr(topic).concat(Array.from(new TextEncoder().encode(payloadStr)));
-    return new Uint8Array([0x30].concat(this._encLen(body.length), body));
-  },
-
-  // --- Paket-Decoding (eingehende Frames, mehrere Pakete pro Frame möglich) ---
-  _onMqttFrame(data) {
-    const b = new Uint8Array(data);
-    let i = 0;
-    while (i < b.length) {
-      const hdr = b[i++];
-      let mult = 1, len = 0, d;
-      do { d = b[i++]; len += (d & 127) * mult; mult *= 128; } while (d & 128 && i < b.length);
-      const bodyStart = i;
-      const type = hdr >> 4;
-      if (type === 2) {           // CONNACK
-        if (this._connectCb) { const cb = this._connectCb; this._connectCb = null; cb(); }
-      } else if (type === 3) {    // PUBLISH (QoS 0)
-        try {
-          const tlen = (b[i] << 8) | b[i + 1];
-          let topic = ""; for (let k = 0; k < tlen; k++) topic += String.fromCharCode(b[i + 2 + k]);
-          const bytes = b.slice(i + 2 + tlen, bodyStart + len);
-          this._onSignal(JSON.parse(new TextDecoder().decode(bytes)));
-        } catch (e) { /* fehlerhafte Paket: überspringen */ }
-      }
-      // SUBACK(9)/PINGRESP(13)/etc. brauchen keine Verarbeitung
-      i = bodyStart + len;
-    }
-  },
-
-  _subscribe(topic) { this._ws.send(this._encSubscribe(topic)); },
-  _publish(obj, suffix) {
-    if (!this._ws || this._ws.readyState !== 1) return;
-    this._ws.send(this._encPublish(this._topic(suffix || "/sig"), JSON.stringify(obj)));
-  },
-
-  /* ================= Signaling-Logik ================= */
-
-  _onSignal(m) {
-    if (!m || typeof m !== "object") return;
-    // Eigene Nachrichten ignorieren (Broker echot nicht, aber sicherheitshalber)
-    if (m.from === this.peerId) return;
-
-    // Signaling-Nachrichten; alles andere (ping/pong …) ist Spieldaten-Traffic
-    switch (m.t) {
-      case "join": case "offer": case "answer": case "ice": break;   // unten behandelt
-      default: this._onGameMsg(m, m.from); return;
-    }
-
-    if (this.isHost && m.t === "join" && !this._guests.find(g => g.id === m.from)) {
-      this._createPeerConnection(m.from);
-      const dc = this._pc.createDataChannel("game", { ordered: true });
-      this._wireDataChannel(dc, m.from);
-      this._pc.createOffer().then(offer => {
-        this._pc.setLocalDescription(offer);
-        this._publish({ t: "offer", to: m.from, from: this.peerId, sdp: offer.sdp });
-      }).catch(() => {});
-    } else if (!this.isHost && m.t === "offer" && m.to === this.peerId) {
-      this._createPeerConnection(m.from);
-      this._pc.setRemoteDescription(new RTCSessionDescription({ type: "offer", sdp: m.sdp }))
-        .then(() => this._pc.createAnswer())
-        .then(ans => {
-          this._pc.setLocalDescription(ans);
-          this._publish({ t: "answer", to: m.from, from: this.peerId, sdp: ans.sdp });
-        }).catch(() => {});
-      this._drainIce();
-    } else if (m.t === "answer" && m.to === this.peerId) {
-      this._pc.setRemoteDescription(new RTCSessionDescription({ type: "answer", sdp: m.sdp })).catch(() => {});
-      this._drainIce();
-    } else if (m.t === "ice" && (!m.to || m.to === this.peerId)) {
-      if (this._pc && this._pc.remoteDescription) {
-        this._pc.addIceCandidate(new RTCIceCandidate(m.cand)).catch(() => {});
-      } else {
-        this._pendingIce.push(m.cand);
-      }
-    }
-  },
-
-  _drainIce() {
-    for (const c of this._pendingIce) {
-      if (this._pc && this._pc.remoteDescription) this._pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
-    }
-    this._pendingIce = [];
-  },
-
-  _createPeerConnection(peerKey) {
-    this._pc = new RTCPeerConnection(this._rtcConfig());
-    this._pcKey = peerKey;
-    this._pc.onicecandidate = (ev) => {
-      if (ev.candidate) this._publish({ t: "ice", to: this._pcKey, from: this.peerId, cand: ev.candidate });
+    this.code = null;
+    const seq = this._hostPeerSeq;
+    this._setStatus("Eröffne Raum …");
+    const tryCode = (attempt) => {
+      const code = this.genCode();
+      const p = this._makePeer(NET_PREFIX + code);
+      let opened = false;
+      const stale = () => seq !== this._hostPeerSeq;
+      p.on("open", () => {
+        if (stale()) { try { p.destroy(); } catch (e) {} return; }
+        // PeerJS meldet "open" nach jeder Neuanmeldung erneut: nur das erste Mal zählt
+        if (opened) { this._setStatus(this._guests.length ? "Spiel läuft." : "Raum " + code + " – wieder erreichbar."); return; }
+        opened = true; this._peer = p; this.code = code;
+        this._setStatus("Raum " + code + " erstellt – Code an Mitspieler weitergeben (max. " + NET_MAX_PLAYERS + " Spieler).");
+        if (typeof UISys !== "undefined") UISys.toast("MP-Raum " + code + " erstellt");
+        if (onCode) onCode(code);
+      });
+      p.on("error", e => {
+        if (stale()) return;
+        if (!opened && e.type === "unavailable-id" && attempt < 5) { try { p.destroy(); } catch (x) {} tryCode(attempt + 1); return; }
+        if (!opened) { this._setStatus("Raum konnte nicht eröffnet werden. " + this._errText(e)); return; }
+        if (e.type !== "peer-unavailable") console.warn("Netz", e);
+      });
+      p.on("disconnected", () => { if (!stale()) this._keepAlive(p); });
+      p.on("connection", conn => { if (!stale()) this._acceptConn(conn); });
     };
-    if (!this.isHost) {
-      this._pc.ondatachannel = (ev) => this._wireDataChannel(ev.channel, peerKey);
+    tryCode(0);
+  },
+
+  // Host muss beim Vermittler angemeldet bleiben, sonst findet niemand mehr den Code
+  // (Standby, WLAN-Wechsel): immer wieder neu anmelden.
+  _keepAlive(p) {
+    clearTimeout(this._keepAliveT);
+    if (this._peer !== p || p.destroyed || !p.disconnected) return;
+    if (!this._guests.length) this._setStatus("Verbindung zum Vermittler verloren – melde neu an …");
+    try { p.reconnect(); } catch (e) {}
+    this._keepAliveT = setTimeout(() => this._keepAlive(p), 4000);
+  },
+
+  _acceptConn(conn) {
+    // Beitritt läuft über open: erst dann ist klar, ob noch Platz ist
+    if (this._guests.length + 1 >= NET_MAX_PLAYERS) {
+      const reject = () => {
+        try { conn.send(JSON.stringify({ t: "full", from: "host", max: NET_MAX_PLAYERS })); } catch (e) {}
+        setTimeout(() => { try { conn.close(); } catch (e) {} }, 400);
+      };
+      if (conn.open) reject(); else conn.on("open", reject);
+      return;
     }
+    this._wireDataChannel(this._wrapConn(conn), conn.peer);
+  },
+
+  join(code, attempt) {
+    attempt = attempt || 0;
+    if (!this._peerOk()) return;
+    code = String(code || "").trim();
+    if (!/^\d{4}$/.test(code)) { this._setStatus("Bitte einen vierstelligen Code eingeben."); return; }
+    this._closeTransport();
+    this.isHost = false;
+    this.code = code;
+    const p = this._makePeer();
+    this._peer = p;
+    let done = false;
+    const fail = (msg) => {
+      if (done) return; done = true;
+      this._closeTransport(); this.code = null;
+      this._setStatus(msg);
+    };
+    this._setStatus("Verbinde mit Raum " + code + (attempt ? " (2. Versuch) …" : " …"));
+    this._joinTimer = setTimeout(() => fail("Keine Verbindung zum Host. Bitte Code prüfen und erneut versuchen."), 20000);
+    p.on("open", () => {
+      if (done) return;
+      const conn = p.connect(NET_PREFIX + code, { reliable: true, serialization: "raw" });
+      const dc = this._wrapConn(conn);
+      const prevOpen = () => {
+        if (done) return; done = true; clearTimeout(this._joinTimer);
+        setTimeout(async () => {                     // Weg (direkt/Relay) im Status zeigen
+          const t = await this._connType(conn);
+          if (t && this._dc === dc) this._setStatus("Mit Host verbunden (" + t + ") – Spiel läuft!");
+        }, 1500);
+      };
+      conn.on("open", prevOpen);
+      this._wireDataChannel(dc, "host");
+    });
+    p.on("error", e => {
+      if (done) {
+        // Nach dem Beitritt läuft das Spiel direkt; Fehler beim Vermittler sind dann unkritisch.
+        return;
+      }
+      clearTimeout(this._joinTimer);
+      // Host meldet sich evtl. gerade neu an: einmal nach kurzer Pause nochmal versuchen
+      if (e.type === "peer-unavailable" && attempt < 1) {
+        this._closeTransport();
+        this._joinTimer = setTimeout(() => this.join(code, attempt + 1), 2000);
+        return;
+      }
+      fail(this._errText(e));
+    });
   },
 
   _wireDataChannel(dc, guestId) {
@@ -356,9 +405,10 @@ const NetSys = {
         this._setStatus(this.connected ? "Ein Mitspieler hat das Spiel verlassen." : "Alle Mitspieler haben das Spiel verlassen.");
       } else {
         this.connected = false;
-        for (const id of Object.keys(this.peers)) this._removePeer(id, false);
-        if (this.active) UISys.toast("Verbindung zum Host getrennt");
-        this._setStatus("Verbindung getrennt.");
+        const wasActive = this.active;
+        if (wasActive) this.endSession();          // zurück ins Menü statt eingefrorener Runde
+        this._setStatus(wasActive ? "Verbindung zum Host getrennt – Runde beendet." : "Verbindung getrennt.");
+        if (wasActive) { UISys.showScreen("overlayNet"); UISys.toast("Verbindung zum Host getrennt"); }
       }
     };
     if (!this.isHost) this._dc = dc;
@@ -415,9 +465,8 @@ const NetSys = {
     this.peers = {};
     this.stats = {};
     this.showScoreboard(false);
-    try { if (this._dc) this._dc.close(); } catch (e) {}
-    try { if (this._pc) this._pc.close(); } catch (e) {}
-    this._ws && this._ws.close();
+    this._closeTransport();
+    Game.state.started = false; Game.state.playing = false;
     this.connected = false; this.isHost = false; this.code = null;
   },
 
@@ -476,6 +525,7 @@ const NetSys = {
       case "hello": this._onHello(m); break;
       case "cfg": this._onCfg(m); break;
       case "kill": this._onKill(m); break;
+      case "full": if (!this.isHost) { this.endSession(); UISys.showScreen("overlayNet"); this._setStatus("Der Raum ist voll (max. " + (m.max | 0 || NET_MAX_PLAYERS) + " Spieler)."); } break;
       case "bye": if (typeof m.id === "string") this._removePeer(m.id, true); break;
       case "ping": this._send({ t: "pong", to: m.from, ts: m.ts }); break;
       case "pong": if (m.to === this.peerId) this.latency = Date.now() - m.ts; break;
