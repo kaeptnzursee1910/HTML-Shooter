@@ -44,6 +44,7 @@ Ein kompletter 3D-Egoshooter (Three.js), der **komplett offline** per Doppelklic
 - **HUD:** Leben, Munition (Magazin/Reserve), Waffenname, Punkte/Abschüsse/Zeit, Minimap mit Gegnern & Pickups.
 - **Einstellungen** (Maus-Sensitivität, FOV, Lautstärke) und **Highscore**, beides in `localStorage` persistiert.
 - **Audio:** komplett synthetisch per WebAudio (waffenspezifische Schüsse, Schritte, Wind-Ambient, Stereo-Panorama für Gegnerschüsse).
+- **Touch-Steuerung:** Auf Handy/Tablet automatisch aktiv (`?touch=1` erzwingt, `?touch=0` schaltet aus): links schwebender Joystick (bis zum Anschlag = Sprinten), rechts wischen = Umsehen, Tasten für Feuer (halten + wischen), Sprung, Nachladen, Waffe, Zoom (bei Scharfschütze), Pause und im Multiplayer die Rangliste. Querformat, Vollbild wird versucht.
 - **Multiplayer (P2P, optional):** Im Startmenü „Multiplayer (P2P)“ – zwei Verbindungswege:
   - **4-stelliger Code (PeerJS):** Host erstellt einen Code, Gäste geben ihn ein (bis 8 Spieler). PeerJS vermittelt nur den Handshake, Spieldaten laufen direkt P2P; hinter strengem NAT/Mobilfunk springt automatisch ein TURN-Relay ein. Unter „Verbindungs-Einstellungen“ lassen sich der Weg (automatisch / nur direkt / immer Relay) und ein eigener TURN-Zugang (z. B. metered.ca) einstellen. Der Host bleibt nach Netzaussetzern automatisch beim Vermittler angemeldet, Beitritt wird einmal wiederholt.
   - **Direktverbindung ohne Server (2 Spieler):** Reines WebRTC per Copy-&-Paste – Host erzeugt einen Verbindungscode, Gast antwortet mit einem Antwort-Code; danach keine dritten Dienste mehr.
@@ -62,6 +63,7 @@ js/weapons.js       – Waffen, Viewmodelle, Pickups
 js/enemies.js       – Gegnermodelle + KI
 js/player.js        – Bewegung, Schaden
 js/ui.js            – HUD, Menüs, Einstellungen
+js/touch.js         – Touch-Steuerung (Joystick, Wischen, Tasten; ersetzt Pointer-Lock)
 js/net.js           – Multiplayer P2P (WebRTC via PeerJS, 4-stelliger Code, TURN-Rückfall)
 vendor/peerjs.min.js – PeerJS 1.5.4 (MIT)
 js/main.js          – Setup, Eingaben, Hauptschleife

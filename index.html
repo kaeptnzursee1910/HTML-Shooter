@@ -2,12 +2,21 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>HTML Shooter</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: #05070a;
+  html, body { width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; background: #05070a;
     font-family: "Segoe UI", system-ui, Arial, sans-serif; user-select: none; }
-  canvas { display: block; }
+  canvas { display: block; touch-action: none; }
+  .touchOnly { display: none; } body.touch .touchOnly { display: initial; }
+  /* Touch: HUD kompakter, damit die Bedienelemente nichts verdecken */
+  body.touch #minimapWrap { left: 10px; top: 10px; transform: scale(.62); transform-origin: top left; }
+  body.touch #scorePanel { left: 50%; right: auto; top: 8px; transform: translateX(-50%); padding: 4px 14px; font-size: 11px; text-align: center; }
+  body.touch #scorePanel #scoreValue { font-size: 20px; display: inline-block; margin: 0 8px; }
+  body.touch #healthPanel { left: 10px; bottom: 10px; width: 150px; padding: 6px 12px; }
+  body.touch #ammoPanel { right: auto; left: 50%; transform: translateX(-50%); bottom: 10px; min-width: 130px; padding: 6px 14px; }
+  body.touch #ammoPanel #weaponName { font-size: 11px; letter-spacing: 1.5px; }
 
   /* ================= HUD ================= */
   #hud { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 5; }
@@ -258,6 +267,7 @@
     <b>1–5 / Rad / Q</b><span>Waffe wechseln</span>
     <b>Rechtsklick</b><span>Zielen (Gewehr/Scharfschütze)</span>
     <b>Esc</b><span>Pause</span>
+    <b class="touchOnly">Touch</b><span class="touchOnly">Links: Joystick (Anschlag = Sprint) · rechts wischen: Umsehen · Tasten: Feuer, Sprung, R, Waffe, Zoom</span>
   </div>
   <div class="mapRow" id="mapRow">
     <button class="mapCard active" id="btnMap_stadt"><b>🏘️ Stadt</b><span>Wohnblocks, Läden &amp; Industriegebiet</span></button>
@@ -379,6 +389,7 @@
 <script src="js/player.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/net.js"></script>
+<script src="js/touch.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

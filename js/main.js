@@ -1,5 +1,7 @@
 "use strict";
 
+const touchOn = () => typeof TouchSys !== "undefined" && TouchSys.enabled;
+
 /* Main: Szene/Renderer/Lichter erstellen, Eingaben verarbeiten,
    Spielzustandsmaschine (Start/Pause/Game-Over) und Hauptschleife. */
 
@@ -59,6 +61,7 @@ const Main = {
     Player.init();
     UISys.init();
 
+    if (typeof TouchSys !== "undefined") TouchSys.init();
     this.bindInput();
     UISys.showScreen("overlayStart");
 
@@ -102,6 +105,7 @@ const Main = {
     });
 
     document.addEventListener("mousedown", e => {
+      if (touchOn()) return;                       // Touch hat eigene Tasten
       if (e.button === 0) {
         this.mouseDown = true;
         // Halbschockler: ein Schuss pro Klick
@@ -114,6 +118,7 @@ const Main = {
       }
     });
     document.addEventListener("mouseup", e => {
+      if (touchOn()) return;
       if (e.button === 0) this.mouseDown = false;
       if (e.button === 2) WeaponSys.zooming = false;
     });
@@ -235,6 +240,7 @@ const Main = {
   },
 
   lockPointer() {
+    if (touchOn()) { TouchSys.engage(); return; }      // Touch: kein Pointer-Lock
     const p = Game.renderer.domElement.requestPointerLock();
     if (p && p.catch) p.catch(() => {});   // z. B. Browser-Sperre direkt nach Esc
   },
@@ -288,9 +294,10 @@ const Main = {
 
       // Eingabe → Bewegung
       const k = Game.keys;
+      const tm = touchOn() ? TouchSys : { mx: 0, mz: 0 };
       const moveInput = {
-        x: (k["KeyD"] ? 1 : 0) - (k["KeyA"] ? 1 : 0),
-        z: (k["KeyS"] ? 1 : 0) * -1 + (k["KeyW"] ? 1 : 0),
+        x: Util.clamp((k["KeyD"] ? 1 : 0) - (k["KeyA"] ? 1 : 0) + tm.mx, -1, 1),
+        z: Util.clamp((k["KeyS"] ? 1 : 0) * -1 + (k["KeyW"] ? 1 : 0) + tm.mz, -1, 1),
       };
       const moveAmount = Player.update(dt, moveInput);
 
@@ -317,6 +324,8 @@ const Main = {
         UISys.minimapUpdate(Player.pos, Game.state.yaw);
       }
     }
+
+    if (typeof TouchSys !== "undefined") TouchSys.update();
 
     // Netzwerk auch im Todeszustand laufen lassen (Respawn-Timer in MP)
     NetSys.update(dt);

@@ -21,6 +21,9 @@ Stand: 2026-12-09d · Projekt: HTML Egoshooter (offline, Three.js r128 lokal) ·
 - **UI:** Startmenü `.mapRow` mit 4 Kacheln (`btnMap_<id>`, Klasse `active`); `Main.selectMap(id)` lädt sofort + setzt Player/Enemy/Effects/Pickups zurück. `Player.reset()` nutzt `World.MAPS[Game.state.mapId].spawn`.
 - **Tests:** smoke_test lädt JEDE Map und prüft Gebäude/Kollider (<9000), flachen Spawn, Pickups ≥8, Spieler-Spawn; Downtown-Treppen ≥10. Stadt-Checks (Kugeln/Türme) laufen vor dem Map-Loop auf der unveränderten Stadt.
 
+## Neu (2026-12-15b): Touch-Steuerung
+- `js/touch.js` (`TouchSys`, Pointer Events): Joystick links, Look rechts, Tasten; `Main.lockPointer()` ruft im Touch-Modus `TouchSys.engage()` statt Pointer-Lock; Maus-Handler werden bei Touch ignoriert; `moveInput` addiert `TouchSys.mx/mz`; Sprint/Sprung über `Game.keys`. HUD in `body.touch` kompakter. Viewport-Meta ergänzt. Geprüft mit Playwright-Touch-Emulation (Pixel 7), noch nicht auf echtem Gerät.
+
 ## Neu (2026-12-15): Netzwerk-Transport auf PeerJS umgestellt (nach Vorbild Horizon Rush)
 - MQTT-Signaling und die Einzel-`_pc` (Gast 2 überschrieb Gast 1) sind weg. Jetzt: `vendor/peerjs.min.js`, Peer-ID = `htmlshooter-v1-<Code>`, **eine Verbindung pro Gast**, bis 8 Spieler (`NET_MAX_PLAYERS`), volle Räume bekommen `{t:'full'}`.
 - `_wrapConn()` kapselt die PeerJS-Verbindung als dc-Interface → `_wireDataChannel` und Spielprotokoll unverändert. Serialisierung `raw` (Strings).
