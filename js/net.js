@@ -17,7 +17,7 @@
      aktiv und ist komplett optionbar (typeof-Guards in anderen Modulen).
 
    Protokoll (JSON über den DataChannel):
-     st  Zustand   {t:'st', x,y,z, yaw,pitch, hp, w}          (15 Hz)
+     st  Zustand   {t:'st', x,y,z, yaw,pitch, hp, w}          (NET_STATE_HZ, 30 Hz)
      sh  Schuss    {t:'sh', wid, o:[x,y,z], d:[dx,dy,dz]}      (Hitscan-Validierung beim Empfänger)
      hi  Treffer   {t:'hi', to, dmg, head}                     (Bestätigung an den Schützen → Score)
      hello Vorstellung {t:'hello', name, k, d, re}              (Name + Bilanz; re = Antwort)
@@ -27,6 +27,7 @@
      bye           Spieler hat die Runde verlassen {t:'bye', id} */
 
 const NET_PREFIX = "htmlshooter-v1-";       // Peer-ID = Präfix + Raumcode
+const NET_STATE_HZ = 30;                    // Positionsupdates pro Sekunde (Host-Upload ≈ Hz × Spieler²)
 const NET_MAX_PLAYERS = 8;                  // inkl. Host
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
@@ -470,13 +471,13 @@ const NetSys = {
     this.connected = false; this.isHost = false; this.code = null;
   },
 
-  /* ---------- Zustand senden (15 Hz, aus Main.frame) ---------- */
+  /* ---------- Zustand senden (NET_STATE_HZ, aus Main.frame) ---------- */
   update(dt) {
     if (!this.active || !this.connected) return;
 
     this._stateTimer -= dt;
     if (this._stateTimer <= 0) {
-      this._stateTimer = 1 / 15;
+      this._stateTimer = 1 / NET_STATE_HZ;
       this._send({
         t: "st",
         x: +Player.pos.x.toFixed(2), y: +Player.pos.y.toFixed(2), z: +Player.pos.z.toFixed(2),
@@ -716,7 +717,7 @@ const NetSys = {
 
   /* ---------- Avatar-Animation (Laufen, Schießen, Umfallen) ---------- */
   _animateAvatar(p, dt) {
-    const g = p.group, k = Math.min(1, dt * 10);
+    const g = p.group, k = Math.min(1, dt * 18);   // schnellere Glättung passend zu 30 Hz
     const ox = g.position.x, oz = g.position.z;
     g.position.x += (p.tx - g.position.x) * k;
     g.position.z += (p.tz - g.position.z) * k;
