@@ -2113,6 +2113,24 @@ const World = {
     return (out || new THREE.Vector3()).set(-hx / (2 * e), 1, -hz / (2 * e)).normalize();
   },
 
+  /* Strahl gegen das Gelände (Höhenfeld): Abstand t des Einschlags oder Infinity.
+     Grober Marsch + Bisektion; für Schüsse (lokal und Fernschüsse) – Terrain ist kein Mesh-Ziel. */
+  terrainHit(o, d, maxT) {
+    const lim = maxT === undefined ? 250 : maxT;
+    for (let t = 1.5; t <= lim; t += 1.5) {
+      const py = o.y + d.y * t;
+      if (py < this.heightAt(o.x + d.x * t, o.z + d.z * t) - .05) {
+        let lo = Math.max(0, t - 1.5), hi = t;
+        for (let k = 0; k < 6; k++) {
+          const mid = (lo + hi) / 2;
+          if (o.y + d.y * mid < this.heightAt(o.x + d.x * mid, o.z + d.z * mid) - .05) hi = mid; else lo = mid;
+        }
+        return hi;
+      }
+    }
+    return Infinity;
+  },
+
   /* Steigung blockiert Bewegung? (rise/run > tan(maxSlope) bergaufwärts) */
   slopeBlocks(x0, z0, x1, z1, maxTan) {
     const rise = this.heightAt(x1, z1) - this.heightAt(x0, z0);

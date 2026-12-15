@@ -194,6 +194,22 @@ G.Game.state.playing = true;
   G.NetSys._hist = [];
 }
 
+// Pickups: Host entscheidet, alle sehen das Einsammeln
+{
+  const hp = H.WeaponSys.pickups, gp = G.WeaponSys.pickups;
+  check(hp.length > 0 && hp.length === gp.length && hp.every((p, i) => p.kind === gp[i].kind && p.wid === gp[i].wid),
+        "Beide Spieler haben dieselben Pickups (" + hp.length + ", gleiche Arten und Waffen)");
+  const i = hp.findIndex(p => p.kind === "health");
+  const at = hp[i].group.position;
+  G.Player.hp = 40; H.Player.hp = 40; G.Game.state.dead = false;
+  G.WeaponSys.updatePickups(.016, { x: at.x, y: at.y, z: at.z });       // Gast steht auf dem Pickup
+  H.WeaponSys.updatePickups(.016, { x: at.x, y: at.y, z: at.z });       // Host gleichzeitig – der Host entscheidet
+  pump();
+  check(!hp[i].active && !gp[i].active, "Pickup ist bei beiden verschwunden");
+  check((G.Player.hp === 75) !== (H.Player.hp === 75), "Genau ein Spieler bekommt die Wirkung (Gast " + G.Player.hp + ", Host " + H.Player.hp + ")");
+  H.Player.hp = 100; G.Player.hp = 100;
+}
+
 // Dritter Spieler: Host leitet weiter, Gäste sehen sich gegenseitig getrennt
 const G2 = makeInstance("Dritti");
 G2.NetSys.init(); G2.NetSys.isHost = false;
@@ -220,6 +236,15 @@ check(!H.NetSys.peers[G.NetSys.peerId] && H.NetSys.stats[G.NetSys.peerId] && H.N
 check(G2.NetSys.stats[G.NetSys.peerId] && G2.NetSys.stats[G.NetSys.peerId].away, "Andere Gäste markieren ihn ebenfalls als offline");
 check(H.NetSys.standings().some(x => /offline/.test(x.name)), "Rangliste zeigt „(offline)“");
 check(!G2.NetSys.peers[G.NetSys.peerId], "Andere Gäste entfernen den Avatar ebenfalls");
+
+// Gelände als Schussblocker
+{
+  const o = new G.Game.camera.position.constructor(sp.x, G.World.heightAt(sp.x, sp.z) + 1.6, sp.z);
+  const down = new o.constructor(0, -1, 0), up = new o.constructor(0, 1, 0);
+  const t = G.World.terrainHit(o, down, 50);
+  check(Math.abs(t - 1.6) < .2, "terrainHit: Strahl nach unten trifft den Boden nach ca. 1,6 m (" + t.toFixed(2) + ")");
+  check(G.World.terrainHit(o, up, 100) === Infinity, "terrainHit: Strahl nach oben trifft nichts");
+}
 
 console.log(failures === 0 ? "NET_OK" : "NET_FAIL (" + failures + ")");
 process.exit(failures === 0 ? 0 : 1);

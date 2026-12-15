@@ -677,6 +677,11 @@ const NetSys = {
       case "hello": this._onHello(m); break;
       case "cfg": this._onCfg(m); break;
       case "kill": this._onKill(m); break;
+      case "pkreq": if (this.isHost) this._grantPickup(m.i | 0, m.from); break;
+      case "pk": if (!this.isHost) { const p = WeaponSys.pickups[m.i | 0]; if (p && p.active) WeaponSys.takePickup(p, m.by === this.peerId); } break;
+      case "pks": if (!this.isHost && Array.isArray(m.a)) for (const e of m.a) {
+        const p = WeaponSys.pickups[e[0] | 0]; if (p) { p.active = false; p.group.visible = false; p.respawn = +e[1] || 35; }
+      } break;
       case "full": if (!this.isHost) { this.endSession(); UISys.showScreen("overlayNet"); this._setStatus("Der Raum ist voll (max. " + (m.max | 0 || NET_MAX_PLAYERS) + " Spieler)."); } break;
       case "bye": if (typeof m.id === "string") { if (m.away) this._markAway(m.id); else this._removePeer(m.id, true); } break;
       case "ping": this._send({ t: "pong", to: m.from, ts: m.ts, ht: Date.now() }); break;
@@ -716,6 +721,28 @@ const NetSys = {
     p.hp = m.hp; p.w = m.w; p.lastSeen = p.stT = performance.now();
   },
 
+  /* ---------- Pickups (Host entscheidet) ---------- */
+  requestPickup(i, p) {
+    if (i < 0) return;
+    if (this.isHost) { this._grantPickup(i, this.peerId); return; }
+    const now = performance.now();
+    if (p && p.pend && now - p.pend < 1000) return;          // Anfrage läuft schon
+    if (p) p.pend = now;
+    this._send({ t: "pkreq", i });
+  },
+  _grantPickup(i, who) {
+    const p = WeaponSys.pickups[i];
+    if (!p || !p.active) return false;
+    WeaponSys.takePickup(p, who === this.peerId);
+    this._send({ t: "pk", i, by: who });
+    return true;
+  },
+  _sendPickupState() {                                          // für Neuankömmlinge: bereits genommene Pickups
+    const a = [];
+    WeaponSys.pickups.forEach((p, i) => { if (!p.active) a.push([i, Math.ceil(p.respawn)]); });
+    if (a.length) this._send({ t: "pks", a });
+  },
+
   _sendHello(re) {
     const me = this.stats[this.peerId] || { k: 0, d: 0 };
     this._send({ t: "hello", name: this.name, k: me.k, d: me.d, re: !!re });
@@ -731,7 +758,7 @@ const NetSys = {
     const p = this.peers[m.from];
     if (p) this._drawNametag(p, st.name);
     // Neue Spieler kennen uns noch nicht → einmal antworten (re verhindert Ping-Pong)
-    if (!m.re) { this._sendHello(true); if (this.isHost) this._sendCfg(); }
+    if (!m.re) { this._sendHello(true); if (this.isHost) { this._sendCfg(); this._sendPickupState(); } }
   },
 
   /* Gast übernimmt die Map des Hosts */
@@ -791,9 +818,11 @@ const NetSys = {
     const feet = rw ? rw.pos : Player.pos, eye = rw ? rw.eye : Game.camera.position;
 
     // 1) Welt-Geometrie: blockt etwas den Weg zum Spieler?
-    this._ray.set(o, d); this._ray.far = o.distanceTo(eye) + 2;
+    const dEye = o.distanceTo(eye);
+    this._ray.set(o, d); this._ray.far = dEye + 2;
     const worldHits = this._ray.intersectObjects(World.shootTargets, false);
-    if (worldHits.length && worldHits[0].distance < o.distanceTo(eye) - .5) return;
+    if (worldHits.length && worldHits[0].distance < dEye - .5) return;
+    if (World.terrainHit(o, d, dEye + 2) < dEye - .5) return;        // Hügel/Berge schützen auch vor Fernschüssen
 
     // 2) Trifft der Schuss den lokalen Spieler (Kapsel ≈ Box um Körper)?
     const toMe = eye.clone().sub(o);
@@ -825,9 +854,11 @@ const NetSys = {
     const start = o.clone().addScaledVector(d, .7); start.y -= .18;
     this._ray.set(o, d); this._ray.far = 150;
     const hit = this._ray.intersectObjects(World.shootTargets, false)[0];
-    const end = hit ? hit.point : o.clone().addScaledVector(d, 150);
+    const tT = World.terrainHit(o, d, hit ? hit.distance : 150);
+    const end = tT < Infinity ? o.clone().addScaledVector(d, tT) : hit ? hit.point : o.clone().addScaledVector(d, 150);
     Effects.tracer(start, end, wid === "sniper" ? 0xaad4ff : 0xffd27a);
-    if (hit) Effects.spawnBurst(hit.point, 0xcfc6b0, 4, 3);
+    if (tT < Infinity) Effects.spawnBurst(end, 0x8a7a5a, 5, 4);
+    else if (hit) Effects.spawnBurst(hit.point, 0xcfc6b0, 4, 3);
     const cam = Game.camera.position, dist = cam.distanceTo(o);
     if (dist < 140) {
       const yaw = Game.state.yaw;

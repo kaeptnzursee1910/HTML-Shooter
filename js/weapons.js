@@ -443,26 +443,7 @@ const WeaponSys = {
 
       // 3) Gelände analytisch abtasten (Mesh-Raycast wäre zu teuer):
       //    grober Marsch + Bisektion bis zur Oberfläche
-      let terrainT = Infinity;
-      {
-        const maxT = Math.min(worldHit ? worldHit.distance : 250, bestDist < Infinity ? bestDist : 250);
-        for (let t = 1.5; t <= maxT; t += 1.5) {
-          const px = cam.position.x + dir.x * t;
-          const py = cam.position.y + dir.y * t;
-          const pz = cam.position.z + dir.z * t;
-          if (py < World.heightAt(px, pz) - .05) {
-            let lo = Math.max(0, t - 1.5), hi = t;
-            for (let k = 0; k < 6; k++) {
-              const mid = (lo + hi) / 2;
-              const my = cam.position.y + dir.y * mid;
-              if (my < World.heightAt(cam.position.x + dir.x * mid, cam.position.z + dir.z * mid) - .05) hi = mid;
-              else lo = mid;
-            }
-            terrainT = hi;
-            break;
-          }
-        }
-      }
+      const terrainT = World.terrainHit(cam.position, dir, Math.min(worldHit ? worldHit.distance : 250, bestDist < Infinity ? bestDist : 250));
 
       // 4) Nächstes Ziel auswählen: Welt < Gegner < Gelände
       let endPoint;
@@ -503,6 +484,7 @@ const WeaponSys = {
     // alte entfernen + GPU-Speicher freigeben
     for (const p of this.pickups) { this.scene.remove(p.group); Util.disposeGroup(p.group); }
     this.pickups = [];
+    this.pickupCycle = 0;          // deterministisch: gleiche Karte → gleiche Pickups (Index = Kennung im Multiplayer)
     const weaponOrder = ["smg", "rifle", "shotgun", "sniper"];
 
     for (const spot of World.pickupSpots) {
@@ -602,7 +584,19 @@ const WeaponSys = {
     }
   },
 
+  /* Einsammeln: im Multiplayer entscheidet der Host (verhindert Doppelvergabe) */
   collect(p) {
+    if (typeof NetSys !== "undefined" && NetSys.active && NetSys.connected) { NetSys.requestPickup(this.pickups.indexOf(p), p); return; }
+    this.applyPickup(p, true);
+  },
+
+  /* Pickup als genommen markieren (auch bei Fremden); mine = Wirkung auf diesen Spieler anwenden */
+  takePickup(p, mine) {
+    if (mine) this.applyPickup(p, true);
+    else { p.active = false; p.group.visible = false; p.respawn = 35; }
+  },
+
+  applyPickup(p, mine) {
     let msg = "";
     if (p.kind === "weapon") {
       const res = this.giveWeapon(p.wid, WEAPON_DEFS[p.wid].mag * 2);
