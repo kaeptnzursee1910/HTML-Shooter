@@ -45,7 +45,7 @@ class FakePeer extends Emitter {
 }
 FakePeer.created = [];
 
-function makeNet(name) {
+function makeNet(name, real) {
   const els = {}, store = {};
   const el = id => els[id] || (els[id] = { id, style: {}, textContent: "", value: "" });
   const log = { game: [], status: [] };
@@ -64,12 +64,13 @@ function makeNet(name) {
   const N = sb.__N;
   N.init();
   // Spiellogik stubben – hier zählt nur der Transport
-  N.startSession = function () { this.active = true; };
-  N.endSession = function () { this.active = false; this._closeTransport(); this.connected = false; };
+  N.startSession = function () { this.active = true; this.stats = this.stats || {}; this.stats[this.peerId] = { name, k: 0, d: 0 }; };
+  N.endSession = function () { this.active = false; this._rc = null; clearTimeout(this._rcTimer); this._closeTransport(); this.connected = false; };
   N._sendHello = function () { this._send({ t: "hello", name }); };
   N._sendCfg = function () {};
-  N._onGameMsg = (m) => { log.game.push(m); };
-  sb.UISys = { toast() {}, showScreen() {} };
+  if (!real) N._onGameMsg = (m) => { log.game.push(m); };
+  else { N._onState = N._onCfg = N._onKill = N._onRemoteShot = N._onHitConfirm = () => {}; N.stats = {}; }
+  sb.UISys = { toast() {}, showScreen() {}, killFeed() {} };
   N._setStatus = t => { el("netStatus").textContent = t; log.status.push(t); };
   N.log = log; N.sb = sb;
   return N;
@@ -207,6 +208,59 @@ async function until(f, ms = 2000) { const t = Date.now(); while (!f() && Date.n
   check(R.netInfo("other1").ping === 88 && R.netInfo("other1").via === "Relay", "Gast sieht Ping/Weg anderer Spieler über die Host-Liste");
   check(R.netInfo(R.peerId).ping === 42, "Eigener Ping = Ping zum Host");
   R.logNet("Test-Eintrag"); check(R._log.some(l => /Test-Eintrag/.test(l)), "Verbindungsprotokoll nimmt Einträge auf");
+
+  // ---- Uhr-Sync ----
+  const CK = makeNet("CK", true); CK.isHost = false; CK._hostId = "h00000";
+  for (let i = 0; i < 6; i++) {                       // Host-Uhr geht 5 s vor, Laufzeit je Richtung 50 ms (+ Jitter)
+    const jit = i === 2 ? 120 : 0;
+    CK._onGameMsg({ t: "pong", to: CK.peerId, from: "h00000", ts: Date.now() - 100 - jit, ht: Date.now() - 100 - jit + 50 + 5000 }, "x");
+  }
+  check(Math.abs(CK.netNow() - (Date.now() + 5000)) < 20, "Gast schätzt die Uhr des Hosts (Offset ≈ 5000 ms, Fehler " + Math.round(CK.netNow() - Date.now() - 5000) + " ms)");
+  const hostClock = makeNet("HC"); hostClock.isHost = true;
+  check(Math.abs(hostClock.netNow() - Date.now()) < 3, "Host: Netzzeit = eigene Zeit");
+
+  // ---- Wiederverbinden + Host-Wechsel ----
+  const RH = makeNet("RH", true); let rcode = null; RH.host(c => { rcode = c; });
+  await until(() => rcode);
+  const RG1 = makeNet("RG1", true), RG2 = makeNet("RG2", true);
+  RG1._rcBase = RG2._rcBase = 25;
+  RG1.join(rcode); await until(() => RG1.connected && RH._guests.length === 1);
+  RG2.join(rcode); await until(() => RG2.connected && RH._guests.length === 2);
+  await until(() => RH._order.length === 2);
+  RH._sendRoster(); await until(() => RG1.order.length === 2 && RG2.order.length === 2);
+  check(RG1.order[0] === RG1.peerId && RG2.order[1] === RG2.peerId && RG1._hostId === RH.peerId, "Gäste kennen Host und Nachfolge-Reihenfolge");
+
+  // Netz von Gast 2 bricht weg → automatisch wieder rein, gleiche Kennung, Bilanz bleibt
+  const id2 = RG2.peerId; RH.stats[id2] = { name: "RG2", k: 4, d: 1 };
+  RG2._dc.conn.close();
+  check(await until(() => RG2._rc !== null || RG2.connected === false, 500), "Gast erkennt den Abbruch und startet das Wiederverbinden");
+  check(await until(() => RG2.connected && RG2._rc === null && RH._guests.length === 2, 3000), "Gast ist nach dem Abbruch wieder verbunden");
+  await until(() => RH._guests.filter(g => g.pid === id2).length === 1 && RH.stats[id2] && !RH.stats[id2].away, 1500);
+  check(RG2.peerId === id2 && RH._guests.filter(g => g.pid === id2).length === 1, "Gleiche Kennung, keine doppelte Verbindung beim Host");
+  check(RH.stats[id2] && RH.stats[id2].k === 4 && !RH.stats[id2].away, "Host hat die Bilanz (4 Kills) behalten und der Spieler ist wieder „online“");
+
+  // Bewusstes Verlassen: Bilanz sofort weg
+  RG2._send({ t: "leave" }); await wait(30);
+  RG2._dc.close();
+  check(await until(() => !RH.stats[id2], 1000), "Bewusstes Verlassen („leave“) entfernt die Bilanz sofort");
+  RG2.join(rcode); await until(() => RG2.connected && RH._guests.length === 2);
+
+  // Host fällt aus → erster Nachfolger (RG1) übernimmt den Raumcode, RG2 verbindet sich dort neu
+  RH._sendRoster(); await until(() => RG1.order.length === 2);
+  RH._closeTransport();                                // Host-Peer weg, Verbindungen zu
+  check(await until(() => RG1.isHost && RG1._peer && !RG1._rc, 3000), "Erster Nachfolger wird neuer Host (gleicher Raumcode " + rcode + ")");
+  check(await until(() => RG2.connected && !RG2.isHost && RG1._guests.length === 1, 4000), "Zweiter Gast verbindet sich mit dem neuen Host");
+  RG1._sendRoster(); await until(() => RG2._hostId === RG1.peerId);
+  check(RG2._hostId === RG1.peerId, "Zweiter Gast erkennt RG1 als Host");
+  check(RG1.stats[RH.peerId] === undefined || RG1.stats[RH.peerId].away, "Alter Host gilt als offline");
+  check(RG1.active && RG2.active, "Sitzung läuft bei beiden weiter");
+
+  // Kein Nachfolger bekannt, Host weg → nach den Versuchen aufgeben
+  const GH = makeNet("GH", true); let gcode = null; GH.host(c => { gcode = c; }); await until(() => gcode);
+  const GG = makeNet("GG", true); GG._rcBase = 5; GG.join(gcode); await until(() => GG.connected);
+  GH._closeTransport();
+  check(await until(() => GG.active === false, 6000), "Ohne Nachfolger: Gast gibt nach " + 12 + " Versuchen auf");
+  RG1._closeTransport(); RG2._closeTransport();
 
   // Host beendet → Gäste merken es
   H._closeTransport();

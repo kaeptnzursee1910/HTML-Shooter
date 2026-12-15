@@ -164,6 +164,36 @@ check(G.Player.hp < hpBefore, "Schaden auch im Pausenmenü (kein Esc-Schutz)");
 
 G.Game.state.playing = true;
 
+// Lag-Kompensation: Schuss wird gegen die Position geprüft, die der Schütze beim Zielen sah
+{
+  let T = 1000000; const gN = G.NetSys; const origNow = gN.netNow; gN.netNow = () => T;
+  gN._hist = []; G.Player.hp = 100; G.Game.state.dead = false; G.Game.state.started = true;
+  G.Player.pos.set(sp.x, G.World.heightAt(sp.x, sp.z), sp.z);
+  for (let i = 0; i < 4; i++) { gN._recordHist(); T += 50; }                  // 4 × am alten Ort (T … T+150)
+  G.Game.camera.position.set(G.Player.pos.x, G.Player.pos.y + 1.6, G.Player.pos.z);
+  const oldEye = G.Game.camera.position.clone();
+  const oldPos = G.Player.pos.clone();
+  G.Player.pos.x += 30; G.Game.camera.position.x += 30;                      // Gast rennt weg
+  for (let i = 0; i < 4; i++) { gN._recordHist(); T += 50; }                  // 4 × am neuen Ort
+  const o2 = H.Game.camera.position.clone();
+  const aim = oldEye.clone(); aim.y -= .3; const dir2 = aim.sub(o2).normalize();
+  const shot = ts => ({ t: "sh", from: H.NetSys.peerId, wid: "pistol", o: [o2.x, o2.y, o2.z], d: [dir2.x, dir2.y, dir2.z], ts });
+  const rw = gN._rewound(T - 150);
+  check(rw && Math.hypot(rw.pos.x - oldPos.x, rw.pos.z - oldPos.z) < .5, "Verlauf: 150 ms Laufzeit → Position von vor 300 ms (alter Ort)");
+  check(gN._rewound(T) === null && gN._rewound(NaN) === null, "Ohne Laufzeit/Zeitstempel wird nicht zurückgespult");
+  let hp0 = G.Player.hp; gN._onRemoteShot(shot(T));
+  check(G.Player.hp === hp0, "Ohne Kompensation: Schuss auf den alten Ort geht daneben");
+  hp0 = G.Player.hp; gN._onRemoteShot(shot(T - 150));
+  check(G.Player.hp < hp0, "Mit Kompensation (150 ms Laufzeit): Schuss trifft, wo der Schütze zielte");
+  G.Player.hp = 100; G.Game.state.dead = false; hp0 = 100;
+  gN._onRemoteShot(shot(T - 5000));                                           // gefälschter alter Zeitstempel
+  check(gN._rewound(T - 5000).ms <= 2 * 175 + 1, "Rückspulen ist auf " + 2 * 175 + " ms begrenzt (kein Missbrauch)");
+  gN.netNow = origNow;
+  G.Player.hp = 100; G.Game.state.dead = false;
+  G.Player.pos.set(sp.x, G.World.heightAt(sp.x, sp.z), sp.z); G.Game.camera.position.set(sp.x, G.Player.pos.y + 1.6, sp.z);
+  G.NetSys._hist = [];
+}
+
 // Dritter Spieler: Host leitet weiter, Gäste sehen sich gegenseitig getrennt
 const G2 = makeInstance("Dritti");
 G2.NetSys.init(); G2.NetSys.isHost = false;
@@ -185,7 +215,10 @@ check(G2.NetSys.stats[H.NetSys.peerId].k === 1 && G2.NetSys.stats[G.NetSys.peerI
 // Gast verlässt das Spiel
 dcH.onclose();
 pump();
-check(!H.NetSys.peers[G.NetSys.peerId] && !H.NetSys.stats[G.NetSys.peerId], "Host entfernt den Gast nach Verbindungsende");
+check(!H.NetSys.peers[G.NetSys.peerId] && H.NetSys.stats[G.NetSys.peerId] && H.NetSys.stats[G.NetSys.peerId].away,
+      "Host entfernt den Avatar, hält die Bilanz aber als „offline“ (Wiederverbinden möglich)");
+check(G2.NetSys.stats[G.NetSys.peerId] && G2.NetSys.stats[G.NetSys.peerId].away, "Andere Gäste markieren ihn ebenfalls als offline");
+check(H.NetSys.standings().some(x => /offline/.test(x.name)), "Rangliste zeigt „(offline)“");
 check(!G2.NetSys.peers[G.NetSys.peerId], "Andere Gäste entfernen den Avatar ebenfalls");
 
 console.log(failures === 0 ? "NET_OK" : "NET_FAIL (" + failures + ")");

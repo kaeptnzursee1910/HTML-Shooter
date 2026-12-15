@@ -20,6 +20,10 @@
      st  Zustand   binär, 31 Byte: Absender, Nr., x,y,z, yaw,pitch, hp, Waffe, vx,vz (siehe _encState)
                    bis 60 Hz, eigener unzuverlässiger Kanal; Dead-Reckoning: nur senden, wenn der
                    Empfänger mit seiner Vorhersage (Position + Geschwindigkeit) daneben läge
+     ts-Feld in sh  Netzzeit des Schützen (Uhr des Hosts) → Lag-Kompensation beim Opfer
+     Wiederverbinden: Gäste behalten ihre Kennung; Host hält die Bilanz NET_AWAY_MS lang.
+     Host-Wechsel: fällt der Host aus, übernimmt der erste Gast der Host-Reihenfolge (roster.o)
+     den gleichen Raumcode; die übrigen Gäste verbinden sich dort wieder.
      roster Host-Liste {t:'roster', r:{id:[pingMs, 'direkt'|'Relay']}}  (alle 2 s, für die Rangliste)
      sh  Schuss    {t:'sh', wid, o:[x,y,z], d:[dx,dy,dz]}      (Hitscan-Validierung beim Empfänger)
      hi  Treffer   {t:'hi', to, dmg, head}                     (Bestätigung an den Schützen → Score)
@@ -31,6 +35,9 @@
 
 const NET_PREFIX = "htmlshooter-v1-";       // Peer-ID = Präfix + Raumcode
 const NET_STATE_HZ = 60;                    // Positionsupdates pro Sekunde (Host-Upload ≈ Hz × Spieler²)
+const NET_RECONNECT_TRIES = 12;            // Wiederverbinden: Versuche bis zum Aufgeben
+const NET_AWAY_MS = 30000;                  // so lange bleibt ein getrennter Spieler (Bilanz) in der Rangliste
+const NET_REWIND_MAX = 175;                 // Lag-Kompensation: max. Einweg-Verzögerung in ms
 const NET_MAX_PLAYERS = 8;                  // inkl. Host
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
@@ -49,6 +56,8 @@ const NetSys = {
   pings: {}, via: {}, roster: {}, _hostId: null,             // Diagnose: Ping/Weg je Spieler
   _viaTimer: 0, _rosterTimer: 0, _rateTimer: 1, _tx: 0, _rx: 0, rate: { tx: 0, rx: 0 },
   _log: [],
+  _hist: [], _clockOff: 0, _clockN: 0, _clockBest: Infinity,   // Lag-Kompensation + Uhr-Sync
+  _rc: null, _rcTimer: 0, _rcBase: 800, order: [], _order: [],  // Wiederverbinden / Host-Wechsel
   _stateTimer: 0, _stateSeq: 0, _pingTimer: 0, _respawnTimer: 0,
   peers: {},                                 // id -> {group, parts, tx,tz,tyaw, hp, lastSeen}
   stats: {},                                 // id -> {name, k, d}  (inkl. eigener Eintrag)
@@ -355,11 +364,12 @@ const NetSys = {
     this._wireDataChannel(this._wrapConn(conn), conn.peer);
   },
 
-  join(code, attempt) {
+  join(code, attempt, resume) {
     attempt = attempt || 0;
     if (!this._peerOk()) return;
     code = String(code || "").trim();
     if (!/^\d{4}$/.test(code)) { this._setStatus("Bitte einen vierstelligen Code eingeben."); return; }
+    if (!resume) this._rc = null;                  // neuer, bewusster Beitritt
     this._closeTransport();
     this.isHost = false;
     this.code = code;
@@ -368,11 +378,17 @@ const NetSys = {
     let done = false;
     const fail = (msg) => {
       if (done) return; done = true;
-      this._closeTransport(); this.code = null;
+      this._closeTransport();
+      if (resume && this._rc && this.active) {       // Wiederverbinden: nächster Versuch statt Fehlermeldung
+        this.logNet("Versuch " + this._rc.tries + " fehlgeschlagen: " + msg);
+        this._rcNext(Math.min(4000, this._rcBase * (this._rc.tries + 1)));
+        return;
+      }
+      this.code = null;
       this._setStatus(msg);
     };
-    this._setStatus("Verbinde mit Raum " + code + (attempt ? " (2. Versuch) …" : " …"));
-    this._joinTimer = setTimeout(() => fail("Keine Verbindung zum Host. Bitte Code prüfen und erneut versuchen."), 20000);
+    if (!resume) this._setStatus("Verbinde mit Raum " + code + (attempt ? " (2. Versuch) …" : " …"));
+    this._joinTimer = setTimeout(() => fail("Keine Verbindung zum Host. Bitte Code prüfen und erneut versuchen."), resume ? 8000 : 20000);
     p.on("open", () => {
       if (done) return;
       const conn = p.connect(NET_PREFIX + code, { reliable: true, serialization: "raw" });
@@ -400,7 +416,7 @@ const NetSys = {
       }
       clearTimeout(this._joinTimer);
       // Host meldet sich evtl. gerade neu an: einmal nach kurzer Pause nochmal versuchen
-      if (e.type === "peer-unavailable" && attempt < 1) {
+      if (e.type === "peer-unavailable" && attempt < 1 && !resume) {
         this._closeTransport();
         this._joinTimer = setTimeout(() => this.join(code, attempt + 1), 2000);
         return;
@@ -410,10 +426,15 @@ const NetSys = {
   },
 
   _wireDataChannel(dc, guestId) {
-    const guest = { id: guestId, dc, pid: null };
+    const guest = { id: guestId, dc, pid: null, opened: false, left: false };
     dc.onopen = () => {
+      guest.opened = true;
       this.logNet((this.isHost ? "Gast " + guestId : "Host") + " verbunden");
       this.connected = true;
+      if (!this.isHost) {
+        this._pingTimer = 0;
+        if (this._rc) { this._rc = null; this.logNet("Wieder verbunden"); if (typeof UISys !== "undefined") UISys.toast("Wieder verbunden"); }
+      }
       if (this.isHost) this._guests.push(guest);
       this._setStatus(this.isHost ? "Verbunden – Spiel läuft!" : "Mit Host verbunden – Spiel läuft!");
       if (!this.active) this.startSession();     // weitere Gäste: Host-Runde läuft weiter
@@ -425,14 +446,17 @@ const NetSys = {
       if (this.isHost) {
         this._guests = this._guests.filter(g => g !== guest);
         this.connected = this._guests.length > 0;
-        if (guest.pid) { this._send({ t: "bye", id: guest.pid }); this._removePeer(guest.pid, true); }
+        if (guest.pid) {
+          this._order = this._order.filter(id => id !== guest.pid);
+          if (guest.left) { this._send({ t: "bye", id: guest.pid }); this._removePeer(guest.pid, true); }
+          else { this._send({ t: "bye", id: guest.pid, away: true }); this._markAway(guest.pid); }   // Bilanz bleibt, falls er zurückkommt
+        }
         this._setStatus(this.connected ? "Ein Mitspieler hat das Spiel verlassen." : "Alle Mitspieler haben das Spiel verlassen.");
       } else {
         this.connected = false;
-        const wasActive = this.active;
-        if (wasActive) this.endSession();          // zurück ins Menü statt eingefrorener Runde
-        this._setStatus(wasActive ? "Verbindung zum Host getrennt – Runde beendet." : "Verbindung getrennt.");
-        if (wasActive) { UISys.showScreen("overlayNet"); UISys.toast("Verbindung zum Host getrennt"); }
+        if (this._dc !== dc || !guest.opened) { this._setStatus("Verbindung getrennt."); return; }   // Beitrittsversuch gescheitert: join() meldet es
+        if (this.active && this.code) this._beginReconnect();      // Netz weg? Erst versuchen, wieder reinzukommen
+        else this._setStatus("Verbindung getrennt.");
       }
     };
     if (!this.isHost) this._dc = dc;
@@ -450,7 +474,16 @@ const NetSys = {
       if (typeof ev.data === "string") { try { m = JSON.parse(ev.data); } catch (e) { return; } }
       else { m = this._decState(ev.data); if (!m) return; }
       if (!m || typeof m !== "object" || typeof m.from !== "string" || m.from === this.peerId) return;
-      if (this.isHost && !guest.pid) guest.pid = m.from;      // DataChannel ↔ Spieler-ID
+      if (this.isHost && !guest.pid) {
+        guest.pid = m.from;                                     // DataChannel ↔ Spieler-ID
+        // Dieselbe Kennung schon verbunden (alte, hängende Verbindung nach Netzwechsel)? → ersetzen
+        for (const o of this._guests.slice()) if (o !== guest && o.pid === m.from) {
+          this._guests = this._guests.filter(g => g !== o); try { o.dc.close(); } catch (e) {}
+          this.logNet(this.nameOf(m.from) + ": alte Verbindung ersetzt");
+        }
+        if (!this._order.includes(m.from)) this._order.push(m.from);   // Reihenfolge für den Host-Wechsel
+      }
+      if (this.isHost && m.t === "leave") guest.left = true;        // bewusst gegangen → Bilanz nicht aufheben
       // Host leitet Nachrichten an alle anderen Gäste weiter (Star-Topologie)
       if (this.isHost) {
         for (const g of this._guests) {
@@ -483,7 +516,7 @@ const NetSys = {
     this.active = true;
     this.name = this._readName();
     this.stats = {};
-    this._lastSent = null; this._tickPos = null; this._vel = { x: 0, z: 0 }; this.pings = {}; this.via = {}; this.roster = {};
+    this._lastSent = null; this._tickPos = null; this._vel = { x: 0, z: 0 }; this.pings = {}; this.via = {}; this.roster = {}; this._hist = []; this._order = []; this.order = []; this._rc = null; this._hostId = this.isHost ? this.peerId : null; this._clockReset();
     this.stats[this.peerId] = { name: this.name, k: 0, d: 0 };
     Game.state.mode = "mp";
     Game.state.started = true;
@@ -501,6 +534,8 @@ const NetSys = {
   },
 
   endSession() {
+    if (this.connected && !this.isHost) this._send({ t: "leave" });     // bewusst gegangen (Host hebt die Bilanz nicht auf)
+    this._rc = null; clearTimeout(this._rcTimer);
     this.active = false;
     Game.state.mode = "single";
     for (const id in this.peers) { Game.scene.remove(this.peers[id].group); Util.disposeGroup(this.peers[id].group); }
@@ -561,11 +596,12 @@ const NetSys = {
 
   /* ---------- Zustand senden (NET_STATE_HZ, aus Main.frame) ---------- */
   update(dt) {
-    if (!this.active || !this.connected) return;
-
+    if (!this.active) return;
+    const online = this.connected;            // offline (Wiederverbinden): Spiel läuft lokal weiter
+    this._recordHist();
     const tnow = performance.now();
     this._stateTimer -= dt;
-    if (this._stateTimer <= 0) {
+    if (online && this._stateTimer <= 0) {
       this._stateTimer = Math.max(0, this._stateTimer + 1 / NET_STATE_HZ);   // Rest mitnehmen → stabiler Takt
       // Geschwindigkeit aus der Bewegung zwischen zwei Ticks (geglättet; Teleport/Respawn → 0)
       const P = Player.pos, tp = this._tickPos;
@@ -584,20 +620,15 @@ const NetSys = {
     }
 
     this._pingTimer -= dt;
-    if (this._pingTimer <= 0) {
-      this._pingTimer = 2;
+    if (online && this._pingTimer <= 0) {
+      this._pingTimer = !this.isHost && this._clockN < 4 ? .3 : 2;         // anfangs schnell (Uhr-Sync)
       this._send({ t: "ping", ts: Date.now() });
     }
 
     // Host: Ping + Verbindungsweg aller Spieler an alle melden (Rangliste)
     if (this.isHost) {
       this._rosterTimer -= dt;
-      if (this._rosterTimer <= 0) {
-        this._rosterTimer = 2;
-        const r = {};
-        for (const g of this._guests) if (g.pid) r[g.pid] = [this.pings[g.pid] | 0, this.via[g.pid] || "?"];
-        this._send({ t: "roster", r });
-      }
+      if (online && this._rosterTimer <= 0) { this._rosterTimer = 2; this._sendRoster(); }
     }
     this._viaTimer -= dt;
     if (this._viaTimer <= 0) { this._viaTimer = 5; this._measureVia(); }
@@ -607,8 +638,13 @@ const NetSys = {
       this._tx = this._rx = 0; this._rateTimer = 1;
     }
 
-    // Avatare interpolieren, animieren + veraltete Peers entfernen
+    // Getrennte Spieler nach Ablauf der Frist aus der Rangliste nehmen
     const now = performance.now();
+    for (const id of Object.keys(this.stats)) {
+      const st = this.stats[id];
+      if (st.away && now - st.awayAt > NET_AWAY_MS) this._removePeer(id, true);
+    }
+    // Avatare interpolieren, animieren + veraltete Peers entfernen
     for (const id in this.peers) {
       const p = this.peers[id];
       if (now - p.lastSeen > 10000) { this._removePeer(id, false); continue; }
@@ -627,7 +663,7 @@ const NetSys = {
   notifyShot(wid, origin, dir) {
     if (!this.active || !this.connected) return;
     this._send({
-      t: "sh", wid,
+      t: "sh", wid, ts: this.netNow(),
       o: [+origin.x.toFixed(2), +origin.y.toFixed(2), +origin.z.toFixed(2)],
       d: [+dir.x.toFixed(4), +dir.y.toFixed(4), +dir.z.toFixed(4)],
     });
@@ -642,10 +678,13 @@ const NetSys = {
       case "cfg": this._onCfg(m); break;
       case "kill": this._onKill(m); break;
       case "full": if (!this.isHost) { this.endSession(); UISys.showScreen("overlayNet"); this._setStatus("Der Raum ist voll (max. " + (m.max | 0 || NET_MAX_PLAYERS) + " Spieler)."); } break;
-      case "bye": if (typeof m.id === "string") this._removePeer(m.id, true); break;
-      case "ping": this._send({ t: "pong", to: m.from, ts: m.ts }); break;
-      case "pong": if (m.to === this.peerId) { this.pings[m.from] = Date.now() - m.ts; this._latencyUpdate(this.pings[m.from]); } break;
-      case "roster": if (!this.isHost && m.r && typeof m.r === "object") { this._hostId = m.from; this.roster = m.r; } break;
+      case "bye": if (typeof m.id === "string") { if (m.away) this._markAway(m.id); else this._removePeer(m.id, true); } break;
+      case "ping": this._send({ t: "pong", to: m.from, ts: m.ts, ht: Date.now() }); break;
+      case "pong": if (m.to === this.peerId) {
+        this.pings[m.from] = Date.now() - m.ts; this._latencyUpdate(this.pings[m.from]);
+        if (!this.isHost && m.from === this._hostId && Number.isFinite(m.ht)) this._clockSample(this.pings[m.from], m.ht);
+      } break;
+      case "roster": if (!this.isHost && m.r && typeof m.r === "object") { this._hostId = m.from; this.roster = m.r; this.order = Array.isArray(m.o) ? m.o.filter(x => typeof x === "string") : []; } break;
     }
   },
 
@@ -688,6 +727,7 @@ const NetSys = {
     const st = this.stats[m.from] || (this.stats[m.from] = { name: "", k: 0, d: 0 });
     st.name = this._clean(m.name);
     if (!known) { st.k = m.k | 0; st.d = m.d | 0; UISys.killFeed(st.name + " ist beigetreten"); }
+    else if (st.away) { st.away = false; delete st.awayAt; UISys.killFeed(st.name + " ist wieder da"); }
     const p = this.peers[m.from];
     if (p) this._drawNametag(p, st.name);
     // Neue Spieler kennen uns noch nicht → einmal antworten (re verhindert Ping-Pong)
@@ -697,6 +737,7 @@ const NetSys = {
   /* Gast übernimmt die Map des Hosts */
   _onCfg(m) {
     if (this.isHost) return;
+    if (this._hostId && this._hostId !== m.from) { this._markAway(this._hostId); this._clockReset(); this.pings = {}; this.via = {}; this.logNet("Neuer Host: " + this.nameOf(m.from)); }
     this._hostId = m.from;
     if (!m.map || !World.MAPS[m.map]) return;
     if (Game.state.mapId !== m.map && typeof Main !== "undefined") {
@@ -745,20 +786,23 @@ const NetSys = {
     // Pause schützt im MP nicht (sonst unverwundbar per Esc)
     if (!Game.state.started || Game.state.dead) return;
 
+    // Lag-Kompensation: Position, die der Schütze beim Zielen von uns sah
+    const rw = this._rewound(m.ts);
+    const feet = rw ? rw.pos : Player.pos, eye = rw ? rw.eye : Game.camera.position;
+
     // 1) Welt-Geometrie: blockt etwas den Weg zum Spieler?
-    this._ray.set(o, d); this._ray.far = o.distanceTo(Game.camera.position) + 2;
+    this._ray.set(o, d); this._ray.far = o.distanceTo(eye) + 2;
     const worldHits = this._ray.intersectObjects(World.shootTargets, false);
-    if (worldHits.length && worldHits[0].distance < o.distanceTo(Game.camera.position) - .5) return;
+    if (worldHits.length && worldHits[0].distance < o.distanceTo(eye) - .5) return;
 
     // 2) Trifft der Schuss den lokalen Spieler (Kapsel ≈ Box um Körper)?
-    const eye = Game.camera.position;
     const toMe = eye.clone().sub(o);
     const tProj = toMe.dot(d);
     if (tProj < 0 || tProj > this._ray.far) return;
     const closest = o.clone().addScaledVector(d, tProj);
-    const dxz = Math.hypot(closest.x - Player.pos.x, closest.z - Player.pos.z);
-    const headHit = closest.y > Player.pos.y + 1.45 && dxz < .35;
-    const bodyHit = dxz < .55 && closest.y > Player.pos.y - .2 && closest.y < Player.pos.y + 1.9;
+    const dxz = Math.hypot(closest.x - feet.x, closest.z - feet.z);
+    const headHit = closest.y > feet.y + 1.45 && dxz < .35;
+    const bodyHit = dxz < .55 && closest.y > feet.y - .2 && closest.y < feet.y + 1.9;
     if (!headHit && !bodyHit) return;
 
     // Schrot: Anteil der Kugeln abschätzen, die den Körper treffen (Streuung vs. Distanz)
@@ -916,7 +960,7 @@ const NetSys = {
   },
   standings() {
     return Object.entries(this.stats)
-      .map(([id, s]) => ({ id, name: s.name, k: s.k, d: s.d }))
+      .map(([id, s]) => ({ id, name: s.name + (s.away ? " (offline)" : ""), k: s.k, d: s.d }))
       .sort((a, b) => b.k - a.k || a.d - b.d || a.name.localeCompare(b.name));
   },
   _renderScoreboard() {
@@ -940,6 +984,128 @@ const NetSys = {
     });
     const kb = v => (v / 1024).toFixed(1);
     row(["", "Raum " + (this.code || "direkt") + " · ↑ " + kb(this.rate.tx) + " ↓ " + kb(this.rate.rx) + " KB/s", "", "", "", "", "", ""], "sbFoot");
+  },
+
+  /* ---------- Gemeinsame Uhr (Uhr des Hosts ist die Referenz) ----------
+     Offset aus Ping/Pong: Host-Zeit ≈ lokal + Offset. Nur Messungen mit kleiner Laufzeit zählen. */
+  netNow() { return Date.now() + (this.isHost ? 0 : this._clockOff); },
+  _clockSample(rtt, ht) {
+    const off = ht + rtt / 2 - Date.now();
+    if (this._clockN === 0) { this._clockOff = off; this._clockBest = rtt; }
+    else {
+      this._clockBest = Math.min(this._clockBest * 1.05 + .5, rtt);
+      if (rtt <= this._clockBest * 1.4 + 10) this._clockOff = this._clockOff * .75 + off * .25;
+    }
+    if (++this._clockN === 4) this.logNet("Uhr synchronisiert (Offset " + Math.round(this._clockOff) + " ms, Laufzeit " + Math.round(this._clockBest) + " ms)");
+  },
+  _clockReset() { this._clockOff = 0; this._clockN = 0; this._clockBest = Infinity; },
+
+  /* ---------- Lag-Kompensation ----------
+     Der Schütze sieht uns so, wie wir vor ca. einer Einweg-Laufzeit waren. Wir halten unseren Verlauf
+     (letzte ~1,2 s) und prüfen Fernschüsse gegen die Position zum passenden früheren Zeitpunkt. */
+  _recordHist() {
+    const t = this.netNow(), h = this._hist, P = Player.pos;
+    if (h.length && t - h[h.length - 1].t < 12) return;
+    h.push({ t, x: P.x, y: P.y, z: P.z, ey: Game.camera.position.y - P.y });
+    while (h.length && t - h[0].t > 1200) h.shift();
+  },
+  _rewound(ts) {
+    const now = this.netNow(), h = this._hist;
+    let transit = Number.isFinite(ts) ? Util.clamp(now - ts, 0, NET_REWIND_MAX) : 0;
+    if (transit < 8 || h.length < 2) return null;      // unter ~8 ms Laufzeit lohnt kein Zurückspulen
+    const tt = now - 2 * transit;
+    let i = h.length - 1;
+    while (i > 0 && h[i].t > tt) i--;
+    const a = h[i], b = h[Math.min(i + 1, h.length - 1)];
+    const k = b.t > a.t ? Util.clamp((tt - a.t) / (b.t - a.t), 0, 1) : 0;
+    const L = (u, v) => u + (v - u) * k;
+    const pos = new THREE.Vector3(L(a.x, b.x), L(a.y, b.y), L(a.z, b.z));
+    return { pos, eye: new THREE.Vector3(pos.x, pos.y + L(a.ey, b.ey), pos.z), ms: Math.round(now - tt) };
+  },
+
+  _sendRoster() {
+    const r = {};
+    for (const g of this._guests) if (g.pid) r[g.pid] = [this.pings[g.pid] | 0, this.via[g.pid] || "?"];
+    const o = this._order.filter(id => this._guests.some(g => g.pid === id));
+    this._send({ t: "roster", r, o });
+  },
+
+  /* Spieler vorübergehend getrennt: Avatar weg, Bilanz bleibt NET_AWAY_MS lang erhalten */
+  _markAway(id) {
+    const st = id && this.stats[id];
+    if (!st || st.away || id === this.peerId) return;
+    st.away = true; st.awayAt = performance.now();
+    this._removePeer(id, false);
+    delete this.pings[id]; delete this.roster[id];
+    if (typeof UISys !== "undefined") UISys.killFeed(st.name + " – Verbindung verloren");
+  },
+
+  /* ---------- Wiederverbinden + Host-Wechsel (Gast-Seite) ----------
+     Verbindung zum Host weg: unter gleicher Kennung erneut beitreten. Bleibt der Host verschwunden,
+     übernimmt der erste Gast der Host-Reihenfolge den Raumcode; die anderen finden ihn beim nächsten Versuch. */
+  _beginReconnect() {
+    if (this._rc) return;
+    this._rc = { tries: 0 };
+    this.logNet("Verbindung zum Host verloren – versuche Wiederverbinden");
+    this._markAway(this._hostId);
+    if (typeof UISys !== "undefined") UISys.toast("Verbindung verloren – verbinde neu …");
+    this._rcNext(this._rcBase);
+  },
+  _rcNext(delay) {
+    clearTimeout(this._rcTimer);
+    this._rcTimer = setTimeout(() => this._rcTry(), delay);
+  },
+  _rcTry() {
+    const rc = this._rc;
+    if (!rc || !this.active) return;
+    rc.tries++;
+    if (rc.tries > NET_RECONNECT_TRIES) { this._rcGiveUp(); return; }
+    this._setStatus("Verbindung verloren – verbinde neu (" + rc.tries + "/" + NET_RECONNECT_TRIES + ") …");
+    const rank = this.order.filter(id => id !== this._hostId).indexOf(this.peerId);    // 0 = erster Nachfolger
+    if (rank >= 0 && rc.tries >= 2 + 2 * rank) {
+      this._promote(ok => { if (!ok) this.join(this.code, 0, true); });
+      return;
+    }
+    this.join(this.code, 0, true);
+  },
+  _rcGiveUp() {
+    this._rc = null;
+    this.logNet("Wiederverbinden aufgegeben");
+    this.endSession();
+    if (typeof UISys !== "undefined") { UISys.showScreen("overlayNet"); UISys.toast("Verbindung zum Host verloren"); }
+    this._setStatus("Verbindung zum Host verloren – Runde beendet.");
+  },
+
+  /* Diesen Spieler zum Host machen: gleicher Raumcode, Sitzung läuft weiter. cb(true/false). */
+  _promote(cb) {
+    if (!this._peerOk()) { cb(false); return; }
+    const code = this.code;
+    this._closeTransport();
+    const seq = this._hostPeerSeq;
+    this.isHost = false; this.code = code;
+    this.logNet("Versuche, als neuer Host Raum " + code + " zu übernehmen …");
+    const p = this._makePeer(NET_PREFIX + code);
+    let opened = false;
+    const stale = () => seq !== this._hostPeerSeq;
+    p.on("open", () => {
+      if (stale()) { try { p.destroy(); } catch (e) {} return; }
+      if (opened) return;
+      opened = true; this._peer = p; this.isHost = true;
+      this._hostId = this.peerId; this._guests = []; this._order = []; this.connected = false;
+      this.roster = {}; this.order = []; this.pings = {}; this.via = {}; this._rc = null;
+      this._lastSent = null;
+      this.logNet("Du bist jetzt Host von Raum " + code);
+      this._setStatus("Du bist jetzt Host von Raum " + code + " – Mitspieler verbinden sich neu.");
+      if (typeof UISys !== "undefined") UISys.toast("Du bist jetzt Host");
+      cb(true);
+    });
+    p.on("error", e => {
+      if (stale()) return;
+      if (!opened) { try { p.destroy(); } catch (x) {} this.logNet("Übernahme nicht möglich (" + ((e && e.type) || "?") + ")"); cb(false); return; }
+      if (e.type !== "peer-unavailable") console.warn("Netz", e);
+    });
+    p.on("disconnected", () => { if (!stale()) this._keepAlive(p); });
+    p.on("connection", conn => { if (!stale()) this._acceptConn(conn); });
   },
 
   /* Weg (direkt/Relay) der Verbindungen bestimmen */
