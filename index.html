@@ -65,6 +65,20 @@
 
   /* Punkte oben rechts */
   #scorePanel { right: 20px; top: 20px; text-align: right; font-size: 13px; line-height: 1.5; letter-spacing: .5px; }
+  #matchBar { position: absolute; right: 20px; top: 106px; padding: 4px 10px; font-size: 13px; font-weight: 700; letter-spacing: .5px;
+    background: rgba(0,0,0,.45); border-radius: 6px; color: #fff; text-align: right; }
+  body.touch #matchBar { right: auto; left: 50%; top: 44px; transform: translateX(-50%); font-size: 11px; padding: 2px 8px; }
+  #matchCount { position: fixed; left: 50%; top: 32%; transform: translate(-50%, -50%); z-index: 7; display: none; pointer-events: none;
+    font-size: 96px; font-weight: 900; color: #ffd24d; text-shadow: 0 4px 24px rgba(0,0,0,.8); letter-spacing: 4px; }
+  .mtRow, .mtRow5 { display: grid; gap: 8px; padding: 4px 10px; text-align: left; font-size: 14px; }
+  .mtRow { grid-template-columns: 1fr 80px 70px; }
+  .mtRow5 { grid-template-columns: 36px 1fr 60px 60px 60px; }
+  .mtRow.sbMe, .mtRow5.sbMe { background: rgba(255,210,77,.18); }
+  .mtRow5.sbHead { font-weight: 800; opacity: .7; }
+  #lobbyList, #matchTable { min-width: min(480px, 90vw); margin: 10px 0; }
+  .mCfg { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; margin: 8px 0; }
+  .mCfg label { font-size: 13px; opacity: .9; display: flex; flex-direction: column; gap: 3px; }
+  .mCfg select { padding: 6px; border-radius: 6px; background: #1b2530; color: #fff; border: 1px solid #456; }
   #scoreValue { font-size: 30px; font-weight: 800; color: #ffd24d; display: block; line-height: 1.1; }
   #scorePanel .sub { opacity: .85; }
 
@@ -231,6 +245,7 @@
     <span id="scoreValue">0</span>
     <span class="sub">Abschüsse: <b id="killValue">0</b> &nbsp;·&nbsp; Zeit: <b id="timeValue">00:00</b></span>
   </div>
+  <div id="matchBar" style="display:none"></div>
   <div id="killFeed"></div>
   <div id="scoreboard"></div>
 
@@ -338,6 +353,30 @@
   <button id="btnNetBack" class="secondary">Zurück</button>
 </div>
 
+<!-- ================= Warteraum / Rundenende ================= -->
+<div class="overlay" id="overlayLobby">
+  <h2 id="lobbyTitle">Warteraum</h2>
+  <div id="lobbyList"></div>
+  <div class="mCfg">
+    <label>Modus<select id="mCfgMode"><option value="dm">Deathmatch</option><option value="tdm">Team-Deathmatch</option></select></label>
+    <label>Fraglimit<select id="mCfgFrag"><option>10</option><option>20</option><option>30</option><option>50</option></select></label>
+    <label>Zeit (Min.)<select id="mCfgMins"><option>3</option><option>5</option><option>10</option></select></label>
+  </div>
+  <p id="lobbyWait" style="display:none">Warte darauf, dass der Host die Runde startet …</p>
+  <button id="btnMatchStart">Runde starten</button>
+  <button id="btnLobbyLeave" class="secondary">Verlassen</button>
+</div>
+<div class="overlay" id="overlayMatch">
+  <h2 id="matchTitle">Runde beendet</h2>
+  <p id="matchWhy"></p>
+  <div id="matchTable"></div>
+  <p id="matchWait" style="display:none">Warte auf den Host …</p>
+  <button id="btnMatchAgain">Nochmal</button>
+  <button id="btnMatchLobby" class="secondary">Zum Warteraum</button>
+  <button id="btnMatchLeave" class="secondary">Verlassen</button>
+</div>
+<div id="matchCount"></div>
+
 <!-- ================= Pause ================= -->
 <div class="overlay" id="overlayPause">
   <h2>Pause</h2>
@@ -392,6 +431,7 @@
 <script src="js/player.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/net.js"></script>
+<script src="js/match.js"></script>
 <script src="js/touch.js"></script>
 <script src="js/main.js"></script>
 </body>

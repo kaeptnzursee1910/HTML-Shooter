@@ -135,7 +135,7 @@ const Main = {
         Game.state.playing = true;
         this.mouseDown = false;
         UISys.showScreen(null);
-      } else if (!Game.state.dead && Game.state.started) {
+      } else if (!Game.state.dead && Game.state.started && !(typeof MatchSys !== "undefined" && MatchSys.holdsScreen())) {
         Game.state.playing = false;
         this.mouseDown = false;
         WeaponSys.zooming = false;
@@ -183,11 +183,23 @@ const Main = {
     });
     document.getElementById("btnNetBack").addEventListener("click", () => UISys.showScreen("overlayStart"));
 
+    // Warteraum / Rundenende
+    const cfgChange = () => MatchSys.setCfg({
+      mode: document.getElementById("mCfgMode").value,
+      frag: +document.getElementById("mCfgFrag").value,
+      mins: +document.getElementById("mCfgMins").value });
+    for (const id of ["mCfgMode", "mCfgFrag", "mCfgMins"]) document.getElementById(id).addEventListener("change", cfgChange);
+    document.getElementById("btnMatchStart").addEventListener("click", () => MatchSys.startRound());
+    document.getElementById("btnMatchAgain").addEventListener("click", () => MatchSys.startRound());
+    document.getElementById("btnMatchLobby").addEventListener("click", () => MatchSys.backToLobby());
+    document.getElementById("btnLobbyLeave").addEventListener("click", () => MatchSys.leave());
+    document.getElementById("btnMatchLeave").addEventListener("click", () => MatchSys.leave());
+
     // Klick ins Bild → Pointer-Lock (z. B. direkt nach MP-Verbindung, wenn
     // kein Overlay mehr sichtbar ist)
     document.addEventListener("click", () => {
       if (!Game.state.started || Game.state.playing || Game.state.dead) return;
-      for (const id of ["overlayStart", "overlayPause", "overlayGameOver", "overlaySettings", "overlayNet"]) {
+      for (const id of ["overlayStart", "overlayPause", "overlayGameOver", "overlaySettings", "overlayNet", "overlayLobby", "overlayMatch"]) {
         const el = document.getElementById(id);
         if (el && el.style.display === "flex") return;
       }
@@ -300,7 +312,8 @@ const Main = {
       // Eingabe → Bewegung
       const k = Game.keys;
       const tm = touchOn() ? TouchSys : { mx: 0, mz: 0 };
-      const moveInput = {
+      const frozen = typeof MatchSys !== "undefined" && NetSys.active && MatchSys.frozen();   // Countdown: stehen bleiben
+      const moveInput = frozen ? { x: 0, z: 0 } : {
         x: Util.clamp((k["KeyD"] ? 1 : 0) - (k["KeyA"] ? 1 : 0) + tm.mx, -1, 1),
         z: Util.clamp((k["KeyS"] ? 1 : 0) * -1 + (k["KeyW"] ? 1 : 0) + tm.mz, -1, 1),
       };

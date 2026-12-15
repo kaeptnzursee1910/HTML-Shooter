@@ -56,6 +56,7 @@ function makeNet(name, real) {
     document: { getElementById: el },
     THREE: { Raycaster: function () {} },
     WEAPON_DEFS: { pistol: {}, smg: {}, rifle: {}, shotgun: {}, sniper: {} },
+    WeaponSys: { pickups: [] },
   };
   sb.window = sb;
   vm.createContext(sb);

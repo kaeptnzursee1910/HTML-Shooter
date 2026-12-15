@@ -86,3 +86,5 @@ Die Tests laden das Spiel headless (DOM-Stubs), bauen die Welt und simulieren Ga
 
 - Benötigt einen modernen Browser (Chrome/Edge/Firefox). Pointer Lock (Maus-Sperre) funktioniert per `file://` ohne Server.
 - Bei schwacher Hardware: FOV in den Einstellungen reduzieren oder Fenster verkleinern (weniger Pixel = mehr FPS).
+### Rundenablauf im Multiplayer
+Nach dem Verbinden landen alle im Warteraum. Der Host wählt Modus (Deathmatch / Team-Deathmatch), Fraglimit und Zeit und startet die Runde. Danach folgen Ergebnis-Tabelle und „Nochmal“.

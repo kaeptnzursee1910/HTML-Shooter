@@ -149,7 +149,7 @@ const UISys = {
 
   /* ---------- Screens ---------- */
   showScreen(name) {
-    for (const id of ["overlayStart", "overlayPause", "overlayGameOver", "overlaySettings", "overlayNet"]) {
+    for (const id of ["overlayStart", "overlayPause", "overlayGameOver", "overlaySettings", "overlayNet", "overlayLobby", "overlayMatch"]) {
       const el = document.getElementById(id);
       if (el) el.style.display = (id === name) ? "flex" : "none";
     }

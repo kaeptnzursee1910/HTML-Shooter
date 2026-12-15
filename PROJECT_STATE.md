@@ -114,3 +114,9 @@ node tests/door_test.js    # alle Gebäude begehbar + Treppe rauf + Balkon, ende
 2. Manueller Browser-Spieltest: Viewmodel-Position/-Pose im Spiel prüfen (Referenzbild: Waffe unten rechts), Innenräume durchlaufen.
 2. Optional: Hülsen-Auswurf, Gegner können Treppen/Häuser besser nutzen; Innenraum-Beleuchtung drosseln.
 3. Optional: Minimap-Legende, Straßen-Namen als HUD-Text, Wetter/Tag-Nacht.
+## Match-Ablauf (Multiplayer)
+- `js/match.js` (`MatchSys`): Warteraum → Countdown (4 s) → Runde → Ergebnis → „Nochmal“/Warteraum. Host-autoritativ, Nachricht `{t:'match'}` mit komplettem Zustand (auch an Nachzügler). Zeiten in Netzzeit.
+- Modi: Deathmatch und Team-Deathmatch (ROT/BLAU, Teamfarbe am Avatar, kein Friendly Fire, Teamkürzel in der Rangliste). Ende per Fraglimit (10–50) oder Zeit (3/5/10 min).
+- In Lobby/Countdown/Ergebnis: kein Schaden, kein Schießen, keine Bewegung (`MatchSys.frozen()`).
+- 2 s Spawn-Schutz nach Respawn (endet beim ersten eigenen Schuss). Faire Spawns: Gegner-Sichtlinie, Blickrichtung, Mindestabstand.
+- Host-Wechsel rechnet Start-/Endzeit in die neue Uhr um (`onPromoted`).

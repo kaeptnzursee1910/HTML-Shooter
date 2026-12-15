@@ -370,6 +370,7 @@ const WeaponSys = {
 
   /* ---------- Feuern ---------- */
   canFire() {
+    if (typeof MatchSys !== "undefined" && typeof NetSys !== "undefined" && NetSys.active && MatchSys.frozen()) return false;   // Lobby/Countdown/Ergebnis
     return !this.reloading && this.cooldown <= 0 && this.switchAnim <= 0;
   },
 

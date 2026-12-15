@@ -31,7 +31,7 @@ function makeEl(id) {
 }
 
 const files = ["vendor/three.min.js", "js/core.js", "js/audio.js", "js/effects.js",
-  "js/world.js", "js/weapons.js", "js/enemies.js", "js/player.js", "js/ui.js", "js/net.js"];
+  "js/world.js", "js/weapons.js", "js/enemies.js", "js/player.js", "js/ui.js", "js/net.js", "js/match.js"];
 let src = files.map(f => fs.readFileSync(f, "utf8")).join("\n;\n");
 src += `
 ;THREE.WebGLRenderer = function () { this.domElement = __makeEl("canvas"); this.shadowMap = {}; };
@@ -41,7 +41,7 @@ THREE.WebGLRenderer.prototype.render = function(){};
 `;
 src += "\n;\n" + fs.readFileSync("js/main.js", "utf8");
 // top-level const sind nicht am Kontext-Objekt → explizit exportieren
-src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys };";
+src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, MatchSys };";
 const script = new vm.Script(src, { filename: "game-bundle.js" });
 
 function makeInstance(name) {
@@ -105,7 +105,22 @@ check(H.NetSys.nameOf(G.NetSys.peerId) === "Gasti", "Host kennt den Gastnamen");
 check(G.NetSys.nameOf(H.NetSys.peerId) === "Hosti", "Gast kennt den Hostnamen");
 check(H.Game.state.mode === "mp" && G.Game.state.mode === "mp", "Beide im MP-Modus");
 
+// --- Match-Ablauf: Warteraum → Countdown → Lauf ---
+check(H.MatchSys.st === "lobby" && G.MatchSys.st === "lobby", "Beide starten im Warteraum");
+check(H.WeaponSys.canFire() === false, "Im Warteraum kann nicht geschossen werden");
+H.MatchSys.setCfg({ mode: "dm", frag: 3, mins: 5 });
+pump();
+check(G.MatchSys.cfg.frag === 3, "Gast erhält die Host-Einstellungen (Fraglimit 3)");
+G.MatchSys.startRound();
+check(G.MatchSys.st === "lobby", "Gast darf die Runde nicht starten");
+H.MatchSys.startRound(); pump();
+check(H.MatchSys.st === "count" && G.MatchSys.st === "count", "Countdown läuft bei beiden");
+check(H.WeaponSys.canFire() === false, "Im Countdown kann nicht geschossen werden");
+for (const X of [H, G]) { X.MatchSys.startAt = X.NetSys.netNow() - 10000; X.NetSys._protectUntil = 0; }
 for (const X of [H, G]) X.Game.state.playing = true;
+for (let i = 0; i < 3; i++) { H.Main.frame(); G.Main.frame(); pump(); }
+check(H.MatchSys.st === "run" && G.MatchSys.st === "run", "Runde läuft nach dem Countdown");
+for (const X of [H, G]) X.NetSys._protectUntil = 0;
 for (let i = 0; i < 20; i++) { H.Main.frame(); G.Main.frame(); pump(); }
 const avH = H.NetSys.peers[G.NetSys.peerId], avG = G.NetSys.peers[H.NetSys.peerId];
 check(!!avH && !!avG, "Beide sehen den Avatar des anderen");
@@ -152,7 +167,9 @@ check(Math.hypot(G.Player.pos.x - H.Player.pos.x, G.Player.pos.z - H.Player.pos.
       "Respawn mit Abstand zum Gegner (" + Math.hypot(G.Player.pos.x - H.Player.pos.x, G.Player.pos.z - H.Player.pos.z).toFixed(0) + " m)");
 check(avH.group.visible, "Avatar des Gasts nach Respawn wieder sichtbar");
 
-// Pause schützt nicht
+// Pause schützt nicht (der Respawn-Schutz ist hier vorbei)
+check(G.NetSys._protectUntil > performance.now() - 5000, "Respawn gibt kurzen Schutz");
+G.NetSys._protectUntil = 0;
 G.Player.pos.set(sp.x, G.World.heightAt(sp.x, sp.z), sp.z);
 G.Main.frame();
 H.NetSys.notifyShot("pistol", H.Game.camera.position.clone(),
@@ -167,7 +184,7 @@ G.Game.state.playing = true;
 // Lag-Kompensation: Schuss wird gegen die Position geprüft, die der Schütze beim Zielen sah
 {
   let T = 1000000; const gN = G.NetSys; const origNow = gN.netNow; gN.netNow = () => T;
-  gN._hist = []; G.Player.hp = 100; G.Game.state.dead = false; G.Game.state.started = true;
+  gN._hist = []; gN._protectUntil = 0; G.Player.hp = 100; G.Game.state.dead = false; G.Game.state.started = true;
   G.Player.pos.set(sp.x, G.World.heightAt(sp.x, sp.z), sp.z);
   for (let i = 0; i < 4; i++) { gN._recordHist(); T += 50; }                  // 4 × am alten Ort (T … T+150)
   G.Game.camera.position.set(G.Player.pos.x, G.Player.pos.y + 1.6, G.Player.pos.z);
@@ -244,6 +261,42 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Andere Gäste entfernen den Avatar ebe
   const t = G.World.terrainHit(o, down, 50);
   check(Math.abs(t - 1.6) < .2, "terrainHit: Strahl nach unten trifft den Boden nach ca. 1,6 m (" + t.toFixed(2) + ")");
   check(G.World.terrainHit(o, up, 100) === Infinity, "terrainHit: Strahl nach oben trifft nichts");
+}
+
+// Match: Fraglimit, Ergebnis, Nochmal, Team-Deathmatch
+{
+  const M = H.MatchSys, GM = G2.MatchSys;
+  const hid = H.NetSys.peerId, g2id = G2.NetSys.peerId;
+  M.st = "run"; GM.st = "run"; M.endAt = H.NetSys.netNow() + 60000;
+  H.NetSys.stats[hid].k = 3;
+  M.onKill(); pump();
+  check(M.st === "end" && GM.st === "end", "Fraglimit (3) beendet die Runde bei allen");
+  check(/Hosti/.test(GM.winner) && GM.reason === "frag" && GM.results[0].id === hid, "Sieger „" + GM.winner + "“ erreicht den Gast");
+  check(H.WeaponSys.canFire() === false, "Nach dem Ende kein Schuss mehr");
+  G2.MatchSys.startRound();
+  check(GM.st === "end", "Gast kann „Nochmal“ nicht auslösen");
+  M.startRound(); pump();
+  check(M.st === "count" && GM.st === "count" && H.NetSys.stats[hid].k === 0, "„Nochmal“ startet Countdown und setzt Kills zurück");
+  M.st = "run"; M.endAt = H.NetSys.netNow() - 1; M.update(.016); pump();
+  check(M.st === "end" && GM.reason === "time", "Zeitlimit beendet die Runde");
+  M.backToLobby(); pump();
+  check(GM.st === "lobby", "Zurück in den Warteraum (auch beim Gast)");
+  M.setCfg({ mode: "tdm", frag: 5, mins: 5 }); M.startRound(); pump();
+  check(GM.cfg.mode === "tdm" && Object.keys(GM.teams).length === 2, "TDM: Alle aktiven Spieler (2) haben ein Team");
+  const t = M.teams;
+  check(t[hid] !== t[g2id] || t[hid] !== t[G.NetSys.peerId], "TDM: beide Teams besetzt");
+  const mate = [G.NetSys.peerId, g2id].find(id => t[id] === t[hid]);
+  const foe = [G.NetSys.peerId, g2id].find(id => t[id] !== t[hid]);
+  check(H.NetSys.standings().some(x => /^\[(R|B)\]/.test(x.name)), "Rangliste zeigt Teamkürzel");
+  M.st = "run";
+  check(mate === undefined || M.sameTeam(mate), "sameTeam erkennt Teamkameraden");
+  check(!M.sameTeam(foe), "Gegner ist kein Teamkamerad");
+  if (mate) { const X = mate === g2id ? G2 : G; X.MatchSys.st = "run"; X.NetSys._protectUntil = 0; X.Player.hp = 100; X.Game.state.dead = false;
+    X.NetSys._onRemoteShot({ t: "sh", from: hid, wid: "sniper", o: [0, 0, 0], d: [0, 0, 1], ts: 0 });
+    check(X.Player.hp === 100, "Kein Friendly Fire gegen Teamkameraden"); }
+  // Host-Wechsel: Zeiten werden in die eigene Uhr umgerechnet
+  GM.startAt = 5000; GM.endAt = 9000; GM.onPromoted(1000);
+  check(GM.startAt === 4000 && GM.endAt === 8000, "Host-Wechsel rechnet Start-/Endzeit um");
 }
 
 console.log(failures === 0 ? "NET_OK" : "NET_FAIL (" + failures + ")");

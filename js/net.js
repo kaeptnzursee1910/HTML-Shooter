@@ -62,6 +62,7 @@ const NetSys = {
   peers: {},                                 // id -> {group, parts, tx,tz,tyaw, hp, lastSeen}
   stats: {},                                 // id -> {name, k, d}  (inkl. eigener Eintrag)
   name: "",
+  _protectUntil: 0,
   _lastHitBy: null,                          // letzter Treffer {id, wid, head} → Kill-Meldung
   _ray: null,
 
@@ -526,16 +527,19 @@ const NetSys = {
     EnemySys.reset();                       // keine KI-Gegner im MP-Modus
     Player.reset();
     this._placeFair();
-    UISys.showScreen(null);
     UISys.toast(this.isHost ? "MP-Sitzung gestartet (Host)" : "MP-Sitzung verbunden");
-    // Pointer-Lock versuchen; falls der Browser ohne Geste ablehnt, lockt ein
-    // Klick ins Bild nach (Handler in main.js)
-    if (typeof Main !== "undefined") Main.lockPointer();
+    if (typeof MatchSys !== "undefined") { MatchSys.reset(); MatchSys.enterLobby(); }      // Warteraum, Host startet die Runde
+    else {
+      UISys.showScreen(null);
+      // Pointer-Lock versuchen; falls der Browser ohne Geste ablehnt, lockt ein Klick ins Bild nach (main.js)
+      if (typeof Main !== "undefined") Main.lockPointer();
+    }
   },
 
   endSession() {
     if (this.connected && !this.isHost) this._send({ t: "leave" });     // bewusst gegangen (Host hebt die Bilanz nicht auf)
     this._rc = null; clearTimeout(this._rcTimer);
+    if (typeof MatchSys !== "undefined") MatchSys.reset();
     this.active = false;
     Game.state.mode = "single";
     for (const id in this.peers) { Game.scene.remove(this.peers[id].group); Util.disposeGroup(this.peers[id].group); }
@@ -599,6 +603,7 @@ const NetSys = {
     if (!this.active) return;
     const online = this.connected;            // offline (Wiederverbinden): Spiel läuft lokal weiter
     this._recordHist();
+    if (typeof MatchSys !== "undefined") MatchSys.update(dt);
     const tnow = performance.now();
     this._stateTimer -= dt;
     if (online && this._stateTimer <= 0) {
@@ -661,6 +666,7 @@ const NetSys = {
 
   /* ---------- Schuss melden (wird von WeaponSys.fire aufgerufen) ---------- */
   notifyShot(wid, origin, dir) {
+    this._protectUntil = 0;
     if (!this.active || !this.connected) return;
     this._send({
       t: "sh", wid, ts: this.netNow(),
@@ -677,6 +683,7 @@ const NetSys = {
       case "hello": this._onHello(m); break;
       case "cfg": this._onCfg(m); break;
       case "kill": this._onKill(m); break;
+      case "match": if (typeof MatchSys !== "undefined") MatchSys.onMsg(m); break;
       case "pkreq": if (this.isHost) this._grantPickup(m.i | 0, m.from); break;
       case "pk": if (!this.isHost) { const p = WeaponSys.pickups[m.i | 0]; if (p && p.active) WeaponSys.takePickup(p, m.by === this.peerId); } break;
       case "pks": if (!this.isHost && Array.isArray(m.a)) for (const e of m.a) {
@@ -753,12 +760,12 @@ const NetSys = {
     const known = !!this.stats[m.from];
     const st = this.stats[m.from] || (this.stats[m.from] = { name: "", k: 0, d: 0 });
     st.name = this._clean(m.name);
-    if (!known) { st.k = m.k | 0; st.d = m.d | 0; UISys.killFeed(st.name + " ist beigetreten"); }
+    if (!known) { st.k = m.k | 0; st.d = m.d | 0; UISys.killFeed(st.name + " ist beigetreten"); if (typeof MatchSys !== "undefined") MatchSys.onJoin(m.from); }
     else if (st.away) { st.away = false; delete st.awayAt; UISys.killFeed(st.name + " ist wieder da"); }
     const p = this.peers[m.from];
     if (p) this._drawNametag(p, st.name);
     // Neue Spieler kennen uns noch nicht → einmal antworten (re verhindert Ping-Pong)
-    if (!m.re) { this._sendHello(true); if (this.isHost) { this._sendCfg(); this._sendPickupState(); } }
+    if (!m.re) { this._sendHello(true); if (this.isHost) { this._sendCfg(); if (typeof MatchSys !== "undefined") MatchSys.broadcast(); this._sendPickupState(); } }
   },
 
   /* Gast übernimmt die Map des Hosts */
@@ -789,6 +796,7 @@ const NetSys = {
         UISys.updateHud();
       }
     }
+    if (typeof MatchSys !== "undefined") MatchSys.onKill();
     const wname = (WEAPON_DEFS[m.wid] || {}).name || "";
     UISys.killFeed(by ? this.nameOf(by) + "  ▸  " + this.nameOf(victim) + "  (" + wname + (m.head ? ", Kopfschuss" : "") + ")"
                       : this.nameOf(victim) + " ist verunglückt");
@@ -812,6 +820,8 @@ const NetSys = {
     this._shotVisuals(m.from, m.wid, o, d);
     // Pause schützt im MP nicht (sonst unverwundbar per Esc)
     if (!Game.state.started || Game.state.dead) return;
+    // Lobby/Countdown/Ergebnis, Teamkameraden und Spawn-Schutz: kein Schaden
+    if ((typeof MatchSys !== "undefined" && (MatchSys.frozen() || MatchSys.sameTeam(m.from))) || performance.now() < this._protectUntil) return;
 
     // Lag-Kompensation: Position, die der Schütze beim Zielen von uns sah
     const rw = this._rewound(m.ts);
@@ -888,31 +898,41 @@ const NetSys = {
     UISys.toast(h ? "Erledigt von " + this.nameOf(h.id) + " – Respawn in 3 s …" : "Erledigt! Respawn in 3 s …");
   },
 
+  _protect() { this._protectUntil = performance.now() + 2000; },       // 2 s Spawn-Schutz (endet beim ersten eigenen Schuss)
   respawn() {
     Player.hp = 100;
     Game.state.dead = false;
     this._placeFair();
+    this._protect();
     UISys.updateHud();
   },
 
   /* Faire Spawns: unter mehreren Kandidaten den mit dem größten Abstand
      zu lebenden Mitspielern wählen; Sichtkontakt kostet Punkte. */
   _placeFair() {
-    const foes = Object.values(this.peers).filter(p => p.hp > 0).map(p => p.group.position);
+    // Nur Gegner zählen (Teamkameraden sind gern nah); Blickrichtung der Gegner fließt mit ein
+    const foes = Object.entries(this.peers)
+      .filter(([id, p]) => p.hp > 0 && !(typeof MatchSys !== "undefined" && MatchSys.sameTeam(id)))
+      .map(([, p]) => ({ pos: p.group.position, fx: -Math.sin(p.tyaw - Math.PI), fz: -Math.cos(p.tyaw - Math.PI) }));
     const H = World.HALF * .55;
     let best = null, bestScore = -Infinity;
     const eye = new THREE.Vector3(), feye = new THREE.Vector3();
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 24; i++) {
       const c = World.randomSpawnFar(Util.rand(-H, H), Util.rand(-H, H), 5);
       const y = World.heightAt(c.x, c.z);
-      let minD = Infinity, seen = 0;
+      let minD = Infinity, pen = 0;
       eye.set(c.x, y + 1.6, c.z);
       for (const f of foes) {
-        minD = Math.min(minD, Math.hypot(f.x - c.x, f.z - c.z));
-        feye.set(f.x, f.y + 1.6, f.z);
-        if (eye.distanceTo(feye) < 120 && !World.losBlocked(eye, feye)) seen++;
+        const dx = c.x - f.pos.x, dz = c.z - f.pos.z, dist = Math.hypot(dx, dz);
+        minD = Math.min(minD, dist);
+        feye.set(f.pos.x, f.pos.y + 1.6, f.pos.z);
+        if (dist < 140 && !World.losBlocked(eye, feye)) {
+          const facing = (dx * f.fx + dz * f.fz) / Math.max(dist, 1e-3);      // 1 = Gegner schaut genau auf den Spawn
+          pen += facing > .5 ? 70 : 30;                                        // im Blickfeld ist schlimmer als nur Sichtlinie
+        }
+        if (dist < 25) pen += 80;                                              // nie direkt neben einem Gegner
       }
-      const score = foes.length ? Math.min(minD, 90) - seen * 45 : Math.random();   // allein: zufällig
+      const score = foes.length ? Math.min(minD, 90) - pen : Math.random();    // allein: zufällig
       if (score > bestScore) { bestScore = score; best = { x: c.x, z: c.z, y }; }
     }
     Player.pos.set(best.x, best.y, best.z);
@@ -951,17 +971,23 @@ const NetSys = {
   /* ---------- Avatare (Gegnermodell recoloriert + Nametag) ---------- */
   _addAvatar(id) {
     const parts = EnemySys.buildModel("soldier");
-    // Farbe pro PeerId (Hash) → jeder Mitspieler anders eingefärbt
-    let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
-    const col = new THREE.Color().setHSL((h % 360) / 360, .55, .5);
-    if (parts.root.userData.mats && parts.root.userData.mats[0]) parts.root.userData.mats[0].color.copy(col);
-
     Game.scene.add(parts.root);
     const p = { group: parts.root, parts, tx: 0, ty: 0, tz: 0, tyaw: 0, hp: 100, lastSeen: performance.now(),
                 // Felder, die EnemySys.animate erwartet
                 walkPhase: 0, moving: false, attackAnim: 0, flashTimer: 0, state: "alive", groundY: undefined };
+    this._tintAvatar(p, id);
     this._drawNametag(p, this.nameOf(id));
     return p;
+  },
+
+  /* Farbe: Teamfarbe im Team-Deathmatch, sonst ein Farbton pro Kennung */
+  _tintAvatar(p, id) {
+    const tc = typeof MatchSys !== "undefined" ? MatchSys.teamColor(id) : null;
+    let col;
+    if (tc !== null) col = new THREE.Color(tc);
+    else { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; col = new THREE.Color().setHSL((h % 360) / 360, .55, .5); }
+    const mats = p.group.userData.mats;
+    if (mats && mats[0]) mats[0].color.copy(col);
   },
 
   /* Nametag als Sprite über dem Kopf (wird bei 'hello' neu gezeichnet) */
@@ -991,7 +1017,10 @@ const NetSys = {
   },
   standings() {
     return Object.entries(this.stats)
-      .map(([id, s]) => ({ id, name: s.name + (s.away ? " (offline)" : ""), k: s.k, d: s.d }))
+      .map(([id, s]) => {
+        const tm = typeof MatchSys !== "undefined" ? MatchSys.teamOf(id) : -1;
+        return { id, rawName: s.name, name: (tm >= 0 ? "[" + MatchSys.TEAMS[tm].n[0] + "] " : "") + s.name + (s.away ? " (offline)" : ""), k: s.k, d: s.d };
+      })
       .sort((a, b) => b.k - a.k || a.d - b.d || a.name.localeCompare(b.name));
   },
   _renderScoreboard() {
@@ -1125,6 +1154,7 @@ const NetSys = {
       this._hostId = this.peerId; this._guests = []; this._order = []; this.connected = false;
       this.roster = {}; this.order = []; this.pings = {}; this.via = {}; this._rc = null;
       this._lastSent = null;
+      if (typeof MatchSys !== "undefined") MatchSys.onPromoted(this._clockOff);
       this.logNet("Du bist jetzt Host von Raum " + code);
       this._setStatus("Du bist jetzt Host von Raum " + code + " – Mitspieler verbinden sich neu.");
       if (typeof UISys !== "undefined") UISys.toast("Du bist jetzt Host");

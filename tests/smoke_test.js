@@ -45,7 +45,7 @@ global.requestAnimationFrame = () => 0;
 
 /* ---------- Module laden (eine Eval-Scope-Kette, damit top-level const geteilt werden) ---------- */
 const files = ["vendor/three.min.js", "js/core.js", "js/audio.js", "js/effects.js",
-  "js/world.js", "js/weapons.js", "js/enemies.js", "js/player.js", "js/ui.js", "js/net.js"];
+  "js/world.js", "js/weapons.js", "js/enemies.js", "js/player.js", "js/ui.js", "js/net.js", "js/match.js"];
 let src = files.map(f => fs.readFileSync(f, "utf8")).join("\n;\n");
 
 // WebGLRenderer stubben (kein GL in Node) – vor main.js
