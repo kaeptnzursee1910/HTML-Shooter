@@ -76,57 +76,94 @@ const WeaponSys = {
       m.position.set(x, y, z); g.add(m); return m;
     };
 
-    /* Gehandschuhte Hand + Unterarm. gripY: Griffachse (vertikal) oder null
-       für waagerechte Stützwaffe (Pumpe/Vordergriff). Arm läuft nach hinten
-       unten aus dem Bild heraus (wie bei echten Viewmodels). */
+    /* Taktische Handschuhe mit freien Fingerspitzen + Unterarm. gripY: Griffachse
+       (vertikal) oder null für waagerechte Stützhand (Pumpe/Vordergriff).
+       Finger = Knöchel (Kugel) + Glied (Zylinder) + Spitze (Haut), Daumen zweigliedrig,
+       Handrücken mit Knöchelschutz, Handgelenk mit Klettband, Ärmel mit Bündchen. */
+    const skin   = new THREE.MeshStandardMaterial({ color: 0xc99870, roughness: .7 });
+    const padMat = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: .55, metalness: .1 });
+    const strap  = new THREE.MeshStandardMaterial({ color: 0x586246, roughness: .8 });
+    const sph = (r, x, y, z, mat, parent, sx, sy, sz) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat);
+      m.position.set(x, y, z); if (sx) m.scale.set(sx, sy, sz); parent.add(m); return m;
+    };
+    // Zylinder von Punkt A nach Punkt B (Radius r)
+    const seg = (A, B, r, mat, parent) => {
+      const v = new THREE.Vector3().subVectors(B, A), len = v.length();
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * .92, len, 10), mat);
+      m.position.copy(A).addScaledVector(v, .5);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize());
+      parent.add(m); return m;
+    };
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
     const addHand = (x, y, z, gripY, mirror) => {
       const s = mirror ? -1 : 1;
       const hand = new THREE.Group();
-      // Handfläche um den Griff
-      const palm = new THREE.Mesh(new THREE.BoxGeometry(.055, .1, .075), glove);
-      palm.position.set(s * .045, gripY === null ? y - .01 : 0, 0);
+      const grip = gripY !== null;
+
+      // Handrücken + Handfläche (leicht abgerundet durch Kugel-Enden)
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(.05, .092, .072), glove);
+      palm.position.set(s * .045, grip ? 0 : y - .01, 0);
       hand.add(palm);
-      if (gripY !== null) {
-        // Finger: vier dünne Blöcke um die Griffvorderseite
+      sph(.027, s * .045, (grip ? 0 : y - .01) + .046, 0, glove, hand, 1, .5, 1.3);   // Rundung oben
+      sph(.027, s * .045, (grip ? 0 : y - .01) - .046, 0, glove, hand, 1, .5, 1.3);   // Rundung unten
+      // Knöchelschutz + Nähte auf dem Handrücken
+      const back = new THREE.Mesh(new THREE.BoxGeometry(.008, .07, .05), padMat);
+      back.position.set(s * .072, grip ? .004 : y - .006, -.004); hand.add(back);
+      for (let i = 0; i < 3; i++) sph(.0085, s * .076, (grip ? .03 : y + .02) - i * .026, -.026, padMat, hand, .7, 1, 1);
+
+      if (grip) {
+        // Finger: Knöchel → Grundglied nach vorn → Mittelglied um die Griffvorderseite → Spitze (Haut)
         for (let i = 0; i < 4; i++) {
-          const f = new THREE.Mesh(new THREE.BoxGeometry(.05, .021, .06), glove);
-          f.position.set(s * .012, .038 - i * .026, -.052);
-          hand.add(f);
+          const fy = .036 - i * .0245, r = .0108 - i * .0004;
+          const k = V(s * .036, fy, -.034), m = V(s * .034, fy, -.064), t = V(s * .006, fy, -.07);
+          sph(r * 1.15, k.x, k.y, k.z, glove, hand);
+          seg(k, m, r, glove, hand); sph(r, m.x, m.y, m.z, glove, hand);
+          seg(m, t, r * .95, glove, hand);
+          const tip = V(-s * .006, fy, -.062);
+          seg(t, tip, r * .9, skin, hand); sph(r * .9, tip.x, tip.y, tip.z, skin, hand);
         }
-        // Daumen zur anderen Seite
-        const th = new THREE.Mesh(new THREE.BoxGeometry(.024, .05, .024), glove);
-        th.position.set(-s * .012, .03, -.045); hand.add(th);
+        // Daumen: zweigliedrig, liegt an der Griffseite gegenüber den Fingern
+        const t0 = V(s * .05, .03, .02), t1 = V(-s * .004, .046, -.012), t2 = V(-s * .02, .054, -.044);
+        sph(.015, t0.x, t0.y, t0.z, glove, hand);
+        seg(t0, t1, .0125, glove, hand); sph(.0125, t1.x, t1.y, t1.z, glove, hand);
+        seg(t1, t2, .0115, skin, hand); sph(.0115, t2.x, t2.y, t2.z, skin, hand);
       } else {
-        // Finger umschließen die waagerechte Stütze von unten/vorne
+        // Stützhand: Finger hängen unter dem Vorderschaft und greifen nach vorn/oben
         for (let i = 0; i < 4; i++) {
-          const f = new THREE.Mesh(new THREE.BoxGeometry(.021, .05, .05), glove);
-          f.position.set(-.036 + i * .024, -.045, -.03); hand.add(f);
+          const fx = -.038 + i * .0245 + (s < 0 ? .0 : .0), r = .0108 - Math.abs(i - 1.5) * .0004;
+          const k = V(fx, y - .03, -.03), m = V(fx, y - .075, -.036), t = V(fx, y - .088, -.068);
+          sph(r * 1.15, k.x, k.y, k.z, glove, hand);
+          seg(k, m, r, glove, hand); sph(r, m.x, m.y, m.z, glove, hand);
+          seg(m, t, r * .95, skin, hand); sph(r * .95, t.x, t.y, t.z, skin, hand);
         }
-        const th = new THREE.Mesh(new THREE.BoxGeometry(.024, .024, .05), glove);
-        th.position.set(s * .04, .01, -.03); hand.add(th);
+        const t0 = V(s * .05, y + .02, .0), t1 = V(s * .03, y + .03, -.03), t2 = V(s * .008, y + .028, -.062);
+        sph(.015, t0.x, t0.y, t0.z, glove, hand);
+        seg(t0, t1, .0125, glove, hand); sph(.0125, t1.x, t1.y, t1.z, glove, hand);
+        seg(t1, t2, .0115, skin, hand); sph(.0115, t2.x, t2.y, t2.z, skin, hand);
       }
-      // Handgelenk + Unterarm laufen vom Griff zum Körper:
-      // nach hinten (+z, Richtung Kamera), unten (-y) und leicht zur
-      // Bildschirmmitte (+x). Beide Arme kommen von rechts/unten – nie nach
-      // außen links. rotation.x ≈ 115° kippt die Zylinderachse nach hinten-
-      // unten, rotation.z < 0 neigt sie zusätzlich zur Körperseite.
-      const armTilt = mirror ? -.22 : -.42;          // seitliche Neigung zum Körper
-      const ax = mirror ? .1 : .16;                  // Versatz Richtung Körper (+x)
-      const ay = gripY === null ? y - .12 : -.12;
-      const wrist = new THREE.Mesh(new THREE.CylinderGeometry(.032, .04, .17, 10), glove);
-      wrist.position.set(ax * .45, ay + .02, .1);
-      wrist.rotation.x = Math.PI * .64; wrist.rotation.z = armTilt;
-      hand.add(wrist);
-      const fore = new THREE.Mesh(new THREE.CylinderGeometry(.043, .052, .34, 10), sleeve);
-      fore.position.set(ax, ay - .16, .3);
-      fore.rotation.x = Math.PI * .64; fore.rotation.z = armTilt;
-      hand.add(fore);
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .05, 10), darkPoly);
-      cuff.position.set(ax * .72, ay - .08, .2);
-      cuff.rotation.x = Math.PI * .64; cuff.rotation.z = armTilt;
-      hand.add(cuff);
-      // y wird immer übernommen – auch die Stützhand muss auf Höhe ihrer
-      // Stützstelle sitzen (nicht auf y=0 schweben)
+
+      // Handgelenk + Unterarm laufen vom Griff zum Körper (nach hinten/unten, leicht zur Mitte)
+      const armTilt = mirror ? -.22 : -.42;
+      const ax = mirror ? .1 : .16;
+      const ay = grip ? -.12 : y - .12;
+      const arm = new THREE.Group();
+      arm.rotation.x = Math.PI * .64; arm.rotation.z = armTilt;   // Zylinderachse = Armachse
+      const part = (r0, r1, len, py, mat, px, pz) => {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, len, 14), mat);
+        m.position.set(0, py, 0); arm.add(m); return m;
+      };
+      // lokale y-Achse des Arms zeigt Richtung Körper; Kugel schließt die Hand sauber an
+      part(.031, .037, .13, 0, glove);                      // Handschuhschaft / Handgelenk
+      const band = part(.04, .04, .028, .0, strap); band.position.y = .02;      // Klettband
+      const tab = new THREE.Mesh(new THREE.BoxGeometry(.03, .012, .012), padMat); tab.position.set(0, .02, .04); arm.add(tab);
+      part(.047, .047, .03, .085, padMat);                  // Bündchen
+      part(.044, .056, .3, .245, sleeve);                   // Ärmel (weitet sich zum Ellbogen)
+      part(.058, .058, .022, .16, sleeve).scale.set(1.04, 1, 1.04);              // aufgekrempelter Saum
+      arm.position.set(ax * .55, ay + .0, .16);
+      hand.add(arm);
+
       hand.position.set(x, y, z);
       g.add(hand);
     };
@@ -253,7 +290,7 @@ const WeaponSys = {
     g.userData.muzzle = muzzle;
 
     // Position wie im Referenzbild: unten rechts, leicht nach innen gedreht
-    g.position.set(.26, -.24, -.52);
+    g.position.set(.25, -.205, -.5);
     g.rotation.y = -.07;
     return g;
   },
