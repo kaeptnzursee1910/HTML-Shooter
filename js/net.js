@@ -17,7 +17,10 @@
      aktiv und ist komplett optionbar (typeof-Guards in anderen Modulen).
 
    Protokoll (JSON über den DataChannel):
-     st  Zustand   {t:'st', x,y,z, yaw,pitch, hp, w}          (NET_STATE_HZ, 60 Hz, eigener unzuverlässiger Kanal)
+     st  Zustand   binär, 31 Byte: Absender, Nr., x,y,z, yaw,pitch, hp, Waffe, vx,vz (siehe _encState)
+                   bis 60 Hz, eigener unzuverlässiger Kanal; Dead-Reckoning: nur senden, wenn der
+                   Empfänger mit seiner Vorhersage (Position + Geschwindigkeit) daneben läge
+     roster Host-Liste {t:'roster', r:{id:[pingMs, 'direkt'|'Relay']}}  (alle 2 s, für die Rangliste)
      sh  Schuss    {t:'sh', wid, o:[x,y,z], d:[dx,dy,dz]}      (Hitscan-Validierung beim Empfänger)
      hi  Treffer   {t:'hi', to, dmg, head}                     (Bestätigung an den Schützen → Score)
      hello Vorstellung {t:'hello', name, k, d, re}              (Name + Bilanz; re = Antwort)
@@ -42,6 +45,10 @@ const NetSys = {
 
   _peer: null,                              // PeerJS-Peer (Vermittlung)
   _pc: null, _dc: null, _guests: [],        // Gast: _dc zum Host; Host: eine DC pro Gast
+  _lastSent: null, _tickPos: null, _vel: { x: 0, z: 0 },     // Dead-Reckoning (Sender)
+  pings: {}, via: {}, roster: {}, _hostId: null,             // Diagnose: Ping/Weg je Spieler
+  _viaTimer: 0, _rosterTimer: 0, _rateTimer: 1, _tx: 0, _rx: 0, rate: { tx: 0, rx: 0 },
+  _log: [],
   _stateTimer: 0, _stateSeq: 0, _pingTimer: 0, _respawnTimer: 0,
   peers: {},                                 // id -> {group, parts, tx,tz,tyaw, hp, lastSeen}
   stats: {},                                 // id -> {name, k, d}  (inkl. eigener Eintrag)
@@ -50,7 +57,7 @@ const NetSys = {
   _ray: null,
 
   init() {
-    this.peerId = Math.random().toString(36).slice(2, 8);
+    this.peerId = (Math.random().toString(36).slice(2, 8) + "000000").slice(0, 6);   // genau 6 Zeichen (binäres Paket)
     this._ray = new THREE.Raycaster();
     const inp = document.getElementById("netName");
     if (inp && !inp.value) { try { inp.value = localStorage.getItem("htmlshooter_name") || ""; } catch (e) {} }
@@ -146,7 +153,7 @@ const NetSys = {
       if (dc.onopen) dc.onopen();
     };
     conn.on("open", opened);
-    conn.on("data", d => { if (dc.onmessage) dc.onmessage({ data: typeof d === "string" ? d : String(d) }); });
+    conn.on("data", d => { if (dc.onmessage) dc.onmessage({ data: d }); });
     conn.on("close", lost);
     conn.on("error", lost);
     if (conn.open) setTimeout(opened, 0);
@@ -405,6 +412,7 @@ const NetSys = {
   _wireDataChannel(dc, guestId) {
     const guest = { id: guestId, dc, pid: null };
     dc.onopen = () => {
+      this.logNet((this.isHost ? "Gast " + guestId : "Host") + " verbunden");
       this.connected = true;
       if (this.isHost) this._guests.push(guest);
       this._setStatus(this.isHost ? "Verbunden – Spiel läuft!" : "Mit Host verbunden – Spiel läuft!");
@@ -413,6 +421,7 @@ const NetSys = {
       if (this.isHost) this._sendCfg();
     };
     dc.onclose = () => {
+      this.logNet((this.isHost ? "Gast " + (guest.pid || guestId) : "Host") + " getrennt");
       if (this.isHost) {
         this._guests = this._guests.filter(g => g !== guest);
         this.connected = this._guests.length > 0;
@@ -430,10 +439,16 @@ const NetSys = {
     dc.attachState = (sc) => {
       dc.state = sc;
       sc.onmessage = (ev) => dc.onmessage(ev);
-      sc.onclose = () => { if (dc.state === sc) dc.state = null; };   // Rückfall auf den zuverlässigen Kanal
+      this.logNet("Zustandskanal zu " + (this.isHost ? this.nameOf(guest.pid || guestId) : "Host") + " offen");
+      sc.onclose = () => { if (dc.state === sc) { dc.state = null; this.logNet("Zustandskanal geschlossen – Rückfall auf zuverlässigen Kanal"); } };   // Rückfall auf den zuverlässigen Kanal
     };
+    if ("binaryType" in dc) dc.binaryType = "arraybuffer";
     dc.onmessage = (ev) => {
-      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      const sz = typeof ev.data === "string" ? ev.data.length : (ev.data.byteLength | 0);
+      this._rx += sz;
+      let m;
+      if (typeof ev.data === "string") { try { m = JSON.parse(ev.data); } catch (e) { return; } }
+      else { m = this._decState(ev.data); if (!m) return; }
       if (!m || typeof m !== "object" || typeof m.from !== "string" || m.from === this.peerId) return;
       if (this.isHost && !guest.pid) guest.pid = m.from;      // DataChannel ↔ Spieler-ID
       // Host leitet Nachrichten an alle anderen Gäste weiter (Star-Topologie)
@@ -450,11 +465,11 @@ const NetSys = {
   _sendVia(g, s, fast) {
     const dc = g.dc || g;
     const ch = fast && dc.state && dc.state.readyState === "open" ? dc.state : dc;
-    if (ch.readyState === "open") { try { ch.send(s); } catch (e) {} }
+    if (ch.readyState === "open") { try { ch.send(s); this._tx += typeof s === "string" ? s.length : s.byteLength; } catch (e) {} }
   },
   _send(obj) {
     obj.from = this.peerId;
-    const s = JSON.stringify(obj), fast = obj.t === "st";
+    const fast = obj.t === "st", s = fast ? this._encState(obj) : JSON.stringify(obj);
     if (this.isHost) {
       for (const g of this._guests) this._sendVia(g, s, fast);
     } else if (this._dc) {
@@ -468,6 +483,7 @@ const NetSys = {
     this.active = true;
     this.name = this._readName();
     this.stats = {};
+    this._lastSent = null; this._tickPos = null; this._vel = { x: 0, z: 0 }; this.pings = {}; this.via = {}; this.roster = {};
     this.stats[this.peerId] = { name: this.name, k: 0, d: 0 };
     Game.state.mode = "mp";
     Game.state.started = true;
@@ -496,25 +512,99 @@ const NetSys = {
     this.connected = false; this.isHost = false; this.code = null;
   },
 
+  /* ---------- Binäres Zustandspaket (31 Byte statt ~130 Byte JSON) ----------
+     0 'S' | 1-6 Absender (6 ASCII) | 7-8 Nr. u16 | 9-20 x,y,z f32 | 21 yaw i16 | 23 pitch i16
+     25 hp u8 | 26 Waffe u8 | 27 vx i16 (cm/s) | 29 vz i16 (cm/s) */
+  _encState(o) {
+    const b = new ArrayBuffer(31), v = new DataView(b);
+    v.setUint8(0, 83);
+    const id = String(o.from || this.peerId);
+    for (let i = 0; i < 6; i++) v.setUint8(1 + i, id.charCodeAt(i) || 48);
+    v.setUint16(7, (o.q | 0) & 0xffff, true);
+    v.setFloat32(9, +o.x || 0, true); v.setFloat32(13, +o.y || 0, true); v.setFloat32(17, +o.z || 0, true);
+    const yaw = (+o.yaw || 0) - Math.PI * 2 * Math.floor(((+o.yaw || 0) + Math.PI) / (Math.PI * 2));   // → [-π, π)
+    v.setInt16(21, Math.round(yaw / Math.PI * 32767), true);
+    v.setInt16(23, Math.round(Util.clamp(+o.pitch || 0, -1.6, 1.6) / 1.6 * 32767), true);
+    v.setUint8(25, Util.clamp(Math.round(+o.hp || 0), 0, 255));
+    v.setUint8(26, Math.max(0, Object.keys(WEAPON_DEFS).indexOf(o.w)));
+    v.setInt16(27, Util.clamp(Math.round((+o.vx || 0) * 100), -32767, 32767), true);
+    v.setInt16(29, Util.clamp(Math.round((+o.vz || 0) * 100), -32767, 32767), true);
+    return b;
+  },
+  _decState(data) {
+    let buf = data;
+    if (ArrayBuffer.isView(data)) buf = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+    if (Object.prototype.toString.call(buf) !== "[object ArrayBuffer]" || buf.byteLength !== 31) return null;
+    const v = new DataView(buf);
+    if (v.getUint8(0) !== 83) return null;
+    let from = ""; for (let i = 0; i < 6; i++) from += String.fromCharCode(v.getUint8(1 + i));
+    return {
+      t: "st", from, q: v.getUint16(7, true),
+      x: v.getFloat32(9, true), y: v.getFloat32(13, true), z: v.getFloat32(17, true),
+      yaw: v.getInt16(21, true) / 32767 * Math.PI, pitch: v.getInt16(23, true) / 32767 * 1.6,
+      hp: v.getUint8(25), w: Object.keys(WEAPON_DEFS)[v.getUint8(26)] || "pistol",
+      vx: v.getInt16(27, true) / 100, vz: v.getInt16(29, true) / 100,
+    };
+  },
+
+  /* Dead-Reckoning: Würde der Empfänger mit „letzte Position + Geschwindigkeit" noch richtig liegen,
+     wird nichts gesendet (nur alle 250 ms ein Lebenszeichen). Gleichmäßiges Laufen kostet so fast nichts. */
+  _needSend(c, now) {
+    const l = this._lastSent;
+    if (!l) return true;
+    const age = Math.min(.25, (now - l.t) / 1000);
+    if (age >= .25) return true;
+    const dyaw = Math.abs(((c.yaw - l.yaw + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI);
+    return Math.hypot(c.x - (l.x + l.vx * age), c.z - (l.z + l.vz * age)) > .05 || Math.abs(c.y - l.y) > .06 ||
+           dyaw > .015 || Math.abs(c.pitch - l.pitch) > .015 || c.hp !== l.hp || c.w !== l.w;
+  },
+
   /* ---------- Zustand senden (NET_STATE_HZ, aus Main.frame) ---------- */
   update(dt) {
     if (!this.active || !this.connected) return;
 
+    const tnow = performance.now();
     this._stateTimer -= dt;
     if (this._stateTimer <= 0) {
       this._stateTimer = Math.max(0, this._stateTimer + 1 / NET_STATE_HZ);   // Rest mitnehmen → stabiler Takt
-      this._send({
-        t: "st", q: this._stateSeq = (this._stateSeq + 1) | 0,
-        x: +Player.pos.x.toFixed(2), y: +Player.pos.y.toFixed(2), z: +Player.pos.z.toFixed(2),
-        yaw: +Game.state.yaw.toFixed(3), pitch: +Game.state.pitch.toFixed(3),
-        hp: Player.hp, w: WeaponSys.current,
-      });
+      // Geschwindigkeit aus der Bewegung zwischen zwei Ticks (geglättet; Teleport/Respawn → 0)
+      const P = Player.pos, tp = this._tickPos;
+      if (tp && tnow > tp.t) {
+        const dts = (tnow - tp.t) / 1000, jump = Math.hypot(P.x - tp.x, P.z - tp.z) > 8;
+        this._vel.x = jump ? 0 : this._vel.x * .5 + (P.x - tp.x) / dts * .5;
+        this._vel.z = jump ? 0 : this._vel.z * .5 + (P.z - tp.z) / dts * .5;
+      }
+      this._tickPos = { x: P.x, z: P.z, t: tnow };
+      const cur = { x: P.x, y: P.y, z: P.z, yaw: Game.state.yaw, pitch: Game.state.pitch,
+                    vx: this._vel.x, vz: this._vel.z, hp: Math.max(0, Math.round(Player.hp)), w: WeaponSys.current };
+      if (this._needSend(cur, tnow)) {
+        this._lastSent = Object.assign({ t: tnow }, cur);
+        this._send(Object.assign({ t: "st", q: this._stateSeq = (this._stateSeq + 1) & 0xffff }, cur));
+      }
     }
 
     this._pingTimer -= dt;
     if (this._pingTimer <= 0) {
       this._pingTimer = 2;
       this._send({ t: "ping", ts: Date.now() });
+    }
+
+    // Host: Ping + Verbindungsweg aller Spieler an alle melden (Rangliste)
+    if (this.isHost) {
+      this._rosterTimer -= dt;
+      if (this._rosterTimer <= 0) {
+        this._rosterTimer = 2;
+        const r = {};
+        for (const g of this._guests) if (g.pid) r[g.pid] = [this.pings[g.pid] | 0, this.via[g.pid] || "?"];
+        this._send({ t: "roster", r });
+      }
+    }
+    this._viaTimer -= dt;
+    if (this._viaTimer <= 0) { this._viaTimer = 5; this._measureVia(); }
+    this._rateTimer -= dt;
+    if (this._rateTimer <= 0) {            // Datenrate pro Sekunde
+      this.rate = { tx: this._tx / (1 - this._rateTimer), rx: this._rx / (1 - this._rateTimer) };
+      this._tx = this._rx = 0; this._rateTimer = 1;
     }
 
     // Avatare interpolieren, animieren + veraltete Peers entfernen
@@ -554,7 +644,8 @@ const NetSys = {
       case "full": if (!this.isHost) { this.endSession(); UISys.showScreen("overlayNet"); this._setStatus("Der Raum ist voll (max. " + (m.max | 0 || NET_MAX_PLAYERS) + " Spieler)."); } break;
       case "bye": if (typeof m.id === "string") this._removePeer(m.id, true); break;
       case "ping": this._send({ t: "pong", to: m.from, ts: m.ts }); break;
-      case "pong": if (m.to === this.peerId) this.latency = Date.now() - m.ts; break;
+      case "pong": if (m.to === this.peerId) { this.pings[m.from] = Date.now() - m.ts; this._latencyUpdate(this.pings[m.from]); } break;
+      case "roster": if (!this.isHost && m.r && typeof m.r === "object") { this._hostId = m.from; this.roster = m.r; } break;
     }
   },
 
@@ -565,9 +656,15 @@ const NetSys = {
     if (![m.x, m.y, m.z, m.yaw].every(Number.isFinite)) return;
     let p = this.peers[id];
     if (!p) p = this.peers[id] = this._addAvatar(id);
-    // Ungeordneter Kanal: veraltete Pakete verwerfen (Nummer zählt hoch, Wrap/Neustart wird toleriert)
+    // Ungeordneter Kanal: Nummer (u16, mit Umlauf) prüfen – veraltete Pakete verwerfen, Lücken = Verlust
     if (Number.isInteger(m.q)) {
-      if (p.lastQ !== undefined && m.q <= p.lastQ && p.lastQ - m.q < 100000) return;
+      if (p.lastQ !== undefined) {
+        const d = (m.q - p.lastQ) & 0xffff;
+        if (d === 0 || d >= 0x8000) return;
+        p.lossLost = (p.lossLost || 0) + d - 1;
+      }
+      p.lossGot = (p.lossGot || 0) + 1;
+      if (p.lossGot + p.lossLost > 600) { p.lossGot >>= 1; p.lossLost >>= 1; }   // gleitendes Fenster
       p.lastQ = m.q;
     }
     // Erstkontakt oder Respawn/Teleport: hart setzen statt quer über die Karte gleiten
@@ -576,7 +673,8 @@ const NetSys = {
     }
     // Modell schaut nach +Z, die Kamera bei yaw 0 nach −Z → +π
     p.tx = m.x; p.ty = m.y; p.tz = m.z; p.tyaw = m.yaw + Math.PI;
-    p.hp = m.hp; p.w = m.w; p.lastSeen = performance.now();
+    p.vx = Number.isFinite(m.vx) ? m.vx : 0; p.vz = Number.isFinite(m.vz) ? m.vz : 0;
+    p.hp = m.hp; p.w = m.w; p.lastSeen = p.stT = performance.now();
   },
 
   _sendHello(re) {
@@ -598,7 +696,9 @@ const NetSys = {
 
   /* Gast übernimmt die Map des Hosts */
   _onCfg(m) {
-    if (this.isHost || !m.map || !World.MAPS[m.map]) return;
+    if (this.isHost) return;
+    this._hostId = m.from;
+    if (!m.map || !World.MAPS[m.map]) return;
     if (Game.state.mapId !== m.map && typeof Main !== "undefined") {
       Main.selectMap(m.map);
       UISys.toast("Karte des Hosts: " + World.MAPS[m.map].name);
@@ -630,7 +730,7 @@ const NetSys = {
     const p = this.peers[id];
     if (p) { Game.scene.remove(p.group); Util.disposeGroup(p.group); delete this.peers[id]; }
     if (announce && this.stats[id]) UISys.killFeed(this.stats[id].name + " hat das Spiel verlassen");
-    if (announce) delete this.stats[id];
+    if (announce) { delete this.stats[id]; delete this.pings[id]; delete this.via[id]; delete this.roster[id]; }
   },
 
   /* Fernschuss: Empfänger validiert per Hitscan (Welt + eigener Körper).
@@ -749,8 +849,10 @@ const NetSys = {
   _animateAvatar(p, dt) {
     const g = p.group, k = Math.min(1, dt * 22);   // schnelle Glättung passend zu 60 Hz
     const ox = g.position.x, oz = g.position.z;
-    g.position.x += (p.tx - g.position.x) * k;
-    g.position.z += (p.tz - g.position.z) * k;
+    // Vorhersage: letzte Position + Geschwindigkeit × Alter (bei Paketverlust läuft der Avatar weiter)
+    const age = p.stT ? Math.min(.35, (performance.now() - p.stT) / 1000) : 0;
+    g.position.x += (p.tx + (p.vx || 0) * age - g.position.x) * k;
+    g.position.z += (p.tz + (p.vz || 0) * age - g.position.z) * k;
     p.groundY = (p.groundY === undefined ? p.ty : p.groundY) + (p.ty - (p.groundY === undefined ? p.ty : p.groundY)) * k;
     let dy = p.tyaw - g.rotation.y;
     while (dy > Math.PI) dy -= 2 * Math.PI;
@@ -820,7 +922,8 @@ const NetSys = {
   _renderScoreboard() {
     const el = document.getElementById("scoreboard");
     if (!el) return;
-    const key = JSON.stringify(this.standings()) + this.latency;
+    const st = this.standings(), info = st.map(x => this.netInfo(x.id));
+    const key = JSON.stringify(st) + JSON.stringify(info) + this.latency + "|" + Math.round(this.rate.tx / 100) + Math.round(this.rate.rx / 100);
     if (key === this._sbKey) return;
     this._sbKey = key;
     while (el.firstChild) el.removeChild(el.firstChild);
@@ -829,15 +932,62 @@ const NetSys = {
       for (const c of cells) { const s = document.createElement("span"); s.textContent = c; r.appendChild(s); }
       el.appendChild(r);
     };
-    row(["#", "Spieler", "Kills", "Tode", "K/D"], "sbHead");
-    this.standings().forEach((s, i) => row([String(i + 1), s.name, String(s.k), String(s.d),
-      (s.k / Math.max(1, s.d)).toFixed(2)], s.id === this.peerId ? "sbMe" : ""));
-    row(["", "Ping " + this.latency + " ms · Raum " + (this.code || "direkt"), "", "", ""], "sbFoot");
+    row(["#", "Spieler", "Kills", "Tode", "K/D", "Ping", "Weg", "Verl."], "sbHead");
+    st.forEach((s, i) => {
+      const n = info[i];
+      row([String(i + 1), s.name, String(s.k), String(s.d), (s.k / Math.max(1, s.d)).toFixed(2),
+           n.ping == null ? "–" : n.ping + " ms", n.via || "–", n.loss == null ? "–" : n.loss + " %"], s.id === this.peerId ? "sbMe" : "");
+    });
+    const kb = v => (v / 1024).toFixed(1);
+    row(["", "Raum " + (this.code || "direkt") + " · ↑ " + kb(this.rate.tx) + " ↓ " + kb(this.rate.rx) + " KB/s", "", "", "", "", "", ""], "sbFoot");
+  },
+
+  /* Weg (direkt/Relay) der Verbindungen bestimmen */
+  async _measureVia() {
+    try {
+      if (this.isHost) {
+        for (const g of this._guests) {
+          if (!g.pid || !g.dc.conn) continue;
+          const t = await this._connType(g.dc.conn);
+          if (t && this.via[g.pid] !== t) { this.via[g.pid] = t; this.logNet(this.nameOf(g.pid) + ": Verbindung " + t); }
+        }
+      } else if (this._dc && this._dc.conn && this._hostId) {
+        const t = await this._connType(this._dc.conn);
+        if (t && this.via[this._hostId] !== t) { this.via[this._hostId] = t; this.logNet("Verbindung zum Host: " + t); }
+      }
+    } catch (e) {}
+  },
+  _latencyUpdate(ms) {
+    const v = Object.values(this.pings);
+    if (this.isHost) this.latency = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : 0;
+    else if (this._hostId && this.pings[this._hostId] !== undefined) this.latency = this.pings[this._hostId];
+    else if (ms !== undefined) this.latency = ms;          // Host noch unbekannt: letzter Messwert
+  },
+  /* Ping / Weg / Paketverlust je Spieler aus Sicht dieses Geräts */
+  netInfo(id) {
+    const host = this.isHost, me = id === this.peerId, hostId = this._hostId;
+    let ping = null, via = null;
+    if (me) { ping = host ? null : this.latency; via = host ? null : this.via[hostId]; }
+    else if (host) { ping = this.pings[id]; via = this.via[id]; }
+    else if (id === hostId) { ping = this.pings[hostId]; via = this.via[hostId]; }
+    else if (this.roster[id]) { ping = this.roster[id][0]; via = this.roster[id][1]; }
+    const p = this.peers[id], tot = p ? (p.lossGot || 0) + (p.lossLost || 0) : 0;
+    return { ping, via, loss: p && tot >= 20 ? Math.round(100 * p.lossLost / tot) : null };
   },
 
   /* ---------- Status-Text (UI-Anbindung) ---------- */
   _setStatus(txt) {
     const el = document.getElementById("netStatus");
     if (el) el.textContent = txt;
+    this.logNet(txt);
+  },
+
+  /* ---------- Verbindungsprotokoll (im MP-Menü, zum Kopieren bei Problemen) ---------- */
+  logNet(txt) {
+    const d = new Date(), z = n => (n < 10 ? "0" : "") + n;
+    this._log.push("[" + z(d.getHours()) + ":" + z(d.getMinutes()) + ":" + z(d.getSeconds()) + "] " + txt);
+    if (this._log.length > 300) this._log.splice(0, this._log.length - 300);
+    const el = typeof document !== "undefined" && document.getElementById("netLog");
+    if (el) { el.value = this._log.join("\n"); el.scrollTop = el.scrollHeight; }
   },
 };

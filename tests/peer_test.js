@@ -55,6 +55,7 @@ function makeNet(name) {
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => delete store[k] },
     document: { getElementById: el },
     THREE: { Raycaster: function () {} },
+    WEAPON_DEFS: { pistol: {}, smg: {}, rifle: {}, shotgun: {}, sniper: {} },
   };
   sb.window = sb;
   vm.createContext(sb);
@@ -112,7 +113,7 @@ async function until(f, ms = 2000) { const t = Date.now(); while (!f() && Date.n
   check(guests.every(g => g._dc.state) && H._guests.every(g => g.dc.state && g.dc.state.conn.label === "state" && !g.dc.state.conn.reliable),
         "Jeder Gast hat einen eigenen unzuverlässigen Zustandskanal");
   const sent = [];
-  for (const g of guests) { const o = g._dc.state.send; g._dc.state.send = s => { sent.push(JSON.parse(s).t); o.call(g._dc.state, s); }; }
+  for (const g of guests) { const o = g._dc.state.send; g._dc.state.send = s => { sent.push(typeof s === "string" ? JSON.parse(s).t : (new Uint8Array(s)[0] === 83 ? "st" : "bin")); o.call(g._dc.state, s); }; }
   guests[0]._send({ t: "st", q: 1, x: 1 }); guests[0]._send({ t: "chat" });
   check(sent.join() === "st", "„st“ geht über den Zustandskanal, andere Nachrichten nicht");
   check(await until(() => guests[2].log.game.some(m => m.t === "st")), "Zustand erreicht andere Gäste über den Host");
@@ -155,6 +156,57 @@ async function until(f, ms = 2000) { const t = Date.now(); while (!f() && Date.n
         c.iceServers.some(s => s.username === "u"), "Modus „Relay“: nur TURN, eigener Zugang wird genutzt");
   const created = FakePeer.created.find(p => p.opts && p.opts.config);
   check(!!created, "Peer wird mit ICE-Konfiguration erzeugt");
+
+  // ---- Binäres Zustandspaket ----
+  const Z = makeNet("Z");
+  Z.peerId = "abc123";
+  const pk = Z._encState({ from: Z.peerId, q: 65535, x: -123.456, y: 7.25, z: 199.9, yaw: 7.5, pitch: -1.2, hp: 87.4, w: "shotgun", vx: 5.43, vz: -8.6 });
+  const dk = Z._decState(pk);
+  check(pk.byteLength === 31, "Zustandspaket hat 31 Byte (JSON ≈ 130)");
+  check(dk && dk.from === "abc123" && dk.q === 65535 && dk.w === "shotgun" && dk.hp === 87, "Paket: Absender, Nummer, Waffe, HP");
+  check(Math.abs(dk.x + 123.456) < 1e-3 && Math.abs(dk.z - 199.9) < 1e-3 && Math.abs(dk.vx - 5.43) < .011 && Math.abs(dk.vz + 8.6) < .011, "Paket: Position und Geschwindigkeit");
+  const wrapped = 7.5 - 2 * Math.PI;
+  check(Math.abs(dk.yaw - wrapped) < 2e-4 && Math.abs(dk.pitch + 1.2) < 1e-3, "Paket: Blickwinkel (Yaw wird normalisiert)");
+  check(Z._decState(new ArrayBuffer(10)) === null && Z._decState(new Uint8Array(31).buffer) === null, "Ungültige Pakete werden verworfen");
+  const jsonLen = JSON.stringify({ t: "st", q: 65535, x: -123.456, y: 7.25, z: 199.9, yaw: 1.2, pitch: -1.2, hp: 87, w: "shotgun", from: "abc123" }).length;
+  check(pk.byteLength < jsonLen / 3, "Paket ist weniger als ein Drittel so groß wie JSON (" + pk.byteLength + " statt " + jsonLen + " Byte)");
+
+  // ---- Dead-Reckoning (Sender) ----
+  const base = { x: 10, y: 0, z: 10, yaw: 1, pitch: 0, vx: 5, vz: 0, hp: 100, w: "pistol" };
+  Z._lastSent = Object.assign({ t: 1000 }, base);
+  check(!Z._needSend(Object.assign({}, base, { x: 10 + 5 * .1 }), 1100), "Läuft wie vorhergesagt → nichts senden");
+  check(Z._needSend(Object.assign({}, base, { x: 10, vx: 0 }), 1200), "Bleibt stehen (Vorhersage läge daneben) → senden");
+  check(Z._needSend(Object.assign({}, base, { yaw: 1.1, x: 10.1 }), 1020), "Blickrichtung ändert sich → senden");
+  check(Z._needSend(Object.assign({}, base, { hp: 90, x: 10.1 }), 1020), "Trefferpunkte ändern sich → senden");
+  check(Z._needSend(Object.assign({}, base, { x: 11 }), 1300), "Lebenszeichen nach 250 ms");
+  Z._lastSent = null; check(Z._needSend(base, 0), "Erstes Paket wird immer gesendet");
+
+  // ---- Paketverlust + u16-Umlauf (Empfänger) ----
+  const mkPeer = () => ({ group: { position: { x: 0, y: 0, z: 0, set() {} } }, groundY: 0 });
+  Z.peers.far = mkPeer();
+  const st = q => Z._onState({ t: "st", from: "far", q, x: 1, y: 0, z: 1, yaw: 0, hp: 100, w: "pistol", vx: 3, vz: 0 });
+  for (let q = 65400; q !== 20; q = (q + 1) & 0xffff) if (q % 5 !== 0) st(q);       // über den Umlauf, jedes 5. Paket „verloren"
+  const pf = Z.peers.far, tot = pf.lossGot + pf.lossLost;
+  check(pf.lossGot > 20 && Math.abs(pf.lossLost / tot - .2) < .06, "Verlust ≈ 20 % erkannt, auch über den 16-Bit-Umlauf (" + Math.round(100 * pf.lossLost / tot) + " %)");
+  const gotBefore = pf.lossGot; st(10); st(10);
+  check(pf.lossGot === gotBefore, "Doppelte/veraltete Pakete werden nicht gezählt");
+  check(Z.netInfo("far").loss !== null, "Verlust steht in der Netzinfo");
+
+  // ---- Vorhersage beim Empfänger ----
+  Z.peers.far.stT = performance.now() - 200; Z.peers.far.tx = 1; Z.peers.far.tz = 1; Z.peers.far.vx = 4; Z.peers.far.vz = 0;
+  Z.peers.far.hp = 100; Z.peers.far.group.position.x = 1; Z.peers.far.group.position.z = 1; Z.peers.far.group.rotation = { y: 0, x: 0 };
+  Z.peers.far.ty = 0; Z.peers.far.tyaw = 0; Z.peers.far.walkPhase = 0;
+  const EnemySysStub = { animate() {} }; Z.sb.EnemySys = EnemySysStub;
+  for (let i = 0; i < 30; i++) Z._animateAvatar(Z.peers.far, .016);
+  check(Z.peers.far.group.position.x > 1.6 && Z.peers.far.group.position.x < 2.0, "Avatar läuft bei ausbleibenden Paketen weiter (x = " + Z.peers.far.group.position.x.toFixed(2) + ")");
+
+  // ---- Roster / Netzinfo ----
+  const R = makeNet("R"); R.isHost = false; R._hostId = "host01"; R.pings = { host01: 42 }; R.via = { host01: "direkt" };
+  R.roster = { other1: [88, "Relay"] }; R.latency = 42;
+  check(R.netInfo("host01").ping === 42 && R.netInfo("host01").via === "direkt", "Gast sieht Ping/Weg zum Host");
+  check(R.netInfo("other1").ping === 88 && R.netInfo("other1").via === "Relay", "Gast sieht Ping/Weg anderer Spieler über die Host-Liste");
+  check(R.netInfo(R.peerId).ping === 42, "Eigener Ping = Ping zum Host");
+  R.logNet("Test-Eintrag"); check(R._log.some(l => /Test-Eintrag/.test(l)), "Verbindungsprotokoll nimmt Einträge auf");
 
   // Host beendet → Gäste merken es
   H._closeTransport();

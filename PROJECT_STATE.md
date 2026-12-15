@@ -21,6 +21,13 @@ Stand: 2026-12-09d · Projekt: HTML Egoshooter (offline, Three.js r128 lokal) ·
 - **UI:** Startmenü `.mapRow` mit 4 Kacheln (`btnMap_<id>`, Klasse `active`); `Main.selectMap(id)` lädt sofort + setzt Player/Enemy/Effects/Pickups zurück. `Player.reset()` nutzt `World.MAPS[Game.state.mapId].spawn`.
 - **Tests:** smoke_test lädt JEDE Map und prüft Gebäude/Kollider (<9000), flachen Spawn, Pickups ≥8, Spieler-Spawn; Downtown-Treppen ≥10. Stadt-Checks (Kugeln/Türme) laufen vor dem Map-Loop auf der unveränderten Stadt.
 
+## Neu (2026-12-15c): Netcode – Binärpaket, Dead-Reckoning, Diagnose
+- **Binäres `st`-Paket** (31 Byte statt ~113–130 JSON): `_encState/_decState` (Layout im Kommentar), Absender (6 ASCII, `peerId` ist jetzt immer 6 Zeichen), Nr. u16, f32-Position, i16-Winkel, hp u8, Waffen-Index, Geschwindigkeit vx/vz. Host relayt das Paket unverändert (Absender steckt drin). Handler unterscheidet String (JSON) / Binär; `binaryType='arraybuffer'`.
+- **Dead-Reckoning** (Sender, `_needSend`): nur senden, wenn Empfänger mit „letzte Position + Geschwindigkeit" > 5 cm danebenläge, Blick > ~0,9°, HP/Waffe anders oder 250 ms Lebenszeichen; max. `NET_STATE_HZ`. **Empfänger** extrapoliert mit `p.vx/vz` bis 350 ms (`_animateAvatar`), Avatare laufen bei Paketverlust weiter.
+- **Verlust**: Sequenznummer u16 mit Umlauf, Lücken = verloren (gleitendes Fenster) → `netInfo(id).loss`.
+- **Diagnose**: Rangliste (Tab) mit Ping, Weg (direkt/Relay), Verlust je Spieler + Datenrate ↑/↓; Host sendet alle 2 s `roster` (Ping/Weg aller Gäste). Verbindungsprotokoll im MP-Menü (`netLog`, Kopieren-Taste, `NetSys.logNet`).
+- Tests: `tests/peer_test.js` deckt Paketformat, Dead-Reckoning, Verlust/Umlauf, Vorhersage, Roster ab.
+
 ## Neu (2026-12-15b): Touch-Steuerung
 - `js/touch.js` (`TouchSys`, Pointer Events): Joystick links, Look rechts, Tasten; `Main.lockPointer()` ruft im Touch-Modus `TouchSys.engage()` statt Pointer-Lock; Maus-Handler werden bei Touch ignoriert; `moveInput` addiert `TouchSys.mx/mz`; Sprint/Sprung über `Game.keys`. HUD in `body.touch` kompakter. Viewport-Meta ergänzt. Geprüft mit Playwright-Touch-Emulation (Pixel 7), noch nicht auf echtem Gerät.
 

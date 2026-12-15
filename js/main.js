@@ -176,6 +176,11 @@ const Main = {
       });
     }
 
+    document.getElementById("btnNetLogCopy").addEventListener("click", () => {
+      const t = NetSys._log.join("\n");
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => NetSys._setStatus("Protokoll kopiert."), () => {});
+      else { const el = document.getElementById("netLog"); if (el) { el.select(); document.execCommand && document.execCommand("copy"); } }
+    });
     document.getElementById("btnNetBack").addEventListener("click", () => UISys.showScreen("overlayStart"));
 
     // Klick ins Bild → Pointer-Lock (z. B. direkt nach MP-Verbindung, wenn
