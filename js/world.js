@@ -6,6 +6,7 @@
 
 const World = {
   HALF: 200,                 // Spielfeld geht von -HALF bis +HALF (400×400 m)
+  generationSeed: 1,
   colliders: [],             // AABBs für Bewegung {minX,maxX,minZ,maxZ}
   blockers: [],              // Meshes, die Schüsse/Sicht blocken (Wände etc.)
   shootTargets: [],          // Meshes, in die Kugeln einschlagen können
@@ -18,6 +19,11 @@ const World = {
   stiltHuts: [],             // Stelzenhütten {cx,cz,lift} (Tests)
   buildings: [],             // alle Gebäude {cx,cz,w,d} – für Tests/Übersicht
   furniture: [],             // registrierte Möbel {y0} – Tests prüfen, dass alles geerdet ist
+  tacticalCover: [],         // zusätzliche Deckung/Sichtlinienbrecher pro Map
+  vehicleSpawns: [],         // fahrbare Fahrzeuge, die beim Kartenladen erzeugt werden
+  openWorldWater: [],
+  openWorldBridges: [],
+  lighthouses: [],
   _roads: [],                // Straßengrundrisse {x1,z1,x2,z2,w} – Streu-Platzierung hält Abstand
   _grades: [],               // geneigte Trassen {x1,z1,x2,z2,h1,h2,w,blend} – formen das Gelände (Serpentinen)
 
@@ -25,6 +31,31 @@ const World = {
   UNIT_BOX: null,
   MAT: {},
   _geoCache: {},
+  _rayMaterials: {},
+
+  newSeed() {
+    return (Date.now() ^ Math.floor(Math.random() * 0x100000000)) >>> 0 || 1;
+  },
+
+  _seedFromText(text) {
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+    return hash >>> 0;
+  },
+
+  withSeed(seed, callback) {
+    const originalRandom = Math.random;
+    let state = (seed >>> 0) || 1;
+    Math.random = () => {
+      state = (state + 0x6D2B79F5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    try { return callback(); }
+    finally { Math.random = originalRandom; }
+  },
 
   initShared() {
     this.UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -268,14 +299,26 @@ const World = {
 
   cyl(r, h, seg) {
     const key = "c" + r + "_" + h + "_" + (seg || 10);
-    if (!this._geoCache[key]) this._geoCache[key] = new THREE.CylinderGeometry(r, r, h, seg || 10);
+    if (!this._geoCache[key]) this._geoCache[key] = this.withSeed(this._seedFromText("geometry:" + key),
+      () => new THREE.CylinderGeometry(r, r, h, seg || 10));
     return this._geoCache[key];
   },
 
   /* ---------- Grundbaustein: Box mit optionaler Kollision ---------- */
   addBox(scene, mat, w, h, d, x, y, z, opts) {
     opts = opts || {};
-    const m = new THREE.Mesh(this.UNIT_BOX, mat);
+    const rayMat = source => {
+      const key = source.uuid;
+      if (!this._rayMaterials[key]) {
+        this._rayMaterials[key] = this.withSeed(this._seedFromText("ray-material:" + key), () => source.clone());
+        this._rayMaterials[key].side = THREE.DoubleSide;
+      }
+      return this._rayMaterials[key];
+    };
+    const meshMat = opts.blocker || opts.shootTarget
+      ? Array.isArray(mat) ? mat.map(rayMat) : rayMat(mat)
+      : mat;
+    const m = new THREE.Mesh(this.UNIT_BOX, meshMat);
     m.scale.set(w, h, d);
     m.position.set(x, y, z);
     m.castShadow = opts.castShadow !== false;
@@ -716,10 +759,12 @@ const World = {
 
     const wallS = faceN ? backOps : frontOps;
     const wallN = faceN ? frontOps : backOps;
-    this.buildWallRun(scene, cx - w / 2, cz + d / 2, cx + w / 2, cz + d / 2, h1, t, wallMat, wallS, {});
-    this.buildWallRun(scene, cx - w / 2, cz - d / 2, cx + w / 2, cz - d / 2, h1, t, wallMat, wallN, {});
-    this.buildWallRun(scene, cx - w / 2, cz - d / 2, cx - w / 2, cz + d / 2, h1, t, wallMat, sideOps, {});
-    this.buildWallRun(scene, cx + w / 2, cz - d / 2, cx + w / 2, cz + d / 2, h1, t, wallMat, sideOps, {});
+    // Extend ground-floor walls through the slab depth so its recessed edge
+    // cannot leave a horizontal sightline at the floor transition.
+    this.buildWallRun(scene, cx - w / 2, cz + d / 2, cx + w / 2, cz + d / 2, lvl2, t, wallMat, wallS, {});
+    this.buildWallRun(scene, cx - w / 2, cz - d / 2, cx + w / 2, cz - d / 2, lvl2, t, wallMat, wallN, {});
+    this.buildWallRun(scene, cx - w / 2, cz - d / 2, cx - w / 2, cz + d / 2, lvl2, t, wallMat, sideOps, {});
+    this.buildWallRun(scene, cx + w / 2, cz - d / 2, cx + w / 2, cz + d / 2, lvl2, t, wallMat, sideOps, {});
 
     const ogS = faceN ? backOps : ogFrontOps;
     const ogN = faceN ? ogFrontOps : backOps;
@@ -1620,6 +1665,7 @@ const World = {
   _grassTexture(variant) {
     variant = variant || "city";
     if (this._texCache[variant]) return this._texCache[variant];
+    return this.withSeed(this._seedFromText("grass:" + variant), () => {
     /* Neutrale, helle Basis: Die Farbe kommt aus den Vertex-Farben der
        Map-Palette (inkl. großflächiger Variation) – die Textur liefert nur
        Struktur (Halme, Erde, Steinchen). */
@@ -1652,10 +1698,12 @@ const World = {
     if (THREE.sRGBEncoding !== undefined) t.encoding = THREE.sRGBEncoding;
     this._texCache[variant] = t;
     return t;
+    });
   },
 
   /* Wasser-Textur: helle Basis mit Wellenbögen → wird auf die Wasserrfarbe multipliziert */
   _waterTexture() {
+    return this.withSeed(0x57415452, () => {
     const c = document.createElement("canvas");
     c.width = c.height = 256;
     const g = c.getContext("2d");
@@ -1672,6 +1720,7 @@ const World = {
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (THREE.sRGBEncoding !== undefined) t.encoding = THREE.sRGBEncoding;
     return t;
+    });
   },
 
   /* Wasserflächen-Animation: Textur wandert langsam */
@@ -2031,7 +2080,7 @@ const World = {
   /* Signed-Distanz zur nächsten ebenen Zone (negativ = innerhalb) */
   _zoneDist(x, z) {
     let d = Infinity;
-    for (const zn of this._flatZones) {
+    for (const zn of flatZones) {
       let dz;
       if (zn.r !== undefined) {
         dz = Math.hypot(x - zn.x, z - zn.z) - zn.r;
@@ -2050,13 +2099,30 @@ const World = {
      Bergkamm um ein bespielbares Tal. Begehbare Areale (Stadt, Industrie,
      Spawn) werden als Terrassen geebnet. */
   heightAt(x, z) {
-    const tp = this._tp || { amp: 1, ridgeStart: .58, ridgeAmp: 17 };
+    if (this._openWorldZones && !this._buildingOpenWorldZone) {
+      const zone = this._openWorldZones.find(q =>
+        x >= q.ox - q.half && x <= q.ox + q.half && z >= q.oz - q.half && z <= q.oz + q.half);
+      if (zone) return this._heightAtLocal(x - zone.ox, z - zone.oz, zone);
+    }
+    return this._heightAtLocal(x, z, {
+      tp: this._tp,
+      flatZones: this._flatZones,
+      grades: this._grades,
+      half: this.HALF,
+    });
+  },
+
+  _heightAtLocal(x, z, terrain) {
+    const tp = terrain.tp || { amp: 1, ridgeStart: .58, ridgeAmp: 17 };
+    const flatZones = terrain.flatZones || [];
+    const grades = terrain.grades || [];
+    const half = terrain.half || 200;
     let h = this._vnoise(x / 130 + 11.3, z / 130 - 7.1) * 12.6
           + this._vnoise(x / 60 - 3.7, z / 60 + 5.2) * 6.3
           + this._vnoise(x / 28 + 1.9, z / 28 - 8.4) * 2.5
           + this._vnoise(x / 13 - 6.6, z / 13 + 2.8) * .9;
     // Amplitude: im Zentrum sanft, zum Rand hin kräftiger (Map-Faktor amp)
-    const r = Math.hypot(x, z) / this.HALF;
+    const r = Math.hypot(x, z) / half;
     const t = Util.clamp((r - .35) / .65, 0, 1);
     h *= (.45 + .75 * (t * t * (3 - 2 * t))) * tp.amp;
     // Bergkamm: Ridge-Noise, das erst zum Weltrand hin aufsteigt
@@ -2068,7 +2134,7 @@ const World = {
     }
     // Terrassen-Maske: innerhalb ebener Zonen 0, außen pro Zone geblendet
     let mask = 1;
-    for (const zn of this._flatZones) {
+    for (const zn of flatZones) {
       let dz;
       if (zn.r !== undefined) dz = Math.hypot(x - zn.x, z - zn.z) - zn.r;
       else {
@@ -2083,9 +2149,9 @@ const World = {
     h *= mask;
     // Trassen (z. B. Serpentinen): Gelände auf die Straßenneigung ziehen –
     // nächstgelegenes Segment gewinnt, mit weichem Böschungsübergang
-    if (this._grades.length) {
+    if (grades.length) {
       let best = null, bd = Infinity, bt = 0;
-      for (const g of this._grades) {
+      for (const g of grades) {
         const dx = g.x2 - g.x1, dz = g.z2 - g.z1, l2 = dx * dx + dz * dz;
         const tt = l2 > 1e-9 ? Util.clamp(((x - g.x1) * dx + (z - g.z1) * dz) / l2, 0, 1) : 0;
         const d = Math.hypot(x - (g.x1 + dx * tt), z - (g.z1 + dz * tt));
@@ -2100,7 +2166,7 @@ const World = {
       }
     }
     // Weltrand flach halten: Außenmauern stehen auf ebener Erde
-    const edge = this.HALF - Math.max(Math.abs(x), Math.abs(z));
+    const edge = half - Math.max(Math.abs(x), Math.abs(z));
     if (edge < 14) h *= Util.clamp(edge / 14, 0, 1);
     return h;
   },
@@ -2139,7 +2205,7 @@ const World = {
      von build() erzeugt, wenn alle Flatten-Zonen registriert sind. */
   _buildTerrain(scene) {
     const size = this.HALF * 2 + 20;
-    const seg = 130;                       // ~2 m Abstand – Auflösung reicht für die Wellenlängen
+    const seg = this.HALF > 200 ? 260 : 130;
     const geo = new THREE.PlaneGeometry(size, size, seg, seg);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
@@ -2154,28 +2220,40 @@ const World = {
     const nrm = geo.attributes.normal;
     const colors = new Float32Array(pos.count * 3);
     const pal = this._palette || { low: 0x74914e, high: 0xa8946a, rock: 0x8f887b };
-    const cLow = new THREE.Color(pal.low).convertSRGBToLinear();
-    const cHigh = new THREE.Color(pal.high).convertSRGBToLinear();
-    const cRock = new THREE.Color(pal.rock).convertSRGBToLinear();
-    const snowC = pal.snow !== undefined ? new THREE.Color(pal.snow).convertSRGBToLinear() : null;
-    const snowLine = pal.snowLine === undefined ? 9 : pal.snowLine;
     const tmpC = new THREE.Color();
+    const paletteColors = new Map();
+    const getPaletteColors = (palette) => {
+      if (!paletteColors.has(palette)) {
+        paletteColors.set(palette, {
+          low: new THREE.Color(palette.low).convertSRGBToLinear(),
+          high: new THREE.Color(palette.high).convertSRGBToLinear(),
+          rock: new THREE.Color(palette.rock).convertSRGBToLinear(),
+          snow: palette.snow !== undefined ? new THREE.Color(palette.snow).convertSRGBToLinear() : null,
+        });
+      }
+      return paletteColors.get(palette);
+    };
     for (let i = 0; i < pos.count; i++) {
       const h = pos.getZ(i);                       // lokale +Z = world +Y
+      const wx = pos.getX(i), wz = -pos.getY(i);
+      const terrainZone = this._openWorldZones && this._openWorldZones.find(q =>
+        wx >= q.ox - q.half && wx <= q.ox + q.half && wz >= q.oz - q.half && wz <= q.oz + q.half);
+      const vertexPalette = terrainZone ? terrainZone.palette : pal;
+      const palette = getPaletteColors(vertexPalette);
+      const snowLine = vertexPalette.snowLine === undefined ? 9 : vertexPalette.snowLine;
       const steep = 1 - nrm.getZ(i);               // 0 = flach, →1 = senkrecht (Mesh noch unrotiert: lokale +Z = oben)
       const tRock = Util.clamp((steep - .14) / .16, 0, 1);
       const highT = Util.clamp((h - 9) / 7, 0, 1) * .85;
       // Großflächige Variation (Wiesenflecken, trockene Stellen) bricht die
       // Kachelung der Grastextur auf
-      const wx = pos.getX(i), wz = -pos.getY(i);
       const m1 = this._vnoise(wx * .021 + 31, wz * .021 - 17);          // [-1,1]
       const m2 = this._vnoise(wx * .075 - 5, wz * .075 + 9);
-      tmpC.copy(cLow).lerp(cHigh, Util.clamp(h / 8 + m1 * .35 + .1, 0, 1) * .65);
+      tmpC.copy(palette.low).lerp(palette.high, Util.clamp(h / 8 + m1 * .35 + .1, 0, 1) * .65);
       tmpC.multiplyScalar(.9 + m2 * .12);
-      tmpC.lerp(cRock, Math.max(tRock, highT));
-      if (snowC && h > snowLine) {
+      tmpC.lerp(palette.rock, Math.max(tRock, highT));
+      if (palette.snow && h > snowLine) {
         // Schnee liegt auf sanfteren Hängen; an Steilwänden bleibt Fels
-        tmpC.lerp(snowC, Util.clamp((h - snowLine) / 5, 0, 1) * (1 - tRock * .75));
+        tmpC.lerp(palette.snow, Util.clamp((h - snowLine) / 5, 0, 1) * (1 - tRock * .75));
       }
       colors[i * 3] = tmpC.r; colors[i * 3 + 1] = tmpC.g; colors[i * 3 + 2] = tmpC.b;
     }
@@ -2206,12 +2284,14 @@ const World = {
   MAPS: {},              // wird unten befüllt (MAP_DEFS)
 
   /* Aktive Map bauen/laden – id aus World.MAPS */
-  loadMap(scene, id) {
+  loadMap(scene, id, seed) {
     if (!this.MAT.plaster) this.initShared();   // Materialien/Geometrien einmalig
     const map = this.MAPS[id] || this.MAPS.stadt;
+    this.generationSeed = Number.isInteger(seed) ? seed >>> 0 : this.newSeed();
     this.currentMap = map;
     Game.state.mapId = map.id;
     this.dispose();
+    this.HALF = map.half || 200;
 
     // Gelände-Parameter + Palette der Map übernehmen
     this._tp = Object.assign({ amp: 1, ridgeStart: .58, ridgeAmp: 17 }, map.terrain || {});
@@ -2246,22 +2326,37 @@ const World = {
       }
     }
 
-    this._clutterQueue.length = 0;
-    map.build.call(this, this.root);
-    // Bodendeko erst jetzt: alle Gebäude-Ausschlusszonen sind registriert
-    this._flushClutter();
+    this.withSeed(this.generationSeed, () => {
+      this._clutterQueue.length = 0;
+      map.build.call(this, this.root);
+      this._buildTacticalCover(this.root, map);
+      // Bodendeko erst jetzt: alle Gebäude-Ausschlusszonen sind registriert
+      this._flushClutter();
 
-    // Himmelsgewölbe + Sonnen-Scheibe (wird mit der Map disposed)
-    this._buildSky(this.root, map);
+      // Himmelsgewölbe + Sonnen-Scheibe (wird mit der Map disposed)
+      this._buildSky(this.root, map);
 
-    // Gelände-Mesh zum Schluss (alle Flatten-Zonen sind registriert)
-    this._buildTerrain(this.root);
+      // Gelände-Mesh zum Schluss (alle Flatten-Zonen sind registriert)
+      this._buildTerrain(this.root);
 
-    // Matrizen aktualisieren: Raycasts brauchen korrekte matrixWorld
-    scene.updateMatrixWorld(true);
-    // Statische Deko/Gebäude zu wenigen Meshes verschmelzen (Draw-Calls)
-    this._batchStatic(this.root);
-    scene.updateMatrixWorld(true);
+      // Matrizen aktualisieren: Raycasts brauchen korrekte matrixWorld
+      scene.updateMatrixWorld(true);
+      // Statische Deko/Gebäude zu wenigen Meshes verschmelzen (Draw-Calls)
+      this._batchStatic(this.root);
+      scene.updateMatrixWorld(true);
+    });
+  },
+
+  _buildTacticalCover(scene, map) {
+    const material = map.tex === "jungle" ? this.MAT.woodDark
+      : map.tex === "alps" ? this.MAT.rock : this.MAT.concrete;
+    for (const [x, z, w, d] of map.cover || []) {
+      const y = this.heightAt(x, z);
+      const mesh = this.addBox(scene, material, w, 1.8, d, x, y + .9, z,
+        { collide: true, blocker: true, shootTarget: true, minimap: map.tex === "jungle" ? "#71684b" : "#6e747b" });
+      mesh.userData.tacticalCover = true;
+      this.tacticalCover.push(mesh);
+    }
   },
 
   /* ---------- Statisches Batching (Performance) ----------
@@ -2352,6 +2447,10 @@ const World = {
     this.minimapRects.length = 0; this.pickupSpots.length = 0;
     this._excl.length = 0; this._flatZones.length = 0;
     this.house2List.length = 0; this.buildings.length = 0;
+    this.tacticalCover.length = 0;
+    this.vehicleSpawns.length = 0;
+    this.openWorldWater.length = 0; this.openWorldBridges.length = 0; this.lighthouses.length = 0;
+    this._openWorldZones = null;
     this._helipads.length = 0; this.stiltHuts.length = 0;
     this.furniture.length = 0; this._roads.length = 0;
     this._clutterQueue.length = 0; this._grades.length = 0;
@@ -2362,6 +2461,241 @@ const World = {
   /* Abwärtskompatibel: alter Aufruf World.build(scene) lädt die Stadt-Map */
   build(scene) { this.loadMap(scene, "stadt"); },
 
+  _buildOpenWorld(scene) {
+    const zones = [
+      { map: this.MAPS.stadt, ox: -200, oz: -200 },
+      { map: this.MAPS.downtown, ox: 200, oz: -200 },
+      { map: this.MAPS.jungle, ox: -200, oz: 200 },
+      { map: this.MAPS.alps, ox: 200, oz: 200 },
+    ];
+    const keys = ["colliders", "blockers", "shootTargets", "minimapRects", "pickupSpots",
+      "_excl", "_flatZones", "house2List", "_helipads", "stiltHuts", "buildings",
+      "furniture", "tacticalCover", "_roads", "_grades"];
+    const merged = Object.fromEntries(keys.map(key => [key, []]));
+    this._openWorldZones = [];
+
+    for (const zone of zones) {
+      this.HALF = 200;
+      this._tp = zone.map.terrain;
+      this._palette = zone.map.palette;
+      this._texVariant = zone.map.tex;
+      for (const key of keys) this[key] = [];
+      for (const riverZ of [-115, 115]) {
+        const localX = -zone.ox;
+        const localZ = riverZ - zone.oz;
+        if (localX >= -200 && localX <= 200 && localZ >= -200 && localZ <= 200) {
+          this._addFlatRect(localX - 9, localX + 9, localZ - 15, localZ + 15, 1);
+        }
+      }
+      const region = new THREE.Group();
+      region.position.set(zone.ox, 0, zone.oz);
+      scene.add(region);
+      this._buildingOpenWorldZone = true;
+      zone.map.build.call(this, region);
+      this._buildTacticalCover(region, zone.map);
+      this._flushClutter();
+      this._buildingOpenWorldZone = false;
+
+      const local = Object.fromEntries(keys.map(key => [key, this[key]]));
+      this._openWorldZones.push({
+        ox: zone.ox, oz: zone.oz, half: 200,
+        tp: zone.map.terrain, palette: zone.map.palette,
+        flatZones: local._flatZones, grades: local._grades,
+      });
+      for (const key of keys) {
+        merged[key].push(...local[key].map(item => this._offsetZoneItem(key, item, zone.ox, zone.oz)));
+      }
+    }
+
+    for (const key of keys) this[key] = merged[key];
+    this.HALF = 400;
+    this._tp = this.currentMap.terrain;
+    this._palette = this.currentMap.palette;
+    this._texVariant = this.currentMap.tex;
+    this._buildingOpenWorldZone = false;
+
+    this._addOpenWorldOcean(scene);
+    for (const riverZ of [-115, 115]) {
+      for (const [x, width] of [[-198, 380], [198, 380]]) this._addWaterPlane(scene, x, riverZ, width, 18, .025, this.MAT.water);
+      this._addOpenWorldBridge(scene, 0, riverZ);
+    }
+
+    // A broad pair of roads joins the four legacy regions at their shared edges.
+    this.addRoad(scene, 0, 0, 800, 9, true, .04);
+    this.addRoad(scene, 0, 0, 800, 9, false, .04);
+    for (const [x, z, s] of [
+      [-55, -34, 1.4], [-345, 125, 1.8], [342, 110, 1.5], [260, 320, 2.2],
+      [-300, 330, 1.7], [95, -338, 1.6], [355, -320, 2.1], [-70, 355, 1.3],
+    ]) this.addRock(scene, x, z, s);
+    for (const [x, z] of [[-30, -220], [30, 220], [-220, 30], [220, -30]]) this.addFir(scene, x, z, 1.5);
+    for (let i = 0; i < 32; i++) {
+      const angle = i * 2.399963 + Util.rand(-.16, .16);
+      const radius = Util.rand(275, 350);
+      const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
+      const region = this._openWorldZones.find(q =>
+        x >= q.ox - q.half && x <= q.ox + q.half && z >= q.oz - q.half && z <= q.oz + q.half);
+      if (region && region.palette === this.MAPS.jungle.palette) this.addPalm(scene, x, z, Util.rand(.8, 1.5));
+      else if (region && region.palette === this.MAPS.alps.palette) this.addFir(scene, x, z, Util.rand(.8, 1.5));
+      else if (i % 3 === 0) this.addRock(scene, x, z, Util.rand(.7, 1.8));
+      else this.addTree(scene, x, z, Util.rand(.7, 1.4));
+    }
+    this._addLighthouse(scene, -350, -345);
+    this._addLighthouse(scene, 350, 345);
+
+    // Spread driveable vehicles across the connected road network.
+    this.vehicleSpawns.push(
+      { x: -275, z: -275, yaw: Math.PI / 2 },
+      { x: -125, z: -265, yaw: Math.PI / 2 },
+      { x: 235, z: -170, yaw: 0 },
+      { x: 220, z: 250, yaw: Math.PI },
+      { x: -235, z: 270, yaw: -Math.PI / 2 },
+      { x: 275, z: 315, yaw: Math.PI }
+    );
+  },
+
+  _addWaterPlane(scene, x, z, width, depth, y, material) {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), material);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, y, z);
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    this.openWorldWater.push(mesh);
+    return mesh;
+  },
+
+  _addOpenWorldOcean(scene) {
+    const oceanTiles = [
+      [0, -750, 1800, 700], [0, 750, 1800, 700],
+      [-750, 0, 700, 800], [750, 0, 700, 800],
+    ];
+    for (const [x, z, w, d] of oceanTiles) this._addWaterPlane(scene, x, z, w, d, -.35, this.MAT.water);
+    const sand = M(0xd4c19a);
+    for (const [x, z, w, d] of [
+      [0, -390, 800, 18], [0, 390, 800, 18], [-390, 0, 18, 800], [390, 0, 18, 800],
+    ]) this._addWaterPlane(scene, x, z, w, d, .025, sand);
+  },
+
+  _addLighthouse(scene, x, z) {
+    const y = this.heightAt(x, z);
+    this.addBox(scene, this.MAT.concrete, 8, .45, 8, x, y + .22, z, { collide: true });
+    const tower = new THREE.Mesh(this.cyl(2.5, 15, 14), M(0xe4dfd1));
+    tower.position.set(x, y + 7.95, z);
+    tower.castShadow = tower.receiveShadow = true;
+    scene.add(tower);
+    const stripe = new THREE.Mesh(this.cyl(2.54, 1.15, 14), M(0xb7473d));
+    stripe.position.set(x, y + 5.2, z);
+    scene.add(stripe);
+    const upperStripe = stripe.clone();
+    upperStripe.position.y = y + 10.1;
+    scene.add(upperStripe);
+    const gallery = new THREE.Mesh(this.cyl(3.1, .32, 16), this.MAT.metalDark);
+    gallery.position.set(x, y + 15.7, z);
+    scene.add(gallery);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.9, 2.2, 14), this.MAT.roofRed);
+    roof.position.set(x, y + 17, z);
+    roof.castShadow = true;
+    scene.add(roof);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(.55, 10, 8), this.MAT.lampGlow);
+    lamp.position.set(x, y + 15.1, z);
+    scene.add(lamp);
+    this.colliders.push({ minX: x - 2.6, maxX: x + 2.6, minZ: z - 2.6, maxZ: z + 2.6, minY: y, maxY: y + 15 });
+    this.blockers.push(tower, stripe, upperStripe);
+    this.shootTargets.push(tower, stripe, upperStripe);
+    this.minimapRects.push({ x, z, w: 8, d: 8, c: "#e5d19b" });
+    this.lighthouses.push({ x, z, height: 17 });
+  },
+
+  _addOpenWorldBridge(scene, x, z) {
+    const y = this.heightAt(x, z);
+    this.addBox(scene, this.MAT.woodDark, 10, .16, 28, x, y + .08, z, {});
+    for (const side of [-1, 1]) this.addBox(scene, this.MAT.metalDark, .18, .8, 26, x + side * 4.8, y + .55, z, {});
+    this.colliders.push({
+      minX: x - 5, maxX: x + 5, minZ: z - 14, maxZ: z + 14,
+      minY: y, maxY: y + .16,
+    });
+    this.minimapRects.push({ x, z, w: 10, d: 28, c: "#a68a62" });
+    this.openWorldBridges.push({ x, z });
+  },
+
+  _offsetZoneItem(key, item, ox, oz) {
+    if (key === "blockers" || key === "shootTargets" || key === "tacticalCover") return item;
+    const out = Object.assign({}, item);
+    const offset = (xKey, zKey) => {
+      if (Number.isFinite(out[xKey])) out[xKey] += ox;
+      if (Number.isFinite(out[zKey])) out[zKey] += oz;
+    };
+    if (key === "colliders") {
+      out.minX += ox; out.maxX += ox; out.minZ += oz; out.maxZ += oz;
+    } else if (key === "_roads") {
+      out.x1 += ox; out.x2 += ox; out.z1 += oz; out.z2 += oz;
+    } else if (key === "_grades") {
+      out.x1 += ox; out.x2 += ox; out.z1 += oz; out.z2 += oz;
+    } else if (key === "_flatZones" || key === "_excl") {
+      offset("x", "z"); offset("minX", "minZ"); offset("maxX", "maxZ");
+    } else if (key === "house2List") {
+      for (const k of ["cx", "stX", "xB", "coreX0", "roomDoorX"]) if (Number.isFinite(out[k])) out[k] += ox;
+      for (const k of ["cz", "stZ1", "doorZ", "wallZ"]) if (Number.isFinite(out[k])) out[k] += oz;
+    } else if (key === "stiltHuts" || key === "buildings") offset("cx", "cz");
+    else offset("x", "z"); // pickups, minimap entries and helipads
+    return out;
+  },
+
+  _buildTdmArena(scene) {
+    const style = this.currentMap.arenaStyle;
+    this._addFlatRect(-175, 175, -175, 175, 22);
+    const B = this.HALF + .5, BL = this.HALF * 2 + 2;
+    for (const [x, z, w, d] of [[0, -B, BL, 1], [0, B, BL, 1], [-B, 0, 1, BL], [B, 0, 1, BL]]) {
+      this.addBox(scene, this.MAT.boundary, w, 5, d, x, 2.5, z,
+        { collide: true, blocker: true, shootTarget: true, minimap: "#5c6470" });
+    }
+    this._roads.push({ x1: -170, z1: 0, x2: 170, z2: 0, w: 10 });
+    this.addRoad(scene, 0, 0, 340, 10, true, .04);
+
+    if (style === "city") {
+      this.buildShop(scene, -84, -56, 20, 13, { face: "S" });
+      this.buildHouse2(scene, -45, 54, 14, 11, { balcony: false });
+      this.buildWarehouse(scene, 80, 55, 24, 16, {});
+      this.buildShop(scene, 88, -55, 18, 12, { face: "N" });
+      this.addFence(scene, -20, -145, 22, -145);
+      this.addCrate(scene, -10, 4, 1.5); this.addBarrel(scene, 18, -5);
+      this.addTrafficLight(scene, -28, 8); this.addBusStop(scene, 45, 13);
+    } else if (style === "downtown") {
+      for (const [x, z, floors] of [[-82, -62, 3], [-82, 62, 4], [82, -62, 4], [82, 62, 3]]) {
+        this.buildTower(scene, x, z, 18, 16, { floors, face: "S", roofAccess: false });
+      }
+      this.addFountain(scene, 0, 0, 3);
+      this.addSubwayEntrance(scene, -38, -7, false);
+      this.addTaxi(scene, 20, 20, true); this.addCar(scene, -28, 24, true);
+    } else if (style === "jungle") {
+        this.buildStiltHut(scene, -86, -62, 6.5, 5.5, {});
+        this.buildStiltHut(scene, 84, 64, 6.5, 5.5, {});
+      this.addWaterPatch(scene, 0, 0, 30, 18, .06);
+      this.addBamboo(scene, -34, -22); this.addBamboo(scene, 35, 29);
+      for (const [x, z] of [[-105, 50], [-65, 92], [66, -94], [112, -38]]) this.addJungleTree(scene, x, z, 1.4);
+      this.addRock(scene, 0, -42, 2.3);
+    } else {
+      this.buildHouse(scene, -82, -62, 16, 12, { wallMat: this.MAT.wood, roofMat: this.MAT.roofRed, chimney: true });
+      this.buildChapel(scene, 78, 62);
+      this.buildWarehouse(scene, -82, 70, 20, 14, { mat: this.MAT.metalDark });
+      for (const [x, z] of [[-30, -30], [28, 34], [0, 74], [60, -35]]) this.addRock(scene, x, z, 2.2);
+      this.addFence(scene, -155, 48, -105, 48);
+    }
+
+    const material = style === "jungle" ? this.MAT.woodDark
+      : style === "alps" ? this.MAT.rock : this.MAT.concrete;
+    for (const [x, z, w, d] of [
+      [-44, -8, 8, 1.2], [-20, 34, 1.2, 8], [24, -36, 8, 1.2], [52, 4, 1.2, 8],
+      [-65, 18, 7, 1.1], [67, -16, 7, 1.1], [0, 55, 9, 1.2], [0, -68, 9, 1.2],
+    ]) this.addBox(scene, material, w, 1.8, d, x, .9, z,
+      { collide: true, blocker: true, shootTarget: true, minimap: "#777d78" });
+    this.pickupSpots.push(
+      { x: -12, z: -18, type: "weapon" }, { x: 12, z: 18, type: "ammo" },
+      { x: 0, z: 62, type: "health" }, { x: 0, z: -62, type: "ammo" },
+      { x: -92, z: 0, type: "ammo" }, { x: 92, z: 0, type: "health" },
+      { x: 0, z: 112, type: "weapon" }, { x: 0, z: -112, type: "ammo" }
+    );
+  },
+
   /* ---------- Map: Stadt (bestehende Karte: Wohnen/Laden/Industrie) ---------- */
   _buildStadt(scene) {
     /* ----- Terrasse: Stadt + Industriegebiet (Norden), breiter Blend ins
@@ -2369,9 +2703,11 @@ const World = {
     this._addFlatRect(-178, 192, -190, -26, 80);
 
     // Außengrenze
-    const B = this.HALF + .5, BL = this.HALF * 2 + 2;
-    for (const [x, z, w, d] of [[0, -B, BL, 1], [0, B, BL, 1], [-B, 0, 1, BL], [B, 0, 1, BL]]) {
-      this.addBox(scene, this.MAT.boundary, w, 5, d, x, 2.5, z, { collide: true, blocker: true, shootTarget: true, minimap: "#5c6470" });
+    if (!this._buildingOpenWorldZone) {
+      const B = this.HALF + .5, BL = this.HALF * 2 + 2;
+      for (const [x, z, w, d] of [[0, -B, BL, 1], [0, B, BL, 1], [-B, 0, 1, BL], [B, 0, 1, BL]]) {
+        this.addBox(scene, this.MAT.boundary, w, 5, d, x, 2.5, z, { collide: true, blocker: true, shootTarget: true, minimap: "#5c6470" });
+      }
     }
 
     /* ----- Straßennetz (Stadtgrid) ---- */
@@ -2746,9 +3082,11 @@ const World = {
     this._addFlatRect(-196, 196, -196, 196, 6);
 
     // Außengrenze (wie bei allen Maps)
-    const B = this.HALF + .5, BL = this.HALF * 2 + 2;
-    for (const [x, z, w, d] of [[0, -B, BL, 1], [0, B, BL, 1], [-B, 0, 1, BL], [B, 0, 1, BL]]) {
-      this.addBox(scene, this.MAT.boundary, w, 8, d, x, 4, z, { collide: true, blocker: true, shootTarget: true, minimap: "#5c6470" });
+    if (!this._buildingOpenWorldZone) {
+      const B = this.HALF + .5, BL = this.HALF * 2 + 2;
+      for (const [x, z, w, d] of [[0, -B, BL, 1], [0, B, BL, 1], [-B, 0, 1, BL], [B, 0, 1, BL]]) {
+        this.addBox(scene, this.MAT.boundary, w, 8, d, x, 4, z, { collide: true, blocker: true, shootTarget: true, minimap: "#5c6470" });
+      }
     }
 
     /* ----- Straßenraster: Avenues (N-S) + Streets (O-W) wie in Manhattan ---- */
@@ -2954,9 +3292,11 @@ const World = {
     // Lichtung für Spawn/Dorf ebnen
     this._addFlatCircle(-20, -30, 20);
 
-    const B = this.HALF + .5, BL = this.HALF * 2 + 2;
-    for (const [x, z, w, d] of [[0, -B, BL, 1], [0, B, BL, 1], [-B, 0, 1, BL], [B, 0, 1, BL]]) {
-      this.addBox(scene, this.MAT.boundary, w, 5, d, x, 2.5, z, { collide: true, blocker: true, shootTarget: true, minimap: "#3d5c40" });
+    if (!this._buildingOpenWorldZone) {
+      const B = this.HALF + .5, BL = this.HALF * 2 + 2;
+      for (const [x, z, w, d] of [[0, -B, BL, 1], [0, B, BL, 1], [-B, 0, 1, BL], [B, 0, 1, BL]]) {
+        this.addBox(scene, this.MAT.boundary, w, 5, d, x, 2.5, z, { collide: true, blocker: true, shootTarget: true, minimap: "#3d5c40" });
+      }
     }
 
     /* ----- Dschungel-dorf: Hütten (Strohdach) um die Lichtung ---- */
@@ -3095,9 +3435,11 @@ const World = {
     // Talsohle für Spawn + Chalet-Dorf ebnen
     this._addFlatRect(-70, 70, -150, -30, 45);
 
-    const B = this.HALF + .5, BL = this.HALF * 2 + 2;
-    for (const [x, z, w, d] of [[0, -B, BL, 1], [0, B, BL, 1], [-B, 0, 1, BL], [B, 0, 1, BL]]) {
-      this.addBox(scene, this.MAT.boundary, w, 5, d, x, 2.5, z, { collide: true, blocker: true, shootTarget: true, minimap: "#8b8f94" });
+    if (!this._buildingOpenWorldZone) {
+      const B = this.HALF + .5, BL = this.HALF * 2 + 2;
+      for (const [x, z, w, d] of [[0, -B, BL, 1], [0, B, BL, 1], [-B, 0, 1, BL], [B, 0, 1, BL]]) {
+        this.addBox(scene, this.MAT.boundary, w, 5, d, x, 2.5, z, { collide: true, blocker: true, shootTarget: true, minimap: "#8b8f94" });
+      }
     }
 
     // Passstraße durchs Tal (N-S)
@@ -3375,9 +3717,23 @@ const World = {
    Jede Map: Spawn-Punkt, Himmel/Nebel, Gelände-Parameter, Terrain-Palette
    und das Layout. Auswahl im Startmenü → World.loadMap(scene, id). */
 World.MAPS = {
+  openworld: {
+    id: "openworld", name: "Open World", desc: "Eine zusammenhängende Welt mit Stadt, Downtown, Dschungel und Alpen",
+    half: 400,
+    spawn: { x: -275, z: -235, yaw: 0 },
+    sky: 0x9db9d6, fog: 0x9db9d6, fogNear: 160, fogFar: 650,
+    terrain: { amp: 1.15, ridgeStart: .72, ridgeAmp: 36 },
+    palette: { low: 0x5e7d3c, high: 0x94885e, rock: 0x8f887b },
+    tex: "city", clouds: .38,
+    zenith: 0x3a6aa8, horizon: { type: "hills", color: 0x587060, h: 24 },
+    light: { sun: 0xfff0d8, sunI: 2.1, hemiSky: 0xcfe2ff, hemiGround: 0x4f4a3a, hemiI: .62 },
+    build: World._buildOpenWorld,
+  },
   stadt: {
     id: "stadt", name: "Stadt", desc: "Wohnblocks, Läden & Industriegebiet",
     spawn: { x: -75, z: -35, yaw: 0 },
+    teamSpawns: { red: { x: -110, z: -35 }, blue: { x: 45, z: -35 } },
+    cover: [[-4, -75, 5, .7], [5, -72, .7, 5], [12, -78, 5, .7], [-75, -142, .7, 5], [-69, -138, 5, .7]],
     sky: 0x9db9d6, fog: 0x9db9d6, fogNear: 70, fogFar: 250,
     terrain: { amp: 1, ridgeStart: .58, ridgeAmp: 17 },
     palette: { low: 0x5e7d3c, high: 0x94885e, rock: 0x8f887b },
@@ -3389,6 +3745,8 @@ World.MAPS = {
   downtown: {
     id: "downtown", name: "Downtown", desc: "New York: Wolkenkratzer, Taxis & Treppenhäuser",
     spawn: { x: -30, z: -20, yaw: 0 },
+    teamSpawns: { red: { x: -95, z: -45 }, blue: { x: 35, z: -45 } },
+    cover: [[-30, 30, 6, .7], [-23, 34, .7, 5], [-37, 26, .7, 5], [35, 95, 5, .7], [41, 91, .7, 5]],
     sky: 0xa8bccf, fog: 0xa8bccf, fogNear: 65, fogFar: 235,
     terrain: { amp: .75, ridgeStart: .62, ridgeAmp: 13 },
     palette: { low: 0x85857f, high: 0x8e8c84, rock: 0x8b8f94 },
@@ -3400,6 +3758,8 @@ World.MAPS = {
   jungle: {
     id: "jungle", name: "Dschungel (Vietnam)", desc: "Dichter Urwald, Hütten & Reisfelder",
     spawn: { x: -20, z: -30, yaw: 0 },
+    teamSpawns: { red: { x: -52, z: -30 }, blue: { x: 18, z: -30 } },
+    cover: [[-25, -65, 5, .7], [-18, -69, .7, 5], [-10, -63, 5, .7], [24, -25, 5, .7]],
     sky: 0x9fb59a, fog: 0x93a88c, fogNear: 22, fogFar: 135,
     terrain: { amp: 1.15, ridgeStart: .62, ridgeAmp: 12 },
     palette: { low: 0x2c5224, high: 0x4f6430, rock: 0x6e6a58 },
@@ -3412,6 +3772,8 @@ World.MAPS = {
   alps: {
     id: "alps", name: "Alpen", desc: "Hochgebirge mit Chalets & Bergstation",
     spawn: { x: 0, z: -38, yaw: 0 },
+    teamSpawns: { red: { x: -48, z: -45 }, blue: { x: 48, z: -45 } },
+    cover: [[-2, -45, 5, .7], [5, -50, .7, 5], [2, -38, 5, .7], [-15, -120, .7, 5]],
     sky: 0xbcd4e8, fog: 0xcfe0ee, fogNear: 60, fogFar: 230,
     terrain: { amp: 1.9, ridgeStart: .36, ridgeAmp: 64 },
     palette: { low: 0x6f8f4a, high: 0x8f957c, rock: 0x7e8288, snow: 0xf2f5f8, snowLine: 24 },
@@ -3423,9 +3785,27 @@ World.MAPS = {
   },
 };
 
+for (const [id, baseId, name, style, cover] of [
+  ["tdm_city", "stadt", "Stadt-Arena", "city", [[-38, 0, 7, 1], [38, 0, 7, 1], [0, -42, 1, 8], [0, 42, 1, 8]]],
+  ["tdm_downtown", "downtown", "Downtown-Arena", "downtown", [[-34, -8, 8, 1], [34, 8, 8, 1], [0, -48, 1, 8], [0, 48, 1, 8]]],
+  ["tdm_jungle", "jungle", "Dschungel-Arena", "jungle", [[-38, 0, 7, 1], [38, 0, 7, 1], [0, -42, 1, 8], [0, 42, 1, 8]]],
+  ["tdm_alps", "alps", "Alpen-Arena", "alps", [[-38, 0, 7, 1], [38, 0, 7, 1], [0, -42, 1, 8], [0, 42, 1, 8]]],
+]) {
+  const base = World.MAPS[baseId];
+  World.MAPS[id] = Object.assign({}, base, {
+    id, name, desc: "Taktische Team-Arena im Stil " + base.name,
+    half: 200, arenaStyle: style,
+    spawn: { x: -130, z: 0, yaw: Math.PI / 2 },
+    teamSpawns: { red: { x: -130, z: 0 }, blue: { x: 130, z: 0 } },
+    cover, build: World._buildTdmArena,
+  });
+}
+
 /* kleine Hilfe für Farben in buildHouse (Matratze) */
 const _MCACHE = {};
 function M(color) {
   // gecacht: sonst erzeugt z. B. jedes Auto 6 neue Materialien (Shader-/Draw-Overhead)
-  return _MCACHE[color] || (_MCACHE[color] = new THREE.MeshStandardMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), roughness: .9 }));
+  if (_MCACHE[color]) return _MCACHE[color];
+  return _MCACHE[color] = World.withSeed(World._seedFromText("material:" + color), () =>
+    new THREE.MeshStandardMaterial({ color: new THREE.Color(color).convertSRGBToLinear(), roughness: .9 }));
 }

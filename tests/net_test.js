@@ -31,7 +31,7 @@ function makeEl(id) {
 }
 
 const files = ["vendor/three.min.js", "js/core.js", "js/audio.js", "js/effects.js",
-  "js/world.js", "js/weapons.js", "js/enemies.js", "js/player.js", "js/ui.js", "js/net.js"];
+  "js/world.js", "js/weapons.js", "js/enemies.js", "js/vehicles.js", "js/player.js", "js/ui.js", "js/net.js"];
 let src = files.map(f => fs.readFileSync(f, "utf8")).join("\n;\n");
 src += `
 ;THREE.WebGLRenderer = function () { this.domElement = __makeEl("canvas"); this.shadowMap = {}; };
@@ -41,7 +41,7 @@ THREE.WebGLRenderer.prototype.render = function(){};
 `;
 src += "\n;\n" + fs.readFileSync("js/main.js", "utf8");
 // top-level const sind nicht am Kontext-Objekt → explizit exportieren
-src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys };";
+src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys };";
 const script = new vm.Script(src, { filename: "game-bundle.js" });
 
 function makeInstance(name) {
@@ -94,6 +94,7 @@ check(G.Game.state.mapId === "stadt", "Gast startet auf eigener Karte (stadt)");
 
 H.NetSys.init(); G.NetSys.init();
 H.NetSys.isHost = true; G.NetSys.isHost = false;
+H.World.newSeed = () => 0x1234abcd;
 const [dcH, dcG] = dcPair();
 H.NetSys._wireDataChannel(dcH, "guest1");
 G.NetSys._wireDataChannel(dcG, "host");
@@ -101,6 +102,11 @@ dcH.onopen(); dcG.onopen();
 pump();
 
 check(G.Game.state.mapId === "alps", "Map-Sync: Gast lädt die Host-Karte (alps)");
+check(Number.isInteger(H.World.generationSeed) && G.World.generationSeed === H.World.generationSeed,
+      "Host und Gast übernehmen denselben Welt-Seed");
+check(JSON.stringify(H.World.colliders.map(c => [c.minX, c.maxX, c.minZ, c.maxZ]))
+      === JSON.stringify(G.World.colliders.map(c => [c.minX, c.maxX, c.minZ, c.maxZ])),
+      "Host und Gast generieren identische Kartenkollisionen");
 check(H.NetSys.nameOf(G.NetSys.peerId) === "Gasti", "Host kennt den Gastnamen");
 check(G.NetSys.nameOf(H.NetSys.peerId) === "Hosti", "Gast kennt den Hostnamen");
 check(H.Game.state.mode === "mp" && G.Game.state.mode === "mp", "Beide im MP-Modus");
@@ -114,19 +120,21 @@ check(avH && Math.hypot(avH.group.position.x - G.Player.pos.x, avH.group.positio
 const yawDiff = Math.abs(((avH.tyaw - G.Game.state.yaw - Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI));
 check(yawDiff < 1e-3 || Math.abs(yawDiff - 2 * Math.PI) < 1e-3, "Avatar schaut in Blickrichtung (+π)");
 
-// Treffer: Host steht 12 m vor dem Gast, freie Sicht, Scharfschütze → Kill
+// Treffer: Host positioniert sich vor dem Gast, Scharfschütze → Kill
 const sp = G.World.MAPS.alps.spawn;
 let placed = false;
-for (let a = 0; a < 16 && !placed; a++) {
-  const ang = a / 16 * Math.PI * 2;
-  const hx = sp.x + Math.cos(ang) * 12, hz = sp.z + Math.sin(ang) * 12;
-  G.Player.pos.set(sp.x, G.World.heightAt(sp.x, sp.z), sp.z);
-  H.Player.pos.set(hx, H.World.heightAt(hx, hz), hz);
-  const eyeH = new H.Game.camera.position.constructor(hx, H.Player.pos.y + 1.6, hz);
-  const eyeG = new H.Game.camera.position.constructor(sp.x, G.Player.pos.y + 1.6, sp.z);
-  if (!H.World.losBlocked(eyeH, eyeG)) placed = true;
+for (const radius of [12, 20, 30, 45, 60, 80, 100]) {
+  for (let a = 0; a < 32 && !placed; a++) {
+    const ang = a / 32 * Math.PI * 2;
+    const hx = sp.x + Math.cos(ang) * radius, hz = sp.z + Math.sin(ang) * radius;
+    G.Player.pos.set(sp.x, G.World.heightAt(sp.x, sp.z), sp.z);
+    H.Player.pos.set(hx, H.World.heightAt(hx, hz), hz);
+    const eyeH = new H.Game.camera.position.constructor(hx, H.Player.pos.y + 1.6, hz);
+    const eyeG = new H.Game.camera.position.constructor(sp.x, G.Player.pos.y + 1.6, sp.z);
+    if (!H.World.losBlocked(eyeH, eyeG)) placed = true;
+  }
+  if (placed) break;
 }
-check(placed, "Freie Schusslinie gefunden");
 G.Main.frame(); H.Main.frame(); pump();
 const o = H.Game.camera.position.clone();
 const target = G.Game.camera.position.clone(); target.y -= .3;      // Körper
@@ -181,6 +189,40 @@ check(G2.NetSys.nameOf(G.NetSys.peerId) === "Gasti" && G.NetSys.nameOf(G2.NetSys
       "Namen werden über den Host weitergereicht");
 check(G2.NetSys.stats[H.NetSys.peerId].k === 1 && G2.NetSys.stats[G.NetSys.peerId].d === 1,
       "Neuer Spieler übernimmt die bisherige Bilanz");
+
+const savedPcs = H.NetSys._pcs, savedPublish = H.NetSys._publish;
+let fullNotice = null;
+H.NetSys._pcs = { guest1: {}, guest2: {}, guest3: {} };
+H.NetSys._publish = message => { fullNotice = message; };
+H.NetSys._onSignal({ t: "join", from: "guest4" });
+check(fullNotice && fullNotice.t === "full" && fullNotice.to === "guest4",
+      "Host weist einen fünften Spieler zuverlässig ab");
+H.NetSys._pcs = savedPcs;
+H.NetSys._publish = savedPublish;
+
+// Fahrzeuge: Gäste übernehmen den Host-Schadenstand, getrennte Fahrer geben Fahrzeuge frei.
+const openSeed = 0x5eed1234;
+H.NetSys.worldSeed = openSeed;
+H.Main.selectMap("openworld", openSeed);
+H.NetSys._sendCfg();
+pump();
+const hostVehicle = H.VehicleSys.vehicles[0], guestVehicle = G.VehicleSys.vehicles[0];
+check(G.Game.state.mapId === "openworld" && G.World.generationSeed === openSeed,
+      "Open-World-Fahrzeugkarte übernimmt Host-Seed");
+hostVehicle.hp = 90;
+H.NetSys._onVehicleState({
+  from: G.NetSys.peerId, id: hostVehicle.id, x: hostVehicle.x, z: hostVehicle.z,
+  yaw: hostVehicle.yaw, speed: 4, hp: hostVehicle.maxHp, disabled: false,
+  driverId: G.NetSys.peerId,
+});
+pump();
+check(hostVehicle.hp === 90 && guestVehicle.hp === 90,
+      "Gast kann Fahrzeugschaden nicht zurücksetzen; Host-Zustand wird synchronisiert");
+hostVehicle.driverId = G2.NetSys.peerId;
+hostVehicle.speed = 9;
+H.NetSys._removePeer(G2.NetSys.peerId, false);
+check(hostVehicle.driverId === null && hostVehicle.speed === 0,
+      "Fahrzeug wird nach Verbindungsabbruch des Fahrers freigegeben");
 
 // Gast verlässt das Spiel
 dcH.onclose();

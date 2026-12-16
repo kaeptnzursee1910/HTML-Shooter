@@ -24,9 +24,9 @@ const ENEMY_TYPES = {
 
 const EnemySys = {
   scene: null, groups: [], enemies: [], corpses: [],
-  spawnTimer: 2, _idCounter: 0,
+  spawnTimer: 2, _idCounter: 0, _shotRay: null,
 
-  init(scene) { this.scene = scene; },
+  init(scene) { this.scene = scene; this._shotRay = new THREE.Raycaster(); },
 
   reset() {
     for (const e of this.enemies) { this.scene.remove(e.group); Util.disposeGroup(e.group); }
@@ -125,19 +125,20 @@ const EnemySys = {
     return "soldier";
   },
 
-  spawn(typeId) {
+  spawn(typeId, position, forcedId) {
     typeId = typeId || this.pickType();
     const T = ENEMY_TYPES[typeId];
     const parts = this.buildModel(typeId);
     const camPos = Game.camera.position;
-    const sp = World.randomSpawnFar(camPos.x, camPos.z, 45);
+    const sp = position || World.randomSpawnFar(camPos.x, camPos.z, 45);
 
     parts.root.position.set(sp.x, World.heightAt(sp.x, sp.z), sp.z);
     const enemy = {
-      id: ++this._idCounter, typeId, def: T, parts,
+      id: forcedId || ++this._idCounter, typeId, def: T, parts,
       group: parts.root, hp: T.hp, maxHp: T.hp,
       state: "alive", deathTimer: 0, fallDir: Math.random() < .5 ? 1 : -1,
       alerted: false, hasLOS: false, losTimer: Util.rand(0, .25),
+      lastSeen: null, searchTimer: 0, searchDir: Math.random() < .5 ? 1 : -1,
       strafeDir: Math.random() < .5 ? 1 : -1, strafeTimer: Util.rand(1, 3),
       fireCd: Util.rand(.5, 1.5), burstLeft: 0, burstTimer: 0, attackAnim: 0,
       walkPhase: Math.random() * Math.PI * 2, moving: false,
@@ -148,35 +149,107 @@ const EnemySys = {
     this.scene.add(parts.root);
     this.enemies.push(enemy);
     this.groups.push(parts.root);
+    this._idCounter = Math.max(this._idCounter, enemy.id);
     return enemy;
   },
 
+  networkState() {
+    return this.enemies.map(e => ({
+      id: e.id, typeId: e.typeId, x: e.group.position.x, y: e.group.position.y,
+      z: e.group.position.z, yaw: e.group.rotation.y, hp: e.hp, state: e.state,
+      deathTimer: e.deathTimer, fallDir: e.fallDir,
+    }));
+  },
+
+  applyNetworkState(states) {
+    const received = new Set();
+    for (const state of states) {
+      if (!state || !Number.isInteger(state.id) || !ENEMY_TYPES[state.typeId]
+          || ![state.x, state.y, state.z, state.yaw, state.hp].every(Number.isFinite)
+          || (state.state !== "alive" && state.state !== "dying")) continue;
+      received.add(state.id);
+      let enemy = this.enemies.find(e => e.id === state.id);
+      if (!enemy) enemy = this.spawn(state.typeId, { x: state.x, z: state.z }, state.id);
+      enemy.group.position.set(state.x, state.y, state.z);
+      enemy.group.rotation.y = state.yaw;
+      enemy.hp = Math.max(0, Math.min(enemy.maxHp, state.hp));
+      enemy.state = state.state;
+      enemy.deathTimer = Number.isFinite(state.deathTimer) ? state.deathTimer : 0;
+      enemy.fallDir = state.fallDir === -1 ? -1 : 1;
+      if (enemy.state === "dying" && !this.groups.includes(enemy.group)) this.groups.push(enemy.group);
+    }
+    for (const enemy of this.enemies.slice()) {
+      if (!received.has(enemy.id)) this.removeEnemy(enemy);
+    }
+  },
+
+  hitTest(origin, direction, range) {
+    let best = null;
+    for (const enemy of this.enemies) {
+      if (enemy.state !== "alive") continue;
+      const p = enemy.group.position;
+      const t = (p.x - origin.x) * direction.x + (p.z - origin.z) * direction.z;
+      if (t <= 0 || t > range || (best && t >= best.distance)) continue;
+      const point = origin.clone().addScaledVector(direction, t);
+      const scale = enemy.def.scale;
+      const dxz = Math.hypot(point.x - p.x, point.z - p.z);
+      const head = point.y >= p.y + 1.55 * scale && point.y <= p.y + 1.95 * scale && dxz < .28 * scale;
+      const body = point.y >= p.y + .62 * scale && point.y < p.y + 1.58 * scale && dxz < .48 * scale;
+      if (head || body) best = { enemy, distance: t, head, point };
+    }
+    return best;
+  },
+
+  _targetFor(enemy, fallback) {
+    let best = { id: NetSys.peerId, position: fallback, distance: Infinity };
+    if (!NetSys.active || !NetSys.isHost || NetSys.matchMode !== "coop") return best;
+    if (!Game.state.dead && Player.hp > 0) {
+      const position = Game.camera.position.clone();
+      best = { id: NetSys.peerId, position, distance: enemy.group.position.distanceTo(position) };
+    }
+    for (const [id, peer] of Object.entries(NetSys.peers)) {
+      if (peer.hp <= 0 || performance.now() - peer.lastSeen > 3000) continue;
+      const position = peer.group.position.clone();
+      position.y += 1.6;
+      const distance = enemy.group.position.distanceTo(position);
+      if (distance < best.distance) best = { id, position, distance };
+    }
+    return best;
+  },
+
   /* ---------- Treffer verarbeiten (wird von WeaponSys aufgerufen) ---------- */
-  applyHit(enemy, dmg, point, headshot) {
+  applyHit(enemy, dmg, point, headshot, attacker) {
     if (enemy.state !== "alive") return;
+    const source = attacker || (NetSys.active ? NetSys.peerId : "local");
     enemy.hp -= dmg;
     enemy.flashTimer = .09;
     for (const m of enemy.parts.root.userData.mats) m.emissive.setHex(0xffffff);
 
     Effects.spawnBurst(point, headshot ? 0xffcc33 : 0xff5533, headshot ? 12 : 7, 6);
-    UISys.showHitmarker(headshot);
-    AudioSys.hitmarker(false);
+    if (!NetSys.active || source === NetSys.peerId) {
+      UISys.showHitmarker(headshot);
+      AudioSys.hitmarker(false);
+    }
 
     if (enemy.hp <= 0) {
       enemy.state = "dying";
       enemy.deathTimer = 0;
       this.groups = this.groups.filter(g => g !== enemy.group);
-      Game.state.kills++;
-      Game.state.score += enemy.def.score;
-      UISys.killFeed(enemy.def.name + " abgeschossen  +" + enemy.def.score + (headshot ? "  (Kopfschuss!)" : ""));
-      UISys.showHitmarker(true);
-      AudioSys.hitmarker(true);
+      if (NetSys.active && NetSys.matchMode === "coop") {
+        NetSys.awardBotKill(source, enemy.def.name, enemy.def.score);
+      } else {
+        Game.state.kills++;
+        Game.state.score += enemy.def.score;
+        UISys.killFeed(enemy.def.name + " abgeschossen  +" + enemy.def.score + (headshot ? "  (Kopfschuss!)" : ""));
+        UISys.showHitmarker(true);
+        AudioSys.hitmarker(true);
+      }
       Effects.spawnBurst(point, 0xff8844, 16, 8);
     }
   },
 
   /* ---------- Gegner schießen (Hitscan + Treffwahrscheinlichkeit) ---------- */
-  enemyShoot(enemy, camPos) {
+  enemyShoot(enemy, camPos, targetId) {
     const T = enemy.def;
     const from = new THREE.Vector3();
     enemy.group.getWorldPosition(from);
@@ -189,7 +262,7 @@ const EnemySys = {
     // Trefferwurf mit Distanz-Falloff
     const dist = from.distanceTo(camPos);
     const chance = Util.clamp(T.accuracy * (1.25 - dist / (T.range * 1.6)), .08, .9);
-    const hit = Math.random() < chance;
+    const hit = !World.losBlocked(from, camPos) && Math.random() < chance;
 
     let target = camPos.clone();
     if (!hit) {
@@ -199,9 +272,14 @@ const EnemySys = {
       target.y += Util.rand(-.4, .6);
     }
 
+    const shotDir = target.clone().sub(muzzle).normalize();
+    this._shotRay.set(muzzle, shotDir);
+    this._shotRay.far = muzzle.distanceTo(target);
+    const obstruction = this._shotRay.intersectObjects(World.shootTargets, false)[0];
+    if (obstruction) target = obstruction.point;
     Effects.tracer(muzzle, target, 0xff7744);
     AudioSys.enemyShoot(this.panFor(enemy, camPos));
-    if (hit) Player.damage(T.dmg * Util.rand(.85, 1.15), enemy.group.position);
+    if (hit) NetSys.damagePlayer(targetId || NetSys.peerId, T.dmg * Util.rand(.85, 1.15), enemy.group.position);
   },
 
   panFor(enemy, camPos) {
@@ -212,6 +290,34 @@ const EnemySys = {
     const rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
     const len = Math.hypot(dx, dz) || 1;
     return Util.clamp((dx * rightX + dz * rightZ) / len, -1, 1) * .8;
+  },
+
+  _steerAround(enemy, pos, moveX, moveZ, dt, goalX, goalZ) {
+    const speed = Math.hypot(moveX, moveZ);
+    if (speed < .01) return { x: pos.x, z: pos.z };
+    const baseAngle = Math.atan2(moveX, moveZ);
+    const offsets = [0, .55, -.55, 1.1, -1.1, 1.7, -1.7, Math.PI];
+    const goalDist = Math.hypot(goalX - pos.x, goalZ - pos.z);
+    let best = null, bestScore = -Infinity;
+    for (const offset of offsets) {
+      const angle = baseAngle + offset;
+      const sx = Math.sin(angle) * speed * dt, sz = Math.cos(angle) * speed * dt;
+      if (World.slopeBlocks(pos.x, pos.z, pos.x + sx, pos.z + sz)) continue;
+      const candidate = pos.clone();
+      candidate.x += sx; candidate.z += sz;
+      World.resolve(candidate, .5 * enemy.def.scale, 1.6 * enemy.def.scale);
+      const dx = candidate.x - pos.x, dz = candidate.z - pos.z;
+      const travel = Math.hypot(dx, dz);
+      if (travel < speed * dt * .2) continue;
+      const progress = goalDist - Math.hypot(goalX - candidate.x, goalZ - candidate.z);
+      const alignment = (dx * moveX + dz * moveZ) / (travel * speed);
+      const score = progress * (enemy.hasLOS ? .35 : 1) + alignment * (enemy.hasLOS ? .8 : .25) + travel * .05;
+      if (score > bestScore) {
+        bestScore = score;
+        best = { x: candidate.x, z: candidate.z };
+      }
+    }
+    return best || { x: pos.x, z: pos.z };
   },
 
   /* ---------- KI-Update ---------- */
@@ -241,7 +347,9 @@ const EnemySys = {
         continue;
       }
 
-      const dx = camPos.x - p.x, dz = camPos.z - p.z;
+      const target = this._targetFor(e, camPos);
+      const targetPos = target.position;
+      const dx = targetPos.x - p.x, dz = targetPos.z - p.z;
       const dist = Math.hypot(dx, dz);
       const dirX = dx / (dist || 1), dirZ = dz / (dist || 1);
 
@@ -250,7 +358,11 @@ const EnemySys = {
       if (e.losTimer <= 0) {
         e.losTimer = .25 + Math.random() * .1;
         const eye = new THREE.Vector3(p.x, p.y + 1.6 * T.scale, p.z);
-        e.hasLOS = !World.losBlocked(eye, camPos);
+        e.hasLOS = !World.losBlocked(eye, targetPos);
+        if (e.hasLOS) {
+          e.lastSeen = { x: targetPos.x, z: targetPos.z };
+          e.searchTimer = 0;
+        }
         if (!e.alerted && e.hasLOS && dist < T.range * 1.4) {
           e.alerted = true;
           AudioSys.alert();
@@ -262,33 +374,49 @@ const EnemySys = {
 
       let moveX = 0, moveZ = 0;
       if (e.alerted) {
-        // Distanz halten + seitlich streifen
-        const wantDist = (T.minDist + T.range * .55) / 2;
-        let radial = 0;
-        if (dist > wantDist + 1.5) radial = 1;
-        else if (dist < T.minDist) radial = -1;
+        const sp = T.speed * e.speedVar;
+        if (e.hasLOS) {
+          // Sichtkontakt: Abstand halten und seitlich bewegen statt stehenzubleiben.
+          const wantDist = (T.minDist + T.range * .55) / 2;
+          let radial = 0;
+          if (dist > wantDist + 1.5) radial = 1;
+          else if (dist < T.minDist) radial = -1;
 
-        e.strafeTimer -= dt;
-        if (e.strafeTimer <= 0) { e.strafeDir *= -1; e.strafeTimer = Util.rand(1.2, 2.8); }
+          e.strafeTimer -= dt;
+          if (e.strafeTimer <= 0) { e.strafeDir *= -1; e.strafeTimer = Util.rand(1.2, 2.8); }
+          const strafeX = -dirZ * e.strafeDir, strafeZ = dirX * e.strafeDir;
+          moveX = (dirX * radial + strafeX * .7) * sp;
+          moveZ = (dirZ * radial + strafeZ * .7) * sp;
 
-        const strafeX = -dirZ * e.strafeDir, strafeZ = dirX * e.strafeDir;
-        const sp = T.speed * e.speedVar * (e.hasLOS ? 1 : 1.15);
-        moveX = (dirX * radial + strafeX * .7) * sp;
-        moveZ = (dirZ * radial + strafeZ * .7) * sp;
-
-        // Schussbursts
-        e.fireCd -= dt;
-        if (e.hasLOS && dist < T.range && e.fireCd <= 0 && e.burstLeft <= 0) {
-          e.burstLeft = T.burst;
-          e.fireCd = T.fireRate + Util.rand(-.2, .4);
-        }
-        if (e.burstLeft > 0) {
-          e.burstTimer -= dt;
-          if (e.burstTimer <= 0) {
-            e.burstTimer = T.burstGap;
-            e.burstLeft--;
-            e.attackAnim = .35;
-            this.enemyShoot(e, camPos);
+          e.fireCd -= dt;
+          if (dist < T.range && e.fireCd <= 0 && e.burstLeft <= 0) {
+            e.burstLeft = T.burst;
+            e.fireCd = T.fireRate + Util.rand(-.2, .4);
+          }
+          if (e.burstLeft > 0) {
+            e.burstTimer -= dt;
+            if (e.burstTimer <= 0) {
+              e.burstTimer = T.burstGap;
+              e.burstLeft--;
+              e.attackAnim = .35;
+              this.enemyShoot(e, targetPos, target.id);
+            }
+          }
+        } else if (e.lastSeen) {
+          // Verlorene Sicht: zum letzten bekannten Ort flankieren und kurz suchen.
+          const gx = e.lastSeen.x - p.x, gz = e.lastSeen.z - p.z;
+          const gd = Math.hypot(gx, gz);
+          if (gd > 3) {
+            moveX = gx / gd * sp * 1.1; moveZ = gz / gd * sp * 1.1;
+          } else {
+            e.searchTimer += dt;
+            const a = e.searchTimer * 1.8 * e.searchDir;
+            const radius = 2.5 + (e.searchTimer % 2) * 1.5;
+            const sx = e.lastSeen.x + Math.cos(a) * radius - p.x;
+            const sz = e.lastSeen.z + Math.sin(a) * radius - p.z;
+            const sd = Math.hypot(sx, sz) || 1;
+            moveX = sx / sd * sp * .65; moveZ = sz / sd * sp * .65;
+            if (e.searchTimer > 5) { e.alerted = false; e.lastSeen = null; }
           }
         }
       } else {
@@ -308,20 +436,13 @@ const EnemySys = {
       e.moving = Math.abs(moveX) + Math.abs(moveZ) > .01;
       if (e.moving) {
         const px0 = p.x, pz0 = p.z;
-        let stepX = moveX * dt, stepZ = moveZ * dt;
-        if (World.slopeBlocks(p.x, p.z, p.x + stepX, p.z + stepZ)) {
-          if (!World.slopeBlocks(p.x, p.z, p.x + stepX, p.z)) stepZ = 0;
-          else if (!World.slopeBlocks(p.x, p.z, p.x, p.z + stepZ)) stepX = 0;
-          else { stepX = 0; stepZ = 0; }
-        }
-        p.x += stepX;
-        p.z += stepZ;
-        // Körperhöhe übergeben → Schwerer passt unter Türstürzen durch
-        World.resolve(p, .5 * T.scale, 1.6 * T.scale);
+        const intended = Math.hypot(moveX, moveZ);
+        const goal = e.alerted && !e.hasLOS && e.lastSeen ? e.lastSeen : targetPos;
+        const next = this._steerAround(e, p, moveX, moveZ, dt, goal.x, goal.z);
+        p.x = next.x; p.z = next.z;
         e.walkPhase += dt * 7.5 * e.speedVar;
 
         // Festgefahren-Erkennung: tatsächliche vs. gewollte Bewegung
-        const intended = Math.hypot(stepX, stepZ) / (dt || .016);
         const actual = Math.hypot(p.x - px0, p.z - pz0) / (dt || .016);
         if (intended > 1 && actual < intended * .35) e.stuckTime += dt;
         else e.stuckTime = Math.max(0, e.stuckTime - dt * 2);
