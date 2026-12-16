@@ -45,7 +45,7 @@ global.requestAnimationFrame = () => 0;
 
 /* ---------- Module laden (eine Eval-Scope-Kette, damit top-level const geteilt werden) ---------- */
 const files = ["vendor/three.min.js", "js/core.js", "js/audio.js", "js/effects.js",
-  "js/world.js", "js/weapons.js", "js/enemies.js", "js/player.js", "js/ui.js", "js/net.js"];
+  "js/world.js", "js/weapons.js", "js/enemies.js", "js/vehicles.js", "js/player.js", "js/ui.js", "js/net.js"];
 let src = files.map(f => fs.readFileSync(f, "utf8")).join("\n;\n");
 
 // WebGLRenderer stubben (kein GL in Node) – vor main.js
@@ -233,12 +233,50 @@ src += `
         "Wand stoppt Kugeln (Treffer z=" + (wallHits.length ? wallHits[0].point.z.toFixed(2) : "–")
         + " Soll≈-82)");
 
+  // Von innen nach außen muss die Wand ebenfalls blocken (Raycaster trifft Rückseiten).
+  bulletRay.set(new THREE.Vector3(-132, 1.5, -84), new THREE.Vector3(0, 0, 1));
+  const insideWallHits = bulletRay.intersectObjects(World.shootTargets, false);
+  check(insideWallHits.length && Math.abs(insideWallHits[0].point.z + 81.5) < .6,
+        "Wand blockiert Schüsse auch von innen nach außen");
+
+  // Eine echte Haustür bleibt eine freie Schuss-/Sichtöffnung.
+  const groundDoor = World.house2List[0];
+  if (groundDoor) {
+    const doorFrom = new THREE.Vector3(groundDoor.cx, 1.5, groundDoor.cz);
+    const doorTo = new THREE.Vector3(groundDoor.cx, 1.5, groundDoor.cz + groundDoor.d / 2 + 5);
+    check(!World.losBlocked(doorFrom, doorTo), "Sichtlinie durch die Haustür bleibt offen");
+    bulletRay.set(doorFrom, new THREE.Vector3(0, 0, 1));
+    bulletRay.far = 20;
+    const doorHits = bulletRay.intersectObjects(World.shootTargets, false);
+    check(!doorHits.length || doorHits[0].distance > groundDoor.d / 2 + 1,
+          "Kugel fliegt durch die Haustür");
+    bulletRay.far = 60;
+  }
+
   // c) Dach eines eingeschossigen Hauses blockt: Ray von oben (durch eine
   //    freie Stelle) muss am Dach treffen, nicht bis in den Hausboden
   bulletRay.set(new THREE.Vector3(-117, 6.0, -89.2), new THREE.Vector3(0, -1, 0));
   const roofHits = bulletRay.intersectObjects(World.shootTargets, false);
   check(roofHits.length && roofHits[0].point.y > 2.9,
         "Dach stoppt Kugeln (Treffer y=" + (roofHits.length ? roofHits[0].point.y.toFixed(2) : "–") + ")");
+
+  // Untergeschoss-Sicht nach oben darf nicht durch den Obergeschossboden gehen.
+  if (h2t) {
+    bulletRay.set(new THREE.Vector3(h2t.cx - h2t.w * .3, 2.0, h2t.cz), new THREE.Vector3(0, 1, 0));
+    const floorHits = bulletRay.intersectObjects(World.shootTargets, false);
+    check(floorHits.length && Math.abs(floorHits[0].point.y - (h2t.lvl2 - .125)) < .15,
+          "Obergeschossboden blockiert Schüsse von unten");
+
+    // At the floor transition, the ground-floor side wall must meet the slab
+    // at its exterior face rather than leave a horizontal slit behind it.
+    const wallX = h2t.cx - h2t.w / 2;
+    bulletRay.set(new THREE.Vector3(wallX - 1, h2t.lvl2 - .125, h2t.cz), new THREE.Vector3(1, 0, 0));
+    const seamHits = bulletRay.intersectObjects(World.shootTargets, false);
+    check(seamHits.length && Math.abs(seamHits[0].point.x - (wallX - .15)) < .05,
+          "Geschossübergang hat keine horizontale Sichtlücke (Treffer x="
+          + (seamHits.length ? seamHits[0].point.x.toFixed(2) : "–")
+          + " Soll≈" + (wallX - .15).toFixed(2) + ")");
+  }
 
   // d) Schuss aus dem Obergeschoss durch die Balkontür nach außen: muss frei
   //    sein (Öffnung ohne Glas → weder Kugel noch Sichtlinie blockiert)
@@ -268,6 +306,22 @@ src += `
   }
   check(vmParts > 75, "Alle Viewmodelle zusammen haben genug Details (" + vmParts + " Teile)");
 
+  // Gegner-Hitscan respektiert dieselben Wand-Blocker wie Spielerschüsse.
+  const savedPos = Player.pos.clone(), savedCamera = Game.camera.position.clone(), savedDamage = Player.damage;
+  const savedRandom = Math.random;
+  let botDamage = 0;
+  Player.damage = () => { botDamage++; };
+  Player.pos.set(-132, 0, -78);
+  Game.camera.position.set(-132, 1.7, -78);
+  Math.random = () => 0;
+  const wallEnemy = { group: new THREE.Group(), def: ENEMY_TYPES.soldier };
+  wallEnemy.group.position.set(-132, 0, -84);
+  EnemySys.enemyShoot(wallEnemy, Game.camera.position);
+  Math.random = savedRandom;
+  Player.damage = savedDamage;
+  Player.pos.copy(savedPos); Game.camera.position.copy(savedCamera);
+  check(botDamage === 0, "Bot-Schüsse treffen nicht durch eine Hauswand");
+
   /* ---------- NetSys: P2P-Infrastruktur (headless, ohne echtes WebRTC) ---------- */
   NetSys.init();
   check(/^[0-9]{4}$/.test(NetSys.genCode()), "Raumcode ist vierstellig");
@@ -290,11 +344,44 @@ src += `
   NetSys.manualAccept();
   check(document.getElementById("netStatus").textContent !== statusBefore,
         "manualAccept meldet sich bei ungültigem Code (kein Crash)");
+  NetSys.isHost = false;
+  NetSys._onCfg({ from: "testhost", map: "stadt", mode: "tdm" });
+  check(NetSys.matchMode === "tdm" && NetSys.hostId === "testhost",
+        "Gast übernimmt Teammodus und Host-Kennung aus der Host-Konfiguration");
+  NetSys.matchMode = "ffa"; NetSys.hostId = null;
 
   // Zustandsnachricht erzeugt einen Fernspieler-Avatar
   NetSys._onState({ t: "st", from: "testpeer", x: 12.5, y: 0, z: -8.25, yaw: .5, pitch: 0, hp: 80, w: "rifle" });
   check(!!NetSys.peers.testpeer && NetSys.peers.testpeer.tx === 12.5 && !!NetSys.peers.testpeer.group,
         "Fernspieler-Zustand erzeugt Avatar + Zielposition");
+
+  // Teamzuordnung ist balanciert; Teamtreffer verursachen keinen Schaden.
+  NetSys.peerId = "host"; NetSys.isHost = true; NetSys.matchMode = "tdm";
+  NetSys.stats = {
+    host: { name: "Host", k: 0, d: 0, team: "red" },
+    guestA: { name: "Gast A", k: 0, d: 0 },
+    guestB: { name: "Gast B", k: 0, d: 0 },
+  };
+  NetSys._assignTeams();
+  check(NetSys.stats.guestA.team === "blue" && NetSys.stats.guestB.team === "red",
+        "TDM-Teams werden der Reihe nach ausgeglichen");
+  check(NetSys._sameTeam("host", "guestB") && !NetSys._sameTeam("host", "guestA"),
+        "TDM erkennt Teamzugehörigkeit");
+  NetSys.hostId = "host"; NetSys.isHost = false;
+  NetSys._onTeams({ from: "guestA", teams: { host: "blue" } });
+  check(NetSys.stats.host.team === "red", "TDM übernimmt Teamzuordnung nur vom Host");
+  const oldShotVisuals = NetSys._shotVisuals, oldDamage = Player.damage;
+  const oldStarted = Game.state.started, oldDead = Game.state.dead;
+  let friendlyDamage = 0;
+  NetSys._shotVisuals = () => {};
+  Player.damage = () => { friendlyDamage++; };
+  Game.state.started = true; Game.state.dead = false;
+  NetSys._onRemoteShot({ from: "guestB", wid: "pistol",
+    o: [Player.pos.x, Player.pos.y + 1, Player.pos.z - 10], d: [0, 0, 1] });
+  check(friendlyDamage === 0, "TDM-Teamtreffer richten keinen Schaden an");
+  NetSys._shotVisuals = oldShotVisuals; Player.damage = oldDamage;
+  Game.state.started = oldStarted; Game.state.dead = oldDead;
+  NetSys.matchMode = "ffa"; NetSys.isHost = false;
 
   // MP-Modus: keine KI-Gegner werden gespawned
   Game.state.mode = "mp";
@@ -303,6 +390,28 @@ src += `
   check(EnemySys.enemies.length === enemiesBefore,
         "MP-Modus spawnnt keine KI-Gegner (" + enemiesBefore + " bleiben unverändert)");
   Game.state.mode = "single";
+
+  const savedNet = {
+    active: NetSys.active, isHost: NetSys.isHost, matchMode: NetSys.matchMode,
+    peerId: NetSys.peerId, hostId: NetSys.hostId, stats: NetSys.stats,
+  };
+  EnemySys.reset();
+  NetSys.active = true; NetSys.isHost = true; NetSys.matchMode = "coop"; NetSys.peerId = "host-test";
+  NetSys.stats = { "host-test": { name: "Host", k: 0, d: 0 }, "guest-test": { name: "Gast", k: 0, d: 0 } };
+  const networkBot = EnemySys.spawn("scout", { x: 8, z: 0 }, 9001);
+  networkBot.group.position.set(8, 0, 0);
+  const botShot = EnemySys.hitTest(new THREE.Vector3(0, 1.2, 0), new THREE.Vector3(1, 0, 0), 20);
+  check(botShot && botShot.enemy === networkBot, "Host kann Roboter-Treffer aus einem Multiplayer-Schuss bestimmen");
+  if (botShot) EnemySys.applyHit(networkBot, 200, botShot.point, false, "guest-test");
+  check(NetSys.stats["guest-test"].k === 1, "Roboter-Abschuss wird dem Multiplayer-Spieler gutgeschrieben");
+  const botSnapshot = EnemySys.networkState();
+  EnemySys.reset();
+  NetSys.isHost = false; NetSys.peerId = "guest-two"; NetSys.hostId = "host-test";
+  NetSys._onBotState({ from: "host-test", enemies: botSnapshot });
+  check(EnemySys.enemies.length === 1 && EnemySys.enemies[0].id === 9001,
+        "Koop-Gast übernimmt host-synchronisierte Roboter");
+  EnemySys.reset();
+  Object.assign(NetSys, savedNet);
 
   /* ---------- Möbel: alles geerdet (keine schwebenden Objekte) ---------- */
   check(World.furniture.length >= 20, "Möbel registriert (" + World.furniture.length + ")");
@@ -320,16 +429,90 @@ src += `
   for (const id of mapIds) {
     World.loadMap(Game.scene, id);
     const map = World.MAPS[id];
-    check(World.buildings.length > 0 && World.colliders.length > 50,
-          "Map '" + id + "' hat Gebäude + Kollider (" + World.buildings.length + "Gebäude, " + World.colliders.length + ")");
+    check((World.buildings.length > 0 || World.stiltHuts.length > 0) && World.colliders.length > 50,
+          "Map '" + id + "' hat Strukturen + Kollider (" + World.buildings.length + " Gebäude, " + World.stiltHuts.length + " Hütten, " + World.colliders.length + ")");
     check(World.colliders.length < 9000, "Map '" + id + "' bleibt performant (" + World.colliders.length + " Kollider)");
     check(Math.abs(World.heightAt(map.spawn.x, map.spawn.z)) < .01,
           "Spawn von '" + id + "' ist flach");
     check(World.pickupSpots.length >= 8, "Pickups auf '" + id + "' verteilt (" + World.pickupSpots.length + ")");
+    check(World.tacticalCover.length >= 3 && World.tacticalCover.every(c => c.userData.tacticalCover),
+          "Map '" + id + "' hat taktische Deckung (" + World.tacticalCover.length + ")");
+    check(World.tacticalCover.every(c => World.blockers.indexOf(c) >= 0 && World.shootTargets.indexOf(c) >= 0),
+          "Deckung auf '" + id + "' blockiert Sicht und Schüsse");
+    if (map.teamSpawns) {
+      const savedMode = NetSys.matchMode, savedPeerId = NetSys.peerId, savedStats = NetSys.stats, savedPeers = NetSys.peers;
+      NetSys.matchMode = "tdm"; NetSys.peerId = "spawn-check"; NetSys.peers = {};
+      NetSys.stats = { "spawn-check": { name: "Test", k: 0, d: 0, team: null } };
+      for (const team of ["red", "blue"]) {
+        NetSys.stats["spawn-check"].team = team;
+        const placed = NetSys._placeTeamSpawn();
+        const anchor = map.teamSpawns[team];
+        check(placed && Math.hypot(Player.pos.x - anchor.x, Player.pos.z - anchor.z) <= 18.1,
+              "TDM-Spawn für " + team + " auf '" + id + "' liegt im Teamsektor");
+      }
+      NetSys.matchMode = savedMode; NetSys.peerId = savedPeerId;
+      NetSys.stats = savedStats; NetSys.peers = savedPeers;
+    } else {
+      check(id === "openworld" && World.vehicleSpawns.length >= 4,
+            "Open World hat Fahrzeug-Spawns im erweiterten Gebiet");
+      check(World.house2List.length > 0 && World.stiltHuts.length > 0 && World._helipads.length > 0,
+            "Open World vereint Downtown-, Dschungel- und Stadtlandschaft");
+    }
+    if (id === "stadt") {
+      const start = new THREE.Vector3(-10, 1.7, -75), end = new THREE.Vector3(2, 1.7, -75);
+      check(World.losBlocked(start, end), "Stadt-Deckung unterbricht Sichtlinie auf Stehhöhe");
+      const routeEnemy = { def: ENEMY_TYPES.scout, hasLOS: false };
+      const route = new THREE.Vector3(-9, 0, -75);
+      for (let step = 0; step < 100; step++) {
+        const next = EnemySys._steerAround(routeEnemy, route, 6, 0, .05, 10, -75);
+        route.x = next.x; route.z = next.z; route.y = World.heightAt(route.x, route.z);
+      }
+      check(route.x > -1, "Bot navigiert um Deckung zum letzten bekannten Ziel");
+    }
     Player.reset();
     for (let i = 0; i < 5; i++) Main.frame();
     check(Math.abs(Player.pos.x - map.spawn.x) < 3 && Math.abs(Player.pos.z - map.spawn.z) < 3,
           "Spieler spawnet auf '" + id + "' (" + Player.pos.x.toFixed(1) + "," + Player.pos.z.toFixed(1) + ")");
+  }
+  World.loadMap(Game.scene, "openworld");
+  Game.state.mapId = "openworld";
+  check(World.openWorldWater.length >= 12, "Open World hat Ozean, Ufer und Wasserläufe");
+  check(World.lighthouses.length >= 2 && World.openWorldBridges.length >= 2,
+        "Open World hat Leuchttürme und begehbare Brücken");
+  check(World.supportHeight(0, 115, 0, .5) > .1 && World.supportHeight(0, -115, 0, .5) > .1,
+        "Brücken bieten eine begehbare Standfläche");
+  const savedWorldRandom = Math.random, worldSeedForTest = 0x1234abcd;
+  World.loadMap(Game.scene, "openworld", worldSeedForTest);
+  const firstColliders = World.colliders.map(c => [c.minX, c.maxX, c.minZ, c.maxZ]);
+  const firstLayout = JSON.stringify(firstColliders);
+  const randomRestored = Math.random === savedWorldRandom;
+  World.loadMap(Game.scene, "openworld", worldSeedForTest);
+  const secondColliders = World.colliders.map(c => [c.minX, c.maxX, c.minZ, c.maxZ]);
+  const secondLayout = JSON.stringify(secondColliders);
+  check(randomRestored && Math.random === savedWorldRandom, "Weltgenerator stellt den Zufallszustand wieder her");
+  check(firstLayout === secondLayout, "Weltgeneration ist mit gleichem Seed deterministisch");
+  VehicleSys.loadMap();
+  check(VehicleSys.vehicles.length >= 4, "Open World erzeugt mehrere Fahrzeuge (" + VehicleSys.vehicles.length + ")");
+  if (VehicleSys.vehicles.length) {
+    const car = VehicleSys.vehicles[0], startX = car.x;
+    check(VehicleSys.enter(car), "Spieler kann ein freies Fahrzeug übernehmen");
+    VehicleSys.update(.1, { x: 0, z: 1 }, true);
+    check(car.x !== startX || car.speed > 0, "Fahrzeug reagiert auf Fahrereingabe");
+    const savedDriveNet = {
+      active: NetSys.active, isHost: NetSys.isHost, peerId: NetSys.peerId,
+      peers: NetSys.peers, damagePlayer: NetSys.damagePlayer,
+    };
+    let vehicleHits = 0;
+    NetSys.active = true; NetSys.isHost = true; NetSys.peerId = "driver";
+    NetSys.peers = { teammate: { hp: 100, group: { position: new THREE.Vector3(car.x, car.group.position.y, car.z) } } };
+    NetSys.damagePlayer = () => { vehicleHits++; };
+    car.driverId = "driver"; car.speed = 10; car.cooldowns.clear();
+    VehicleSys._updateImpacts(.05);
+    check(vehicleHits === 1, "Fahrzeuge können auch Mitspieler verletzen");
+    Object.assign(NetSys, savedDriveNet);
+    VehicleSys.applyDamage(car.id, car.hp, "test");
+    check(car.disabled && car.hp === 0, "Fahrzeug kann zerstört werden");
+    VehicleSys.exit(true);
   }
 
   // Downtown: Wolkenkratzer mit Treppenhäusern + neue Details

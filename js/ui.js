@@ -14,6 +14,7 @@ const UISys = {
       hud: $("hud"), healthBar: $("healthBar"), healthValue: $("healthValue"),
       weaponName: $("weaponName"), ammoCount: $("ammoCount"), reserveCount: $("reserveCount"),
       reloadHint: $("reloadHint"), scoreValue: $("scoreValue"), killValue: $("killValue"), timeValue: $("timeValue"),
+      modeValue: $("modeValue"),
       hitmarker: $("hitmarker"), killFeed: $("killFeed"), toast: $("toast"),
       dmgIndicator: $("dmgIndicator"), damageFlash: $("damageFlash"), scope: $("scopeOverlay"),
       minimap: $("minimapCanvas"), bestScore: $("bestScore"), finalStats: $("finalStats"), newRecord: $("newRecord"),
@@ -81,6 +82,17 @@ const UISys = {
     }
     this.el.scoreValue.textContent = Game.state.score;
     this.el.killValue.textContent = Game.state.kills;
+    if (this.el.modeValue) {
+      if (NetSys.active && NetSys.matchMode === "tdm") {
+        const red = Object.values(NetSys.stats).filter(s => s.team === "red").reduce((n, s) => n + s.k, 0);
+        const blue = Object.values(NetSys.stats).filter(s => s.team === "blue").reduce((n, s) => n + s.k, 0);
+        const me = NetSys.stats[NetSys.peerId];
+        this.el.modeValue.textContent = "TEAM-DEATHMATCH · " + (me && me.team === "red" ? "ROT" : me && me.team === "blue" ? "BLAU" : "TEAM?") +
+          " · " + red + " : " + blue;
+      } else {
+        this.el.modeValue.textContent = NetSys.active ? "FREI FÜR ALLE" : "";
+      }
+    }
   },
 
   updateWeaponHud() {

@@ -57,6 +57,7 @@ const Main = {
     WeaponSys.init(Game.camera, Game.scene);
     EnemySys.init(Game.scene);
     Player.init();
+    VehicleSys.init(Game.scene);
     UISys.init();
 
     this.bindInput();
@@ -78,6 +79,7 @@ const Main = {
       // Rangliste im Multiplayer (gedrückt halten)
       if (e.code === "Tab" && typeof NetSys !== "undefined" && NetSys.active) { e.preventDefault(); NetSys.showScoreboard(true); }
       if (!Game.state.playing) return;
+      if (e.code === "KeyE" && !e.repeat && typeof VehicleSys !== "undefined") VehicleSys.toggle();
       const def = WeaponSys.def();
       switch (e.code) {
         case "KeyR": WeaponSys.startReload(); break;
@@ -202,18 +204,23 @@ const Main = {
   },
 
   /* Spielfeld wechseln: Welt neu aufbauen, Systeme zurücksetzen */
-  selectMap(id) {
+  selectMap(id, seed) {
     if (!World.MAPS[id]) return;
-    Game.state.mapId = id;
-    World.loadMap(Game.scene, id);
-    for (const mid of Object.keys(World.MAPS)) {
-      const b = document.getElementById("btnMap_" + mid);
-      if (b && b.classList) b.classList.toggle("active", mid === id);
-    }
-    Player.reset();
-    EnemySys.reset();
-    Effects.reset();
-    WeaponSys.placePickups();     // Pickups der neuen Karte verteilen
+    const mapSeed = Number.isInteger(seed) ? seed >>> 0 : World.newSeed();
+    World.generationSeed = mapSeed;
+    World.withSeed(mapSeed, () => {
+      Game.state.mapId = id;
+      World.loadMap(Game.scene, id, mapSeed);
+      for (const mid of Object.keys(World.MAPS)) {
+        const b = document.getElementById("btnMap_" + mid);
+        if (b && b.classList) b.classList.toggle("active", mid === id);
+      }
+      Player.reset();
+      EnemySys.reset();
+      Effects.reset();
+      WeaponSys.placePickups();     // Pickups der neuen Karte verteilen
+      if (typeof VehicleSys !== "undefined") VehicleSys.loadMap();
+    });
   },
 
   switchByIndex(i) {
@@ -239,6 +246,7 @@ const Main = {
     Game.state.elapsed = 0;
     this._lastSecond = -1;
 
+    if (typeof VehicleSys !== "undefined") VehicleSys.exit(true);
     Player.reset();
     WeaponSys.reset();
     if (Game.state.mode !== "mp") EnemySys.reset();
@@ -279,13 +287,15 @@ const Main = {
         x: (k["KeyD"] ? 1 : 0) - (k["KeyA"] ? 1 : 0),
         z: (k["KeyS"] ? 1 : 0) * -1 + (k["KeyW"] ? 1 : 0),
       };
-      const moveAmount = Player.update(dt, moveInput);
+      const driving = typeof VehicleSys !== "undefined" && VehicleSys.update(dt, moveInput, true);
+      const moveAmount = driving ? 0 : Player.update(dt, moveInput);
+      if (!driving && typeof VehicleSys !== "undefined") VehicleSys.resolvePlayer(Player.pos);
 
       // Waffen (Auto-Feuer bei gedrücktem Klick)
       if (this.mouseDown && WeaponSys.def().auto) WeaponSys.fire();
       WeaponSys.update(dt, Player.pos, moveAmount);
 
-      // Gegner (im MP-Modus keine KI-Gegner)
+      // Singleplayer-Bots; kooperative Bots werden host-seitig unten simuliert.
       if (Game.state.mode !== "mp") EnemySys.update(dt, Game.camera.position);
 
       // Zielfernrohr-Overlay nur bei echter Zoom-Waffe
@@ -303,6 +313,11 @@ const Main = {
         this._minimapTimer = .1;
         UISys.minimapUpdate(Player.pos, Game.state.yaw);
       }
+    }
+
+    if (Game.state.playing && Game.state.mode === "mp" && NetSys.active && NetSys.isHost && NetSys.matchMode === "coop") {
+      EnemySys.update(dt, Game.camera.position);
+      if (Game.state.dead) VehicleSys.update(dt, { x: 0, z: 0 }, false);
     }
 
     // Netzwerk auch im Todeszustand laufen lassen (Respawn-Timer in MP)

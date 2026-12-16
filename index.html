@@ -58,6 +58,7 @@
   #scorePanel { right: 20px; top: 20px; text-align: right; font-size: 13px; line-height: 1.5; letter-spacing: .5px; }
   #scoreValue { font-size: 30px; font-weight: 800; color: #ffd24d; display: block; line-height: 1.1; }
   #scorePanel .sub { opacity: .85; }
+  #modeValue { display: block; min-height: 16px; color: #9dcaff; font-size: 11px; font-weight: 700; letter-spacing: .8px; }
 
   /* Kill-Feed */
   #killFeed { position: absolute; right: 20px; top: 130px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; }
@@ -170,6 +171,8 @@
   #codeInput:focus, #netName:focus { border-color: #ffd24d; }
   #netName { width: 220px; font-size: 17px; padding: 8px 12px; border-radius: 8px; outline: none;
              border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35); color: #fff; }
+  #matchMode { font-size: 15px; padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,.25);
+               background: #18202b; color: #fff; }
   #netStatus { min-height: 24px; color: #9fd8a7; font-size: 15px; letter-spacing: .5px; max-width: 520px; }
   .netHint { font-size: 13.5px; opacity: .65; line-height: 1.6; max-width: 480px; }
   .netBox textarea { width: 100%; height: 74px; resize: vertical; font-family: Consolas, monospace;
@@ -220,6 +223,7 @@
   <div class="panel" id="scorePanel">
     PUNKTE
     <span id="scoreValue">0</span>
+    <span id="modeValue"></span>
     <span class="sub">Abschüsse: <b id="killValue">0</b> &nbsp;·&nbsp; Zeit: <b id="timeValue">00:00</b></span>
   </div>
   <div id="killFeed"></div>
@@ -245,8 +249,8 @@
 <!-- ================= Start ================= -->
 <div class="overlay" id="overlayStart">
   <h1>HTML <span>Shooter</span></h1>
-  <p>Die Stadt ist gefallen. Kämpfe dich durch drei Areale, sammle bessere Waffen und
-     überlebe so lange wie möglich. Die Roboter werden mit jedem Abschuss zahlreicher.</p>
+  <p>Kämpfe im Robotermodus oder erkunde eine große, zusammenhängende Welt mit Stadt,
+     Downtown, Dschungel und Alpen. Sammle Ausrüstung und nutze Fahrzeuge für lange Wege.</p>
   <div id="bestScore"></div>
   <div class="keysGrid">
     <b>W A S D</b><span>Bewegen</span>
@@ -255,12 +259,14 @@
     <b>R</b><span>Nachladen</span>
     <b>Shift</b><span>Sprinten</span>
     <b>Leertaste</b><span>Springen</span>
+    <b>E</b><span>Fahrzeug ein-/aussteigen</span>
     <b>1–5 / Rad / Q</b><span>Waffe wechseln</span>
     <b>Rechtsklick</b><span>Zielen (Gewehr/Scharfschütze)</span>
     <b>Esc</b><span>Pause</span>
   </div>
   <div class="mapRow" id="mapRow">
     <button class="mapCard active" id="btnMap_stadt"><b>🏘️ Stadt</b><span>Wohnblocks, Läden &amp; Industriegebiet</span></button>
+    <button class="mapCard" id="btnMap_openworld"><b>🗺️ Open World</b><span>Vier Zonen, Natur und befahrbare Fahrzeuge</span></button>
     <button class="mapCard" id="btnMap_downtown"><b>🏙️ Downtown</b><span>New York: Skyline, Taxis &amp; Treppenhäuser</span></button>
     <button class="mapCard" id="btnMap_jungle"><b>🌴 Dschungel</b><span>Vietnam: dichter Urwald &amp; Reisfelder</span></button>
     <button class="mapCard" id="btnMap_alps"><b>⛰️ Alpen</b><span>Hochgebirge, Serpentinen &amp; Gipfel</span></button>
@@ -275,11 +281,28 @@
 <!-- ================= Multiplayer (P2P) ================= -->
 <div class="overlay" id="overlayNet">
   <h2>Multiplayer <span style="color:#ffd24d">P2P</span></h2>
-  <p>Der Host erstellt einen <b>vierstelligen Code</b> und gibt ihn weiter. Der Gast gibt den
-     Code ein – danach läuft die Verbindung direkt zwischen den Browsern (WebRTC).</p>
+  <p>Der Host wählt den Spielmodus und erstellt einen <b>vierstelligen Code</b>. Der Gast gibt ihn
+     ein – danach läuft die Verbindung direkt zwischen den Browsern (WebRTC).</p>
   <div class="netRow">
     <label for="netName" style="opacity:.75;">Dein Name</label>
     <input id="netName" maxlength="14" placeholder="Spielername" autocomplete="off">
+  </div>
+  <div class="netRow">
+    <label for="matchMode" style="opacity:.75;">Spielmodus (Host)</label>
+    <select id="matchMode">
+      <option value="coop">Open-World-Koop + PvP</option>
+      <option value="tdm">Team-Deathmatch</option>
+      <option value="ffa">Frei für alle</option>
+    </select>
+  </div>
+  <div class="netRow" id="tdmMapRow">
+    <label for="tdmMap" style="opacity:.75;">TDM-Arena</label>
+    <select id="tdmMap">
+      <option value="tdm_city">Stadt-Arena</option>
+      <option value="tdm_downtown">Downtown-Arena</option>
+      <option value="tdm_jungle">Dschungel-Arena</option>
+      <option value="tdm_alps">Alpen-Arena</option>
+    </select>
   </div>
   <div class="netBox">
     <div id="codeDisplay"></div>
@@ -358,6 +381,7 @@
 <script src="js/world.js"></script>
 <script src="js/weapons.js"></script>
 <script src="js/enemies.js"></script>
+<script src="js/vehicles.js"></script>
 <script src="js/player.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/net.js"></script>

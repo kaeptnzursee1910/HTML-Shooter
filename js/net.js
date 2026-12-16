@@ -29,15 +29,18 @@ const NET_BROKERS = [
 const NetSys = {
   active: false,          // MP-Sitzung läuft
   isHost: false,
+  matchMode: "ffa",
+  hostId: null,
   code: null,             // vierstelliger Raumcode
   peerId: null,           // zufällige Client-Kennung
   connected: false,
   latency: 0,
+  worldSeed: null,
 
   _ws: null, _brokerIdx: 0, _pktId: 1,
   _pc: null, _dc: null, _guests: [],       // Host: eine DC pro Gast
-  _pendingIce: [],                          // ICE-Kandidaten vor DC-Open puffern
-  _stateTimer: 0, _pingTimer: 0, _respawnTimer: 0,
+  _pcs: {}, _pendingIce: [], _pendingIceByPeer: {},
+  _stateTimer: 0, _pingTimer: 0, _respawnTimer: 0, _botSyncTimer: 0,
   peers: {},                                 // id -> {group, parts, tx,tz,tyaw, hp, lastSeen}
   stats: {},                                 // id -> {name, k, d}  (inkl. eigener Eintrag)
   name: "",
@@ -46,6 +49,7 @@ const NetSys = {
 
   init() {
     this.peerId = Math.random().toString(36).slice(2, 8);
+    this.hostId = null;
     this._ray = new THREE.Raycaster();
     const inp = document.getElementById("netName");
     if (inp && !inp.value) { try { inp.value = localStorage.getItem("htmlshooter_name") || ""; } catch (e) {} }
@@ -292,50 +296,62 @@ const NetSys = {
     }
 
     if (this.isHost && m.t === "join" && !this._guests.find(g => g.id === m.from)) {
-      this._createPeerConnection(m.from);
-      const dc = this._pc.createDataChannel("game", { ordered: true });
+      if (Object.keys(this._pcs).length >= 3) {
+        this._publish({ t: "full", to: m.from, from: this.peerId }, "/sig");
+        return;
+      }
+      const pc = this._createPeerConnection(m.from);
+      const dc = pc.createDataChannel("game", { ordered: true });
       this._wireDataChannel(dc, m.from);
-      this._pc.createOffer().then(offer => {
-        this._pc.setLocalDescription(offer);
+      pc.createOffer().then(offer => {
+        pc.setLocalDescription(offer);
         this._publish({ t: "offer", to: m.from, from: this.peerId, sdp: offer.sdp });
       }).catch(() => {});
     } else if (!this.isHost && m.t === "offer" && m.to === this.peerId) {
-      this._createPeerConnection(m.from);
-      this._pc.setRemoteDescription(new RTCSessionDescription({ type: "offer", sdp: m.sdp }))
-        .then(() => this._pc.createAnswer())
+      const pc = this._createPeerConnection(m.from);
+      pc.setRemoteDescription(new RTCSessionDescription({ type: "offer", sdp: m.sdp }))
+        .then(() => pc.createAnswer())
         .then(ans => {
-          this._pc.setLocalDescription(ans);
+          pc.setLocalDescription(ans);
           this._publish({ t: "answer", to: m.from, from: this.peerId, sdp: ans.sdp });
         }).catch(() => {});
-      this._drainIce();
+      this._drainIce(m.from);
     } else if (m.t === "answer" && m.to === this.peerId) {
-      this._pc.setRemoteDescription(new RTCSessionDescription({ type: "answer", sdp: m.sdp })).catch(() => {});
-      this._drainIce();
+      const pc = this._pcs[m.from];
+      if (pc) pc.setRemoteDescription(new RTCSessionDescription({ type: "answer", sdp: m.sdp })).catch(() => {});
+      this._drainIce(m.from);
     } else if (m.t === "ice" && (!m.to || m.to === this.peerId)) {
-      if (this._pc && this._pc.remoteDescription) {
-        this._pc.addIceCandidate(new RTCIceCandidate(m.cand)).catch(() => {});
+      const pc = this.isHost ? this._pcs[m.from] : this._pcs[m.from];
+      if (pc && pc.remoteDescription) {
+        pc.addIceCandidate(new RTCIceCandidate(m.cand)).catch(() => {});
       } else {
-        this._pendingIce.push(m.cand);
+        const key = m.from || "manual";
+        (this._pendingIceByPeer[key] || (this._pendingIceByPeer[key] = [])).push(m.cand);
       }
     }
   },
 
-  _drainIce() {
-    for (const c of this._pendingIce) {
-      if (this._pc && this._pc.remoteDescription) this._pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
+  _drainIce(peerKey) {
+    const pc = this._pcs[peerKey] || (peerKey === "manual" ? this._pc : null);
+    const queued = this._pendingIceByPeer[peerKey] || (peerKey === "manual" ? this._pendingIce : []);
+    for (const c of queued) {
+      if (pc && pc.remoteDescription) pc.addIceCandidate(new RTCIceCandidate(c)).catch(() => {});
     }
-    this._pendingIce = [];
+    delete this._pendingIceByPeer[peerKey];
+    if (peerKey === "manual") this._pendingIce = [];
   },
 
   _createPeerConnection(peerKey) {
-    this._pc = new RTCPeerConnection(this._rtcConfig());
-    this._pcKey = peerKey;
-    this._pc.onicecandidate = (ev) => {
-      if (ev.candidate) this._publish({ t: "ice", to: this._pcKey, from: this.peerId, cand: ev.candidate });
+    const pc = new RTCPeerConnection(this._rtcConfig());
+    this._pc = pc;
+    this._pcs[peerKey] = pc;
+    pc.onicecandidate = (ev) => {
+      if (ev.candidate) this._publish({ t: "ice", to: peerKey, from: this.peerId, cand: ev.candidate });
     };
     if (!this.isHost) {
-      this._pc.ondatachannel = (ev) => this._wireDataChannel(ev.channel, peerKey);
+      pc.ondatachannel = (ev) => this._wireDataChannel(ev.channel, peerKey);
     }
+    return pc;
   },
 
   _wireDataChannel(dc, guestId) {
@@ -351,6 +367,8 @@ const NetSys = {
     dc.onclose = () => {
       if (this.isHost) {
         this._guests = this._guests.filter(g => g !== guest);
+        delete this._pcs[guestId];
+        delete this._pendingIceByPeer[guestId];
         this.connected = this._guests.length > 0;
         if (guest.pid) { this._send({ t: "bye", id: guest.pid }); this._removePeer(guest.pid, true); }
         this._setStatus(this.connected ? "Ein Mitspieler hat das Spiel verlassen." : "Alle Mitspieler haben das Spiel verlassen.");
@@ -391,16 +409,35 @@ const NetSys = {
   startSession() {
     this.active = true;
     this.name = this._readName();
+    const modeSelect = document.getElementById("matchMode");
+    const chosen = this.isHost && modeSelect ? modeSelect.value : "ffa";
+    this.matchMode = this.isHost && (chosen === "tdm" || chosen === "coop") ? chosen : "ffa";
+    if (this.isHost) {
+      const arena = document.getElementById("tdmMap");
+      const mapId = this.matchMode === "coop" ? "openworld"
+        : this.matchMode === "tdm" ? (arena && World.MAPS[arena.value] ? arena.value : "tdm_city")
+        : Game.state.mapId;
+      this.worldSeed = World.newSeed();
+      if (typeof Main !== "undefined") Main.selectMap(mapId, this.worldSeed);
+    }
     this.stats = {};
-    this.stats[this.peerId] = { name: this.name, k: 0, d: 0 };
+    this.stats[this.peerId] = { name: this.name, k: 0, d: 0, team: this.matchMode === "tdm" && this.isHost ? "red" : null };
     Game.state.mode = "mp";
+    Game.state.playing = true;
     Game.state.started = true;
     Game.state.dead = false;
     Game.state.score = 0;
     Game.state.kills = 0;
-    EnemySys.reset();                       // keine KI-Gegner im MP-Modus
+    Game.state.elapsed = 0;
+    AudioSys.init();
+    AudioSys.setVolume(Game.settings.volume);
+    AudioSys.ambientStart();
+    EnemySys.reset();
     Player.reset();
+    WeaponSys.reset();
+    Effects.reset();
     this._placeFair();
+    if (typeof VehicleSys !== "undefined") VehicleSys.loadMap();
     UISys.showScreen(null);
     UISys.toast(this.isHost ? "MP-Sitzung gestartet (Host)" : "MP-Sitzung verbunden");
     // Pointer-Lock versuchen; falls der Browser ohne Geste ablehnt, lockt ein
@@ -414,8 +451,13 @@ const NetSys = {
     for (const id in this.peers) { Game.scene.remove(this.peers[id].group); Util.disposeGroup(this.peers[id].group); }
     this.peers = {};
     this.stats = {};
+    this.matchMode = "ffa";
+    this.hostId = null;
+    this.worldSeed = null;
     this.showScoreboard(false);
     try { if (this._dc) this._dc.close(); } catch (e) {}
+    for (const pc of Object.values(this._pcs)) { try { pc.close(); } catch (e) {} }
+    this._pcs = {};
     try { if (this._pc) this._pc.close(); } catch (e) {}
     this._ws && this._ws.close();
     this.connected = false; this.isHost = false; this.code = null;
@@ -456,6 +498,13 @@ const NetSys = {
       this._respawnTimer -= dt;
       if (this._respawnTimer <= 0) this.respawn();
     }
+    if (this.isHost && this.matchMode === "coop") {
+      this._botSyncTimer -= dt;
+      if (this._botSyncTimer <= 0) {
+        this._botSyncTimer = .18;
+        this._sendBotState();
+      }
+    }
   },
 
   /* ---------- Schuss melden (wird von WeaponSys.fire aufgerufen) ---------- */
@@ -475,11 +524,124 @@ const NetSys = {
       case "hi": this._onHitConfirm(m); break;
       case "hello": this._onHello(m); break;
       case "cfg": this._onCfg(m); break;
+      case "teams": this._onTeams(m); break;
       case "kill": this._onKill(m); break;
+      case "botState": this._onBotState(m); break;
+      case "botHit": this._onBotHit(m); break;
+      case "botKill": this._onBotKill(m); break;
+      case "enemyDamage": this._onEnemyDamage(m); break;
+      case "vehicle": this._onVehicleState(m); break;
+      case "vehicleDamage": this._onVehicleDamage(m); break;
+      case "full": if (m.to === this.peerId) this._setStatus("Der Raum ist voll (max. 4 Spieler)."); break;
       case "bye": if (typeof m.id === "string") this._removePeer(m.id, true); break;
       case "ping": this._send({ t: "pong", to: m.from, ts: m.ts }); break;
       case "pong": if (m.to === this.peerId) this.latency = Date.now() - m.ts; break;
     }
+  },
+
+  _sendBotState() {
+    if (!this.isHost || this.matchMode !== "coop") return;
+    this._send({ t: "botState", enemies: EnemySys.networkState() });
+  },
+
+  _onBotState(m) {
+    if (this.isHost || this.matchMode !== "coop" || m.from !== this.hostId || !Array.isArray(m.enemies)) return;
+    EnemySys.applyNetworkState(m.enemies);
+  },
+
+  botHit(attacker, head) {
+    if (!attacker) return;
+    if (attacker === this.peerId) {
+      UISys.showHitmarker(!!head);
+      AudioSys.hitmarker(false);
+    } else if (this.active) this._send({ t: "botHit", to: attacker, head: !!head });
+  },
+
+  _onBotHit(m) {
+    if (m.to !== this.peerId) return;
+    UISys.showHitmarker(!!m.head);
+    AudioSys.hitmarker(false);
+  },
+
+  awardBotKill(attacker, botName, score) {
+    if (!attacker) return;
+    const stat = this.stats[attacker] || (this.stats[attacker] = { name: this.nameOf(attacker), k: 0, d: 0 });
+    stat.k++;
+    if (attacker === this.peerId) {
+      Game.state.kills++;
+      Game.state.score += score;
+    }
+    UISys.killFeed(this.nameOf(attacker) + "  ▸  " + botName + " (Robot)");
+    UISys.updateHud();
+    this._send({ t: "botKill", by: attacker, name: botName, score });
+  },
+
+  _onBotKill(m) {
+    if (typeof m.by !== "string" || !Number.isFinite(m.score)) return;
+    const stat = this.stats[m.by] || (this.stats[m.by] = { name: this.nameOf(m.by), k: 0, d: 0 });
+    stat.k++;
+    if (m.by === this.peerId) {
+      Game.state.kills++;
+      Game.state.score += m.score;
+    }
+    UISys.killFeed(this.nameOf(m.by) + "  ▸  " + String(m.name || "Robot") + " (Robot)");
+    UISys.updateHud();
+  },
+
+  damagePlayer(id, amount, fromPos) {
+    if (id === this.peerId) {
+      Player.damage(amount, fromPos);
+      return;
+    }
+    const source = fromPos ? [fromPos.x, fromPos.y, fromPos.z] : null;
+    this._send({ t: "enemyDamage", to: id, dmg: amount, source });
+  },
+
+  _onEnemyDamage(m) {
+    if (m.to !== this.peerId || (this.hostId && m.from !== this.hostId)
+        || !Number.isFinite(m.dmg) || m.dmg <= 0 || m.dmg > 250) return;
+    const source = Array.isArray(m.source) && m.source.length === 3 && m.source.every(Number.isFinite)
+      ? new THREE.Vector3(m.source[0], m.source[1], m.source[2]) : null;
+    Player.damage(m.dmg, source);
+  },
+
+  sendVehicleState(vehicle) {
+    if (!this.active || !vehicle) return;
+    this._send({
+      t: "vehicle", id: vehicle.id, x: vehicle.x, z: vehicle.z, yaw: vehicle.yaw,
+      speed: vehicle.speed, hp: vehicle.hp, disabled: vehicle.disabled, driverId: vehicle.driverId,
+    });
+  },
+
+  _onVehicleState(m) {
+    if (!this.active || !Number.isInteger(m.id)) return;
+    const vehicle = VehicleSys.vehicles[m.id];
+    if (!vehicle) return;
+    if (this.isHost) {
+      if (m.driverId && m.driverId !== m.from) return;
+      if (vehicle.driverId && vehicle.driverId !== m.from && m.driverId !== vehicle.driverId) return;
+      if (!m.driverId && !vehicle.driverId) return;
+      if (!VehicleSys.applyNetworkState(Object.assign({}, m, {
+        from: m.from, hp: vehicle.hp, disabled: vehicle.disabled,
+      }))) return;
+      this._send({
+        t: "vehicle", id: vehicle.id, x: vehicle.x, z: vehicle.z, yaw: vehicle.yaw,
+        speed: vehicle.speed, hp: vehicle.hp, disabled: vehicle.disabled, driverId: vehicle.driverId,
+      });
+    } else {
+      if (m.from !== this.hostId) return;
+      VehicleSys.applyNetworkState(Object.assign({}, m, { from: m.from }));
+    }
+  },
+
+  broadcastVehicleDamage(vehicle, attacker) {
+    if (!this.isHost || !vehicle) return;
+    this._send({ t: "vehicleDamage", id: vehicle.id, hp: vehicle.hp, disabled: vehicle.disabled, by: attacker || null });
+  },
+
+  _onVehicleDamage(m) {
+    if (this.isHost || m.from !== this.hostId || !Number.isInteger(m.id)) return;
+    VehicleSys.setNetworkDamage(m.id, m.hp, !!m.disabled);
   },
 
   /* Zustand eines Mitspielers – ID immer aus m.from (Host leitet weiter,
@@ -502,7 +664,9 @@ const NetSys = {
     const me = this.stats[this.peerId] || { k: 0, d: 0 };
     this._send({ t: "hello", name: this.name, k: me.k, d: me.d, re: !!re });
   },
-  _sendCfg() { this._send({ t: "cfg", map: Game.state.mapId }); },
+  _sendCfg() {
+    this._send({ t: "cfg", map: Game.state.mapId, mode: this.matchMode, seed: this.worldSeed });
+  },
 
   _onHello(m) {
     const known = !!this.stats[m.from];
@@ -511,25 +675,87 @@ const NetSys = {
     if (!known) { st.k = m.k | 0; st.d = m.d | 0; UISys.killFeed(st.name + " ist beigetreten"); }
     const p = this.peers[m.from];
     if (p) this._drawNametag(p, st.name);
+    if (this.isHost && this.matchMode === "tdm") this._assignTeams();
     // Neue Spieler kennen uns noch nicht → einmal antworten (re verhindert Ping-Pong)
     if (!m.re) { this._sendHello(true); if (this.isHost) this._sendCfg(); }
+    if (this.isHost && this.matchMode === "tdm") this._sendTeams();
+    if (this.isHost && this.matchMode === "coop") {
+      this._sendBotState();
+      for (const vehicle of VehicleSys.vehicles) this.sendVehicleState(vehicle);
+    }
   },
 
   /* Gast übernimmt die Map des Hosts */
   _onCfg(m) {
     if (this.isHost || !m.map || !World.MAPS[m.map]) return;
-    if (Game.state.mapId !== m.map && typeof Main !== "undefined") {
-      Main.selectMap(m.map);
+    this.hostId = m.from;
+    this.matchMode = m.mode === "tdm" || m.mode === "coop" ? m.mode : "ffa";
+    this.worldSeed = Number.isInteger(m.seed) ? m.seed >>> 0 : World.generationSeed;
+    if (this.matchMode !== "tdm") {
+      for (const id in this.stats) this.stats[id].team = null;
+    }
+    if ((Game.state.mapId !== m.map || World.generationSeed !== this.worldSeed) && typeof Main !== "undefined") {
+      Main.selectMap(m.map, this.worldSeed);
       UISys.toast("Karte des Hosts: " + World.MAPS[m.map].name);
     }
     this._placeFair();
+    UISys.updateHud();
+  },
+
+  _assignTeams() {
+    const players = Object.keys(this.stats);
+    if (this.stats[this.peerId]) this.stats[this.peerId].team = "red";
+    let red = 0, blue = 0;
+    for (const id of players) {
+      const team = this.stats[id].team;
+      if (team === "red") red++;
+      else if (team === "blue") blue++;
+    }
+    for (const id of players) {
+      const player = this.stats[id];
+      if (player.team === "red" || player.team === "blue") continue;
+      player.team = red <= blue ? "red" : "blue";
+      if (player.team === "red") red++;
+      else blue++;
+    }
+  },
+
+  _sendTeams() {
+    if (!this.isHost || this.matchMode !== "tdm") return;
+    this._assignTeams();
+    const teams = {};
+    for (const id in this.stats) teams[id] = this.stats[id].team;
+    this._send({ t: "teams", teams });
+  },
+
+  _onTeams(m) {
+    if (this.isHost || this.matchMode !== "tdm" || m.from !== this.hostId
+        || !m.teams || typeof m.teams !== "object") return;
+    let localTeamChanged = false;
+    for (const id in m.teams) {
+      const team = m.teams[id];
+      if (typeof id !== "string" || (team !== "red" && team !== "blue")) continue;
+      const player = this.stats[id] || (this.stats[id] = { name: this.nameOf(id), k: 0, d: 0 });
+      if (id === this.peerId && player.team !== team) localTeamChanged = true;
+      player.team = team;
+      const peer = this.peers[id];
+      if (peer) this._drawNametag(peer, this.nameOf(id));
+    }
+    if (localTeamChanged) this._placeFair();
+    UISys.updateHud();
+  },
+
+  _sameTeam(a, b) {
+    if (this.matchMode !== "tdm" || a === b) return false;
+    const ta = this.stats[a] && this.stats[a].team;
+    return !!ta && ta === (this.stats[b] && this.stats[b].team);
   },
 
   _onKill(m) {
     const victim = m.from, by = typeof m.by === "string" ? m.by : null;
     const sv = this.stats[victim] || (this.stats[victim] = { name: victim.toUpperCase(), k: 0, d: 0 });
     sv.d++;
-    if (by && by !== victim) {
+    if (by && by !== victim && !this._sameTeam(by, victim)) {
       const sk = this.stats[by] || (this.stats[by] = { name: by.toUpperCase(), k: 0, d: 0 });
       sk.k++;
       if (by === this.peerId) {
@@ -543,11 +769,20 @@ const NetSys = {
     const wname = (WEAPON_DEFS[m.wid] || {}).name || "";
     UISys.killFeed(by ? this.nameOf(by) + "  ▸  " + this.nameOf(victim) + "  (" + wname + (m.head ? ", Kopfschuss" : "") + ")"
                       : this.nameOf(victim) + " ist verunglückt");
+    UISys.updateHud();
   },
 
   _removePeer(id, announce) {
     const p = this.peers[id];
     if (p) { Game.scene.remove(p.group); Util.disposeGroup(p.group); delete this.peers[id]; }
+    if (this.isHost) {
+      for (const vehicle of VehicleSys.vehicles) {
+        if (vehicle.driverId !== id) continue;
+        vehicle.driverId = null;
+        vehicle.speed = 0;
+        this.sendVehicleState(vehicle);
+      }
+    }
     if (announce && this.stats[id]) UISys.killFeed(this.stats[id].name + " hat das Spiel verlassen");
     if (announce) delete this.stats[id];
   },
@@ -561,13 +796,35 @@ const NetSys = {
     const d = new THREE.Vector3(m.d[0], m.d[1], m.d[2]).normalize();
     if (d.lengthSq() < .5) return;
     this._shotVisuals(m.from, m.wid, o, d);
-    // Pause schützt im MP nicht (sonst unverwundbar per Esc)
-    if (!Game.state.started || Game.state.dead) return;
+    if (!Game.state.started) return;
+    if (this._sameTeam(m.from, this.peerId)) return;
 
-    // 1) Welt-Geometrie: blockt etwas den Weg zum Spieler?
-    this._ray.set(o, d); this._ray.far = o.distanceTo(Game.camera.position) + 2;
+    // The host validates hits on authoritative bots, even while its own player is dead.
+    if (this.isHost && this.matchMode === "coop") {
+      const botHit = EnemySys.hitTest(o, d, def.range);
+      if (botHit) {
+        this._ray.set(o, d); this._ray.far = botHit.distance;
+        const blockers = this._ray.intersectObjects(World.shootTargets, false);
+        if (!blockers.length || blockers[0].distance >= botHit.distance) {
+          EnemySys.applyHit(botHit, m.from, def.dmg * (botHit.head ? 2 : 1));
+          this.botHit(m.from, botHit.head);
+          return;
+        }
+      }
+    }
+
+    // Pause protects neither the player nor an occupied vehicle.
+    if (Game.state.dead) return;
+    const playerDistance = o.distanceTo(Game.camera.position);
+    this._ray.set(o, d); this._ray.far = Math.min(def.range, playerDistance + 2);
     const worldHits = this._ray.intersectObjects(World.shootTargets, false);
-    if (worldHits.length && worldHits[0].distance < o.distanceTo(Game.camera.position) - .5) return;
+    if (worldHits.length && worldHits[0].distance < playerDistance - .5) {
+      const vehicle = worldHits[0].object.userData.vehicle;
+      if (vehicle) {
+        if (this.isHost) VehicleSys.applyDamage(vehicle.id, def.dmg, m.from);
+        if (VehicleSys.driving !== vehicle) return;
+      } else return;
+    }
 
     // 2) Trifft der Schuss den lokalen Spieler (Kapsel ≈ Box um Körper)?
     const eye = Game.camera.position;
@@ -642,6 +899,7 @@ const NetSys = {
   /* Faire Spawns: unter mehreren Kandidaten den mit dem größten Abstand
      zu lebenden Mitspielern wählen; Sichtkontakt kostet Punkte. */
   _placeFair() {
+    if (this.matchMode === "tdm" && this._placeTeamSpawn()) return;
     const foes = Object.values(this.peers).filter(p => p.hp > 0).map(p => p.group.position);
     const H = World.HALF * .55;
     let best = null, bestScore = -Infinity;
@@ -662,6 +920,51 @@ const NetSys = {
     Player.pos.set(best.x, best.y, best.z);
     // in Richtung Kartenmitte schauen
     Game.state.yaw = Math.atan2(best.x, best.z);
+  },
+
+  _placeTeamSpawn() {
+    const me = this.stats[this.peerId];
+    const map = World.MAPS[Game.state.mapId];
+    const team = me && me.team;
+    if (!team || !map || !map.teamSpawns) return false;
+    const anchor = map.teamSpawns[team];
+    if (!anchor) return false;
+    const foes = Object.keys(this.peers)
+      .filter(id => this.peers[id].hp > 0 && !this._sameTeam(this.peerId, id))
+      .map(id => this.peers[id].group.position);
+    const candidate = new THREE.Vector3();
+    let best = null, bestScore = -Infinity;
+    const eye = new THREE.Vector3(), foeEye = new THREE.Vector3();
+    for (let i = 0; i < 80; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const distance = Math.random() * 18;
+      candidate.set(anchor.x + Math.cos(angle) * distance, 0, anchor.z + Math.sin(angle) * distance);
+      if (Math.abs(candidate.x) > World.HALF - 8 || Math.abs(candidate.z) > World.HALF - 8) continue;
+      candidate.y = World.heightAt(candidate.x, candidate.z);
+      if (candidate.y > World.spawnMaxH || World.slopeBlocks(candidate.x - 2, candidate.z, candidate.x + 2, candidate.z)
+          || World.slopeBlocks(candidate.x, candidate.z - 2, candidate.x, candidate.z + 2)) continue;
+      const x = candidate.x, z = candidate.z;
+      World.resolve(candidate, .8);
+      if (Math.hypot(candidate.x - x, candidate.z - z) > 1.5) continue;
+      let minDistance = Infinity, visible = 0;
+      eye.set(candidate.x, candidate.y + 1.6, candidate.z);
+      for (const foe of foes) {
+        const distanceToFoe = Math.hypot(foe.x - candidate.x, foe.z - candidate.z);
+        minDistance = Math.min(minDistance, distanceToFoe);
+        foeEye.set(foe.x, foe.y + 1.6, foe.z);
+        if (distanceToFoe < 120 && !World.losBlocked(eye, foeEye)) visible++;
+      }
+      if (minDistance < 14) continue;
+      const score = (foes.length ? Math.min(minDistance, 90) : 0) - visible * 45 - distance * .1;
+      if (score > bestScore) {
+        bestScore = score;
+        best = { x: candidate.x, y: candidate.y, z: candidate.z };
+      }
+    }
+    if (!best) return false;
+    Player.pos.set(best.x, best.y, best.z);
+    Game.state.yaw = Math.atan2(-anchor.x, -anchor.z);
+    return true;
   },
 
   /* ---------- Avatar-Animation (Laufen, Schießen, Umfallen) ---------- */
@@ -714,8 +1017,12 @@ const NetSys = {
       const ctx = cv.getContext("2d");
       if (!ctx) return;
       ctx.font = "bold 32px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillStyle = "#ffe9c9"; ctx.strokeStyle = "rgba(0,0,0,.8)"; ctx.lineWidth = 5;
-      ctx.strokeText(text, 128, 32); ctx.fillText(text, 128, 32);
+      const player = Object.keys(this.peers).find(id => this.peers[id] === p);
+      const team = player && this.stats[player] && this.stats[player].team;
+      ctx.fillStyle = team === "red" ? "#ff7777" : team === "blue" ? "#79baff" : "#ffe9c9";
+      ctx.strokeStyle = "rgba(0,0,0,.8)"; ctx.lineWidth = 5;
+      const label = team ? (team === "red" ? "ROT · " : "BLAU · ") + text : text;
+      ctx.strokeText(label, 128, 32); ctx.fillText(label, 128, 32);
       const tex = new THREE.CanvasTexture(cv);
       const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
       spr.scale.set(1.6, .4, 1); spr.position.y = 2.25;
@@ -733,13 +1040,15 @@ const NetSys = {
   },
   standings() {
     return Object.entries(this.stats)
-      .map(([id, s]) => ({ id, name: s.name, k: s.k, d: s.d }))
-      .sort((a, b) => b.k - a.k || a.d - b.d || a.name.localeCompare(b.name));
+      .map(([id, s]) => ({ id, name: s.name, k: s.k, d: s.d, team: s.team || null }))
+      .sort((a, b) => (this.matchMode === "tdm" ? (a.team === b.team ? 0 : a.team === "red" ? -1 : b.team === "red" ? 1 : 0) : 0)
+        || b.k - a.k || a.d - b.d || a.name.localeCompare(b.name));
   },
   _renderScoreboard() {
     const el = document.getElementById("scoreboard");
     if (!el) return;
-    const key = JSON.stringify(this.standings()) + this.latency;
+    const teamKills = team => Object.values(this.stats).filter(s => s.team === team).reduce((sum, s) => sum + s.k, 0);
+    const key = this.matchMode + JSON.stringify(this.standings()) + this.latency;
     if (key === this._sbKey) return;
     this._sbKey = key;
     while (el.firstChild) el.removeChild(el.firstChild);
@@ -748,8 +1057,12 @@ const NetSys = {
       for (const c of cells) { const s = document.createElement("span"); s.textContent = c; r.appendChild(s); }
       el.appendChild(r);
     };
+    if (this.matchMode === "tdm") {
+      row(["", "TEAM-DEATHMATCH", "ROT " + teamKills("red"), "BLAU " + teamKills("blue"), ""], "sbHead");
+    }
     row(["#", "Spieler", "Kills", "Tode", "K/D"], "sbHead");
-    this.standings().forEach((s, i) => row([String(i + 1), s.name, String(s.k), String(s.d),
+    this.standings().forEach((s, i) => row([String(i + 1),
+      this.matchMode === "tdm" ? (s.team === "red" ? "ROT · " : "BLAU · ") + s.name : s.name, String(s.k), String(s.d),
       (s.k / Math.max(1, s.d)).toFixed(2)], s.id === this.peerId ? "sbMe" : ""));
     row(["", "Ping " + this.latency + " ms · Raum " + (this.code || "direkt"), "", "", ""], "sbFoot");
   },
