@@ -47,7 +47,8 @@
 - **Deathmatch** mit Frag- und Zeitlimit, Endbildschirm mit Rangliste, „Nochmal“ startet neue Runde.
 - **Team-Deathmatch** (optional): Teamfarben, kein Friendly Fire.
 - **Warteraum** vor dem Start (Host sieht verbundene Spieler, startet die Runde).
-- **Pickups host-autoritativ:** Host vergibt Pickups und meldet Einsammeln/Respawn an alle.
+- **Survival-Zustand hostautoritativ (Open World):** Der Host vergibt und respawnt Ressourcen-Beute, erzwingt Inventarkapazität, simuliert Bedürfnisse/Ausdauer anhand der Spielerbewegungsnachrichten und synchronisiert platzierte Schutzwände; normale Waffen-/Munitions-Pickups bleiben weiterhin lokal.
+- **Erweiterter Survival-Zustand (Open World/Grenzland):** Host übernimmt zusätzlich Weltzeit, Queststatus, Loot-Respawn, Fahrzeugposition/-schaden/-treibstoff/-lager sowie Bauzustand und Haltbarkeit. Der Host-Browser kann dieselben Zustände lokal per Seed wiederherstellen; Gäste laden den Host-Zustand und speichern nicht ihre eigene Kopie als Multiplayer-Wahrheit.
 - **Host-Abgang:** `bye` an alle, Gäste landen mit Meldung im Menü.
 
 ### Phase 3 – Verbindungsaufbau robuster
@@ -65,6 +66,8 @@
 **Autoritativer Spielserver** (Node.js + WebSocket, z. B. auf Fly.io/Render/VPS): verhindert Cheats und
 trägt mehr Spieler, erfordert aber, dass Bewegung/Treffer serverseitig gerechnet werden – deutlich größerer Umbau.
 Sinnvoll erst, wenn Ranglisten öffentlich werden oder mehr als ~6 Spieler pro Runde geplant sind.
+
+Lokale `localStorage`-Persistenz ersetzt diesen Server nicht: Fortschritt ist an den Browser des Host-Spielers gebunden und wird nicht zwischen Host-Instanzen oder Geräten geteilt. WebRTC bleibt browser-/NAT-abhängig; die Headless-DataChannel-Tests belegen Protokollzustände, aber keine reale Verbindung über das Internet.
 
 ## Offene Entscheidungen
 1. Darf ich Phase 0 ausführen (Git-Init, erster Commit, **Push** auf GitHub)?

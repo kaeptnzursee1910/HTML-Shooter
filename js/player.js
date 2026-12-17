@@ -78,8 +78,14 @@ const Player = {
     const mlen = Math.hypot(mx, mz);
     if (mlen > 1) { mx /= mlen; mz /= mlen; }
 
-    const sprinting = (keys["ShiftLeft"] || keys["ShiftRight"]) && moveInput.z > 0;
-    const speed = sprinting ? 8.6 : 5.4;
+    const sprintRequested = (keys["ShiftLeft"] || keys["ShiftRight"]) && moveInput.z > 0;
+    const needs = typeof SurvivalSys !== "undefined" && SurvivalSys.enabled() ? SurvivalSys.localState() : null;
+    const needFactor = needs && Math.min(needs.hunger, needs.thirst) < 15 ? .72
+      : needs && Math.min(needs.hunger, needs.thirst) < 30 ? .86 : 1;
+    const sprinting = sprintRequested && (!needs || needs.stamina > (Game.state.sprinting ? 0 : 5));
+    if (typeof SurvivalSys !== "undefined") SurvivalSys.tickStamina(dt, sprinting, mlen > .1);
+    Game.state.sprinting = sprinting && mlen > .1;
+    const speed = (sprinting ? 8.6 : 5.4) * needFactor;
     Game.state.sprintKick = Util.lerp(Game.state.sprintKick || 0, sprinting && mlen > .1 ? 5 : 0, Math.min(1, dt * 8));
 
     // Sprung

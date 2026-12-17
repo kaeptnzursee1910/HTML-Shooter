@@ -474,7 +474,7 @@ const NetSys = {
         t: "st",
         x: +Player.pos.x.toFixed(2), y: +Player.pos.y.toFixed(2), z: +Player.pos.z.toFixed(2),
         yaw: +Game.state.yaw.toFixed(3), pitch: +Game.state.pitch.toFixed(3),
-        hp: Player.hp, w: WeaponSys.current,
+        hp: Player.hp, w: WeaponSys.current, sprinting: !!Game.state.sprinting,
       });
     }
 
@@ -530,6 +530,15 @@ const NetSys = {
       case "botHit": this._onBotHit(m); break;
       case "botKill": this._onBotKill(m); break;
       case "enemyDamage": this._onEnemyDamage(m); break;
+      case "survivalAction":
+        if (this.isHost) {
+          const sender = this._guests.find(guest => guest.id === fromId);
+          if (sender && sender.pid === m.from) SurvivalSys.handleNetworkAction(m.from, m.action);
+        }
+        break;
+      case "survivalState":
+        if (!this.isHost && m.from === this.hostId) SurvivalSys.applyNetworkState(m.state);
+        break;
       case "vehicle": this._onVehicleState(m); break;
       case "vehicleDamage": this._onVehicleDamage(m); break;
       case "full": if (m.to === this.peerId) this._setStatus("Der Raum ist voll (max. 4 Spieler)."); break;
@@ -571,7 +580,7 @@ const NetSys = {
       Game.state.kills++;
       Game.state.score += score;
     }
-    UISys.killFeed(this.nameOf(attacker) + "  ▸  " + botName + " (Robot)");
+    UISys.killFeed(this.nameOf(attacker) + "  ▸  " + botName + " (Gegner)");
     UISys.updateHud();
     this._send({ t: "botKill", by: attacker, name: botName, score });
   },
@@ -584,7 +593,7 @@ const NetSys = {
       Game.state.kills++;
       Game.state.score += m.score;
     }
-    UISys.killFeed(this.nameOf(m.by) + "  ▸  " + String(m.name || "Robot") + " (Robot)");
+    UISys.killFeed(this.nameOf(m.by) + "  ▸  " + String(m.name || "Gegner") + " (Gegner)");
     UISys.updateHud();
   },
 
@@ -610,6 +619,7 @@ const NetSys = {
     this._send({
       t: "vehicle", id: vehicle.id, x: vehicle.x, z: vehicle.z, yaw: vehicle.yaw,
       speed: vehicle.speed, hp: vehicle.hp, disabled: vehicle.disabled, driverId: vehicle.driverId,
+      fuel: vehicle.fuel, cargo: vehicle.cargo,
     });
   },
 
@@ -621,12 +631,15 @@ const NetSys = {
       if (m.driverId && m.driverId !== m.from) return;
       if (vehicle.driverId && vehicle.driverId !== m.from && m.driverId !== vehicle.driverId) return;
       if (!m.driverId && !vehicle.driverId) return;
+      const travelled = Math.hypot(m.x - vehicle.x, m.z - vehicle.z);
       if (!VehicleSys.applyNetworkState(Object.assign({}, m, {
         from: m.from, hp: vehicle.hp, disabled: vehicle.disabled,
+        fuel: Math.max(0, vehicle.fuel - travelled * .035), cargo: vehicle.cargo,
       }))) return;
       this._send({
         t: "vehicle", id: vehicle.id, x: vehicle.x, z: vehicle.z, yaw: vehicle.yaw,
         speed: vehicle.speed, hp: vehicle.hp, disabled: vehicle.disabled, driverId: vehicle.driverId,
+        fuel: vehicle.fuel, cargo: vehicle.cargo,
       });
     } else {
       if (m.from !== this.hostId) return;
@@ -636,12 +649,15 @@ const NetSys = {
 
   broadcastVehicleDamage(vehicle, attacker) {
     if (!this.isHost || !vehicle) return;
-    this._send({ t: "vehicleDamage", id: vehicle.id, hp: vehicle.hp, disabled: vehicle.disabled, by: attacker || null });
+    this._send({ t: "vehicleDamage", id: vehicle.id, hp: vehicle.hp, disabled: vehicle.disabled,
+      fuel: vehicle.fuel, cargo: vehicle.cargo, by: attacker || null });
   },
 
   _onVehicleDamage(m) {
     if (this.isHost || m.from !== this.hostId || !Number.isInteger(m.id)) return;
     VehicleSys.setNetworkDamage(m.id, m.hp, !!m.disabled);
+    const vehicle = VehicleSys.vehicles[m.id];
+    if (vehicle && Number.isFinite(m.fuel)) vehicle.fuel = Util.clamp(m.fuel, 0, vehicle.maxFuel);
   },
 
   /* Zustand eines Mitspielers – ID immer aus m.from (Host leitet weiter,
@@ -649,12 +665,15 @@ const NetSys = {
   _onState(m) {
     const id = m.from;
     if (![m.x, m.y, m.z, m.yaw].every(Number.isFinite)) return;
+    if (this.isHost && Number.isFinite(m.hp)) SurvivalSys.notePlayerHp(id, m.hp);
     let p = this.peers[id];
     if (!p) p = this.peers[id] = this._addAvatar(id);
     // Erstkontakt oder Respawn/Teleport: hart setzen statt quer über die Karte gleiten
     if (Math.hypot(m.x - p.group.position.x, m.z - p.group.position.z) > 8 || p.groundY === undefined) {
       p.group.position.set(m.x, m.y, m.z); p.groundY = m.y;
     }
+    p.moving = Number.isFinite(p.tx) && Math.hypot(m.x - p.tx, m.z - p.tz) > .05;
+    p.sprinting = m.sprinting === true;
     // Modell schaut nach +Z, die Kamera bei yaw 0 nach −Z → +π
     p.tx = m.x; p.ty = m.y; p.tz = m.z; p.tyaw = m.yaw + Math.PI;
     p.hp = m.hp; p.w = m.w; p.lastSeen = performance.now();
@@ -672,6 +691,7 @@ const NetSys = {
     const known = !!this.stats[m.from];
     const st = this.stats[m.from] || (this.stats[m.from] = { name: "", k: 0, d: 0 });
     st.name = this._clean(m.name);
+    if (this.isHost && SurvivalSys.enabled()) SurvivalSys._ensurePlayer(m.from);
     if (!known) { st.k = m.k | 0; st.d = m.d | 0; UISys.killFeed(st.name + " ist beigetreten"); }
     const p = this.peers[m.from];
     if (p) this._drawNametag(p, st.name);
@@ -683,6 +703,7 @@ const NetSys = {
       this._sendBotState();
       for (const vehicle of VehicleSys.vehicles) this.sendVehicleState(vehicle);
     }
+    if (this.isHost) this._send({ t: "survivalState", state: SurvivalSys.networkState() });
   },
 
   /* Gast übernimmt die Map des Hosts */
@@ -785,6 +806,7 @@ const NetSys = {
     }
     if (announce && this.stats[id]) UISys.killFeed(this.stats[id].name + " hat das Spiel verlassen");
     if (announce) delete this.stats[id];
+    if (this.isHost) SurvivalSys.removePlayer(id);
   },
 
   /* Fernschuss: Empfänger validiert per Hitscan (Welt + eigener Körper).
@@ -823,7 +845,11 @@ const NetSys = {
       if (vehicle) {
         if (this.isHost) VehicleSys.applyDamage(vehicle.id, def.dmg, m.from);
         if (VehicleSys.driving !== vehicle) return;
-      } else return;
+      } else {
+        const structure = worldHits[0].object.userData.structure;
+        if (this.isHost && structure) SurvivalSys.damageStructure(structure, def.dmg);
+        return;
+      }
     }
 
     // 2) Trifft der Schuss den lokalen Spieler (Kapsel ≈ Box um Körper)?
@@ -892,6 +918,7 @@ const NetSys = {
   respawn() {
     Player.hp = 100;
     Game.state.dead = false;
+    SurvivalSys.onRespawn(this.peerId);
     this._placeFair();
     UISys.updateHud();
   },

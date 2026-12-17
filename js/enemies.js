@@ -20,6 +20,11 @@ const ENEMY_TYPES = {
     range: 20, minDist: 4, accuracy: .45, score: 250, scale: 1.3,
     color: 0x4a4f58, accent: 0xd97b28,
   },
+  infected: {
+    name: "Infizierter", hp: 90, speed: 3.2, dmg: 16, fireRate: 1.25, burst: 1, burstGap: .1,
+    range: 1.7, minDist: .8, accuracy: 1, score: 90, scale: 1, melee: true,
+    color: 0x718365, accent: 0x554b42,
+  },
 };
 
 const EnemySys = {
@@ -35,11 +40,68 @@ const EnemySys = {
     this.spawnTimer = 1.5;
   },
 
+  enemyMelee(enemy, targetId) {
+    const target = this._targetFor(enemy, Game.camera.position);
+    const source = enemy.group.position.clone();
+    source.y += 1.1 * enemy.def.scale;
+    if (World.losBlocked(source, target.position)) return;
+    NetSys.damagePlayer(targetId || NetSys.peerId, enemy.def.dmg, source);
+  },
+
   /* ---------- Modell: humanoide Roboter aus Primitiven ---------- */
   buildModel(typeId) {
     const T = ENEMY_TYPES[typeId];
     const s = T.scale;
     const root = new THREE.Group();
+
+    if (T.melee) {
+      const skin = new THREE.MeshStandardMaterial({ color: T.color, roughness: .95 });
+      const cloth = new THREE.MeshStandardMaterial({ color: T.accent, roughness: 1 });
+      const dark = new THREE.MeshStandardMaterial({ color: 0x302d2b, roughness: 1 });
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x9b4838, emissive: 0x43130e, emissiveIntensity: .45 });
+      root.userData.mats = [skin, cloth];
+      const addBox = (parent, w, h, d, x, y, z, material) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w * s, h * s, d * s), material);
+        mesh.position.set(x * s, y * s, z * s);
+        mesh.castShadow = true;
+        parent.add(mesh);
+        return mesh;
+      };
+      addBox(root, .58, .7, .34, 0, 1.25, 0, cloth);
+      addBox(root, .48, .2, .37, 0, .86, 0, dark);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(.23 * s, 10, 8), skin);
+      head.position.set(0, 1.8 * s, 0);
+      head.name = "head";
+      head.castShadow = true;
+      root.add(head);
+      addBox(root, .25, .08, .045, 0, 1.81, .2, eyeMat);
+      addBox(root, .16, .08, .06, -.22, 1.47, .2, dark);
+
+      const makeLeg = side => {
+        const hip = new THREE.Group();
+        hip.position.set(side * .16 * s, .92 * s, 0);
+        root.add(hip);
+        addBox(hip, .2, .48, .21, 0, -.24, 0, cloth);
+        const knee = new THREE.Group();
+        knee.position.y = -.48 * s;
+        hip.add(knee);
+        addBox(knee, .17, .45, .19, 0, -.22, 0, skin);
+        addBox(knee, .22, .1, .3, 0, -.46, .06, dark);
+        return { hip, knee };
+      };
+      const makeArm = side => {
+        const shoulder = new THREE.Group();
+        shoulder.position.set(side * .39 * s, 1.48 * s, 0);
+        root.add(shoulder);
+        addBox(shoulder, .2, .42, .2, 0, -.2, 0, skin);
+        const elbow = new THREE.Group();
+        elbow.position.y = -.4 * s;
+        shoulder.add(elbow);
+        addBox(elbow, .17, .4, .18, 0, -.2, 0, cloth);
+        return { shoulder, elbow };
+      };
+      return { root, legL: makeLeg(-1), legR: makeLeg(1), armL: makeArm(-1), armR: makeArm(1), head };
+    }
 
     // Materialien pro Gegner klonen → unabhängiges Blitzen bei Treffern
     const matBody = new THREE.MeshStandardMaterial({ color: T.color, roughness: .65 });
@@ -114,12 +176,16 @@ const EnemySys = {
   /* ---------- Spawn & Wellen ---------- */
   targetCount() {
     const k = Game.state.kills;
-    return Util.clamp(3 + Math.floor(k / 3), 3, 9);
+    const nightPressure = (Game.state.mapId === "openworld" || Game.state.mapId === "frontier")
+      ? Math.round((World.nightLevel || 0) * 4) : 0;
+    return Util.clamp(3 + Math.floor(k / 3) + nightPressure, 3, 13);
   },
 
   pickType() {
     const k = Game.state.kills;
     const r = Math.random();
+    if ((Game.state.mapId === "openworld" || Game.state.mapId === "frontier")
+        && r < .35 + (World.nightLevel || 0) * .3) return "infected";
     if (k >= 12 && r < .2) return "heavy";
     if (k >= 5 && r < .45) return "scout";
     return "soldier";
@@ -327,7 +393,9 @@ const EnemySys = {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
         this.spawn();
-        this.spawnTimer = Util.rand(1.8, 3.5);
+        const nightPressure = (Game.state.mapId === "openworld" || Game.state.mapId === "frontier")
+          ? (World.nightLevel || 0) : 0;
+        this.spawnTimer = Util.rand(1.8, 3.5) * (1 - nightPressure * .35);
       }
     }
 
@@ -349,6 +417,11 @@ const EnemySys = {
 
       const target = this._targetFor(e, camPos);
       const targetPos = target.position;
+      if (T.melee && World.inSafeZone(targetPos.x, targetPos.z)) {
+        e.alerted = false;
+        e.lastSeen = null;
+        continue;
+      }
       const dx = targetPos.x - p.x, dz = targetPos.z - p.z;
       const dist = Math.hypot(dx, dz);
       const dirX = dx / (dist || 1), dirZ = dz / (dist || 1);
@@ -375,7 +448,24 @@ const EnemySys = {
       let moveX = 0, moveZ = 0;
       if (e.alerted) {
         const sp = T.speed * e.speedVar;
-        if (e.hasLOS) {
+        if (T.melee) {
+          if (e.hasLOS && dist > T.range * .8) {
+            moveX = dirX * sp;
+            moveZ = dirZ * sp;
+          } else if (e.hasLOS) {
+            e.fireCd -= dt;
+            if (e.fireCd <= 0) {
+              e.fireCd = T.fireRate;
+              e.attackAnim = .35;
+              this.enemyMelee(e, target.id);
+            }
+          } else if (e.lastSeen) {
+            const gx = e.lastSeen.x - p.x, gz = e.lastSeen.z - p.z;
+            const gd = Math.hypot(gx, gz) || 1;
+            moveX = gx / gd * sp;
+            moveZ = gz / gd * sp;
+          }
+        } else if (e.hasLOS) {
           // Sichtkontakt: Abstand halten und seitlich bewegen statt stehenzubleiben.
           const wantDist = (T.minDist + T.range * .55) / 2;
           let radial = 0;

@@ -2,6 +2,29 @@
 
 Stand: 2026-12-09d · Projekt: HTML Egoshooter (offline, Three.js r128 lokal) · **Alle Tests grün (SMOKE_OK, DOOR_OK)**
 
+## Erweiterung: Grenzland, Persistenz und Survival-Weltspiel
+- Neue Karte `frontier` (1.200 × 1.200 m): verwendet die vier vorhandenen Regionen als Kern, erweitert die Ränder seed-basiert und ergänzt vier Farm-/Hafenposten mit separaten Lootquellen, Fahrzeugspawns und Survival. `Main.selectMap()` merkt die Seeds der Survival-Karten browserlokal.
+- Der Survival-Zustand wird pro Karte und Seed in `localStorage` versioniert gesichert: Bedürfnisse, Ressourceninventar, Quest, aktive/respawnende Beute, Tageszeit, Fahrzeuge und platzierte/zerstörte Schutzwände. Speichern geschieht bei Aktionen und während der Spielzeit alle fünf Sekunden; Browser-Speicherfehler werden protokolliert.
+- Open World und Grenzland haben einen 240-Sekunden-Tag/Nachtzyklus; nachts wachsen Infiziertenanteil, Spawnrate und Gegnerlimit. Das Waldlager schützt vor Infizierten und bietet einen sammelbaren Kräuterauftrag gegen Proviant.
+- Fahrzeuge besitzen hostvalidierten Treibstoff und ein Acht-Stapel-Lager. Treibstoffkanister tanken, Metallteile+Holz reparieren; O/P/U/Y steuern Ein-/Auslagern, Tanken und Reparieren. Neue Schutzwände haben Haltbarkeit und werden durch Waffenschaden zerstört; Zustand und Entfernung synchronisieren hostautoritativ.
+- Platzierbare Basisbauteile umfassen Wände, eine Werkbank, Lagerkisten mit 12 Stapeln und schaltbare Tore; Bauteile haben Haltbarkeit und werden durch Waffenschaden entfernt. Kisten-/Fahrzeuglager und Bauzustand bleiben im Speicher und werden vom Host synchronisiert.
+- Tests ergänzen Frontier-Ausdehnung/Quellen, lokale Wiederherstellung, Fahrzeuge, Basisbau/-lager/-tore, Auftrag, sichere Zone, Nachtbedrohung und zerstörbare Multiplayer-Bauteile. Persistenz ist browserlokal; es existiert weiterhin kein dauerhafter autoritativer Gameserver.
+- Noch nicht umgesetzt aus dem größeren Ausbau: zusätzliche Waffen-/Werkzeugklassen, Kleidung und separate Ausrüstungsplätze, Händler/Handelsökonomie, Serverkonfiguration und serverseitige Speicherung.
+
+## Neu (2026-12-17): Survival Stufe 2
+- Open-World-HUD zeigt zusätzlich Ausdauer; Sprinten kostet 25 Punkte/s, Ruhe regeneriert 18/s, Bewegung 10/s. Erschöpfung sperrt weiteres Sprinten. Im P2P-Modus wird Sprintabsicht mit den vorhandenen Spielerzuständen übertragen und der Host simuliert/verteilt Ausdauer.
+- Lootquellen sind nach Weltquadrant benannt: Versorgungshof, Lagerdepot, Waldsaum und Gebirgspfad mit jeweils plausiblen Ressourcen (u. a. Dosenproviant und Heilkräuter). Interaktion zeigt Quelle, Gegenstand und Fundmenge; Loot respawnt nach ~55–90 s, im MP durch den Host.
+- Inventargrenze: 12 Stapel mit je höchstens 6 Einheiten und 30 kg Gesamtgewicht; Gewicht und Stapelbelegung sind im HUD sichtbar. Aufnehmen über Kapazität wird abgewiesen.
+- Dosenproviant ergänzt Nahrung; Kräuterumschlag (1 Stoff + 2 Kräuter) ergänzt die Rezepte. Bestehende Beere/Wasser-Nutzung, Feldverband, Filterflasche und Schutzwand bleiben erhalten.
+- Tests decken Lootquellen/Vielfalt, Respawn, Inventargrenzen, Ausdauer, Rezept sowie Multiplayer-Synchronisierung der Beute, Ausdauer und Wände ab.
+
+## Neu (2026-12-16): Open-World-Survival
+- Open World hat ein eigenes Survival-System: deterministische Beute (Holz, Metallteile, Stoff, Beeren, Wasser), HUD für Inventar/Hunger/Durst, Bedürfnisse mit Erschöpfungsschaden und Bewegungseinbußen bei niedrigem Bedarf.
+- F stellt aus 2 Stoff einen Feldverband her, V kombiniert Stoff+Holz zu einer Filterflasche, G/T verbrauchen Beeren/Wasser, B baut aus 4 Holz+2 Metallteilen eine Schutzwand. Schutzwände sind Kollider, Sicht-/Schussblocker und Minimap-Elemente.
+- Survival-Aktionen, Beutestatus, Inventar, Bedürfnisse und Schutzwände werden im P2P-Modus vom Host validiert/synchronisiert; Beute wird nur einmal vergeben. Bis zu vier Teilnehmer verwenden dieselben Seed-basierten Beuteorte.
+- Infizierte sind ein eigener bewaffnungsloser Nahkampf-Gegner und erscheinen in der Open World gemischt mit Robotern. Andere Karten und Spielmodi behalten ihre Roboterpopulation.
+- Headless-Tests ergänzen Crafting, Bedürfnisse, Beute und die hostautoritativ synchronisierte Loot-Vergabe. Änderungen an UI/Modulen: `index.html`, `js/survival.js`, `main.js`, `player.js`, `ui.js`, `net.js`, `enemies.js`.
+
 ## Neu (2026-12-09d): Karten aufwendiger gestaltet (Props + neue Gebäude-Typen)
 - **Neue Materialien** in `initShared`: `glass` (dunkel-blau, metal), `water` (transparent teal), `whiteMark`. Neue Test-Registrierungen: `World._helipads`, `World.stiltHuts` (werden in `dispose()` geleert!).
 - **Neue Prop-Helfer** (world.js nach addLamp): addBench(rotY, AABB-Collider), addBin, addBusStop, addPhoneBooth, addMarketStall(Streifenmarkise), addFountain(Randsegmente=Wasser+Deckung), addStatue, addPlayground, addWaterTower, addBillboard, addSandbags(invisible blocker-Box = Schussdeckung!), addCrosswalk(optisch), addTrafficLight, addPalm, addFir(3 Kegel), addBamboo, addWaterPatch(nur Deko, keine Kollision), addCrane(Mast kollidiert, Ausleger Deko), addHaystack, addCampfire.

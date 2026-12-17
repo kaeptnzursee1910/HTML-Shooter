@@ -13,7 +13,8 @@ Ein kompletter 3D-Egoshooter (Three.js), der **komplett offline** per Doppelklic
 | 🏙️ **Downtown** | Wolkenkratzer-Bezirk – jeder Turm hat ein **begehbbares Treppenhaus**, abwechselnd Glas- und Steinfassaden, auf hohen Dächern Klimaanlagen/Wassertanks, auf dem höchsten Turm ein **Hubschrauberlandeplatz (per Dachzugang erreichbar)**, Plaza mit Brunnen, Baustelle mit Kran |
 | 🌴 **Dschungel (Vietnam)** | Dichter Urwald im Nebel: Hütten + **Stelzenhütten** (begehbar), Dorf-Lagerfeuer, **bewässerte Reisfelder**, Teich mit Palmen, Bambus, Tempelruine, **zwei Wachtürme** |
 | ⛰️ **Alpen** | Hochgebirge mit Chalet-Dorf, **Kapelle + Dorfbrunnen**, Passstraße mit Lawinenbarrieren, Alm mit Heuschobern, **Bergbahn-Seilbahn**, Frostsee, Felsgruppen – verschneite Gipfel ab ~11 m |
-| 🗺️ **Open World** | Generiertes, begrenztes Gebiet von 800 × 800 m mit Ozeanrand, Stränden, Leuchttürmen, Brücken, vier Landschaftsstilen und Fahrzeugen |
+| 🗺️ **Open World** | Generiertes Gebiet von 800 × 800 m mit Ozeanrand, vier Landschaftsstilen, Fahrzeugen und Survival |
+| 🌾 **Grenzland** | Seed-basierte 1.200 × 1.200-m-Wildnis mit vier Farm-/Hafenposten, Lootzonen und Fahrzeugen |
 | **TDM-Arenen** | Eigene taktische Karten für Stadt, Downtown, Dschungel und Alpen; zwei Teams mit fortlaufenden Respawns und Team-Killwertung |
 
 Alle vier Karten haben zusätzliche, begehbare Deckungsriegel und versetzte Durchgänge. Sie unterbrechen direkte Sicht- und Schusslinien, ohne Gebäudezugänge zu verschließen; die Dschungelkarte ergänzt damit ihre natürliche Vegetation, die Stadt- und Bergkarten erhalten verwinkeltere Gefechtswege.
@@ -27,6 +28,11 @@ Alle vier Karten haben zusätzliche, begehbare Deckungsriegel und versetzte Durc
 | Shift | Sprinten |
 | Leertaste | Springen |
 | E | Fahrzeug übernehmen/verlassen (Open World) |
+| F / G / T | Ressourcen sammeln / Nahrung essen / Wasser trinken (Open World) |
+| C / H / V / B | Feldverband / Kräuterumschlag / Filterflasche / Schutzwand (Open World) |
+| J | Kräuterauftrag am Waldlager annehmen/abgeben |
+| M / N / L / K | Werkbank / Lagerkiste / Tor bauen / Tor öffnen-schließen |
+| O / P / U / Y | Nahes Kisten- oder Fahrzeuglager ein-/ausräumen / tanken / reparieren |
 | 1–5, Mausrad, Q | Waffe wechseln |
 | Rechtsklick halten | Zielen (Sturmgewehr: Visierzoom, Scharfschütze: Zielfernrohr) |
 | Esc | Pause |
@@ -35,8 +41,13 @@ Alle vier Karten haben zusätzliche, begehbare Deckungsriegel und versetzte Durc
 
 - **Welt (400×400 m) als echte Stadt:** Straßengrid mit Hauptallee, Nebenstraße und drei Nord-Süd-Achsen; Wohnblocks mit Einfamilienhäusern und **zweistöckigen Häusern**, Ladenzeilen mit Schaufenstern/Markise/Regalen, Stadtpark, Schrebergärten am Stadtrand, Industriegebiet mit Lagerhallen und Container-Yard im Osten, ländlicher Süden mit Bauernhof und Scheune, Waldgebiete und Felsen im Umland. Dazu Laternen, parkende Autos und Roller, Kisten/Fässer in den Gassen – alles auf der Minimap sichtbar.
 - **Open World (800×800 m):** Vier durch Straßen verbundene Regionen übernehmen die vorhandenen Stadt-, Downtown-, Dschungel- und Alpenlayouts mit ihren jeweils passenden Gebäuden, Pflanzen, Wasserflächen und Geländeprofilen. Fahrzeug-Spawns sind über die Welt verteilt; der Spieler kann einsteigen, fahren und aussteigen.
+- **Grenzland (1200×1200 m):** Größere seed-basierte Karte mit zusätzlichen äußeren Wildnisgebieten, vier Farm- und Hafenposten, eigenen Lootquellen und Fahrzeugspawns. Der Seed wird browserlokal gemerkt, damit dieselbe Karte erneut geladen werden kann.
+- **Survival (Open World/Grenzland):** Hunger, Durst und Ausdauer erscheinen im HUD. Sprinten verbraucht Ausdauer; sie regeneriert beim Gehen oder Rasten. Hunger und Durst sinken allmählich, verursachen bei Erschöpfung Schaden und verlangsamen die Bewegung. Loot hat lesbare Quellen: Versorgungshöfe/Lagerdepots liefern eher Metall, Stoff, Proviant und Treibstoff; Waldsäume/Gebirgspfade eher Holz, Beeren und Heilkräuter. Beute respawnt nach rund einer Minute. Das Inventar fasst höchstens 12 Stapel à 6 Einheiten und 30 kg; Gegenstände zeigen Quelle, Typ und Menge. G isst Beeren oder Dosenproviant; T trinkt Wasser. C stellt aus 2 Stoff einen Feldverband, H aus Stoff+2 Kräutern einen stärkeren Kräuterumschlag und V aus Stoff+Holz eine Filterflasche her. B baut mit 4 Holz+2 Metallteilen eine zerstörbare Schutzwand; M/N/L errichten Werkbank, Lagerkiste oder Tor. K schaltet ein Tor, O/P transferieren Stapel zwischen Inventar und naher Lagerkiste oder Fahrzeug.
+- **Infizierte:** In der Open World kommen neben den erhaltenen Robotern auch eigenständige, bewaffnungslose Nahkampf-Infizierte vor. Andere Karten und vorhandene Spielmodi behalten ihre bisherigen Robotergegner.
+- **Tages-/Nachtbedrohung:** Open World und Grenzland durchlaufen einen 4-Minuten-Tag. In der Nacht steigt die maximale Gegnerzahl und der Anteil der Infizierten; das HUD zeigt Tagesphase und Bedrohungsstufe. Das Waldlager am Spawn schützt vor Infizierten und bietet einen einfachen Kräuter-Sammelauftrag mit Proviantbelohnung.
 - **Prozedurale Küste:** Sandstrände und Ozean bilden einen sichtbaren, endlichen Kartenrand. Zwei Leuchttürme, Wasserläufe mit begehbaren Brücken und zusätzliche, landschaftsgerecht verteilte Bäume/Felsen ergänzen die Welt. Multiplayer-Gäste erhalten den Welt-Seed des Hosts, sodass sie dieselbe Karte generieren.
-- **Fahrzeuge:** Fahrbare Autos mit Kollisionen, Schadenspunkten und zerstörbarem Zustand. Roboter und andere Spieler können überfahren werden; auch Mitspieler bleiben verwundbar.
+- **Fahrzeuge:** Fahrbare Autos mit Kollisionen, Schadenspunkten und zerstörbarem Zustand. Treibstoff wird verbraucht; Kanister füllen den Tank nach, Holz+Metallteile reparieren, und ein 8-Stapel-Lager nimmt Ressourcen auf. Roboter und andere Spieler können überfahren werden; auch Mitspieler bleiben verwundbar.
+- **Lokale Survival-Persistenz:** Browser-speichert je Map-Seed Inventare/Bedürfnisse, Questfortschritt, Fahrzeugtank/-lager/-schäden, Loot-Respawn, Tageszeit und gebaute/zerstörte Schutzwände. Im P2P-Spiel bleibt der Host Quelle des Multiplayer-Zustands; die Speicherung liegt nur im Browser des Hosts, nicht auf einem dauerhaften Gameserver.
 - **Zweistöckige Häuser (begehbares Obergeschoss):** Treppe aus Stufen (Ankle-Skip + `supportHeight()`), Deckenöffnung mit Geländer, OG-Innenwände mit Türdurchgang, **Balkon mit Brüstung** und Balkontür. Die Außenwände schließen bündig durch die Geschossdecke, sodass am Stockwerksübergang keine horizontale Sichtlücke bleibt.
 - **Keine Schüsse durch Wände/Decken:** Alle strukturellen Flächen (Wände, Decken, Böden, Treppen, Balkone, Dächer, Zäune) sind `shootTargets` + Sichtblocker und werden beidseitig geprüft; nur echte Öffnungen (Türen, Fenster, Balkontür, Tor) lassen Kugeln und Sichtlinien durch. Spielerschüsse, Bot-Hitscan und Bot-Sichtprüfung teilen dieselben Blocker. Regressionstests prüfen Treffer von innen und außen, Geschossdecken, Dach und offene Türen.
 - **Volles Höhenprofil (Berge & Täler):** Deterministisches Value-Noise-Terrain (fBm + Ridge-Noise) mit bis zu ~20 m Bergen am Weltrand – eine natürliche Grenze um das bespielbare Tal. Spieler, Gegner, Props und Pickups folgen der Höhe (`heightAt()`).
@@ -47,7 +58,7 @@ Alle vier Karten haben zusätzliche, begehbare Deckungsriegel und versetzte Durc
 - **5 Waffen** mit eigenen Modellen und Stats: Pistole (unendliche Reserve), SMG, Sturmgewehr, Schrotflinte (8 Pellets), Scharfschütze (Kopfschuss ×2 Schaden, Zielfernrohr). Waffen/Munition/Health als Pickups in der Welt (respawnen nach ~35 s).
 - **First-Person-Viewmodel wie bei regulären Ego-Shootern:** Jede Waffe ist ein detailliertes 3D-Modell (Empfänger, Lauf mit Mündungsvorrichtung, Schiene, Kimme/Korn, Magazin, Kolben; Sniper mit Zielfernrohr inkl. Glaslinse, Schrotflinte mit Pumppumpe), unten rechts auf dem Bildschirm mit **gehandschuhten Händen und Unterarmen**. Dazu: Mündungsfeuer (Sternform + Licht) exakt an der Mündung, Rückstoß, Laufwackeln beim Gehen, Sprint-Pose, Nachlade-Animation (Waffe kippt), dezentes Idle-Atmen; beim Zielfernrohr-Zoom verschwindet das Viewmodel hinter dem Scope-Overlay.
 - **Plausible Innenräume:** Möbel-Helfer in `world.js` (Tisch mit 4 Beinen, Stühle mit Lehne, Bett mit Gestell auf dem Boden + Kopfteil + Kissen, Regale mit Seiten/Rückwand, Sofa, Theken) – **alles geerdet**, nichts schwebt; Möbel stehen nie in Tür-/Fensterdurchgängen. Regressionstest prüft, dass jedes Möbelstück seine Unterkante auf Bodenniveau (EG oder OG) hat.
-- **3 Gegnertypen:** Späher (schnell), Söldner (präzise), Schwerer (Panzer). KI mit Sichtlinien-Check, Strafing, Distanzhaltung, Ausweichen an Hindernissen und Suche am letzten bekannten Spielerort; Schüsse werden unmittelbar vor dem Treffer erneut auf freie Sicht geprüft. Lauf- und Ziel-Animationen; Umfall-Animation beim Tod.
+- **4 Gegnertypen:** Späher (schnell), Söldner (präzise), Schwerer (Panzer) und ein bewaffnungsloser Nahkampf-Infizierter. In der Open World mischen sich Infizierte und Roboter; vorhandene Gegner auf den anderen Karten bleiben erhalten.
 - **Game Feel:** Treffermarker (Kopfschuss/Abschuss farbcodiert), Screen-Shake, Bullet-Tracer, Einschlag-Decals, Schadensrichtungs-Anzeige, Kill-Feed, FOV-Kick beim Sprinten, Lande-Dip, Kamera-Roll beim Seitenbewegen.
 - **HUD:** Leben, Munition (Magazin/Reserve), Waffenname, Punkte/Abschüsse/Zeit, Minimap mit Gegnern & Pickups.
 - **Einstellungen** (Maus-Sensitivität, FOV, Lautstärke) und **Highscore**, beides in `localStorage` persistiert.
@@ -55,7 +66,7 @@ Alle vier Karten haben zusätzliche, begehbare Deckungsriegel und versetzte Durc
 - **Multiplayer (P2P, optional, bis zu 4 Spieler):** Im Startmenü „Multiplayer (P2P)“ – zwei Verbindungswege:
   - **4-stelliger Code:** Host erstellt einen Code, Gast gibt ihn ein; der Handshake läuft über öffentliche MQTT-Broker (anonym).
   - **Direktverbindung ohne Broker:** Reines WebRTC per Copy-&-Paste – Host erzeugt einen Verbindungscode, Gast antwortet mit einem Antwort-Code; danach keine dritten Dienste mehr.
-  In beiden Fällen laufen die Spieldaten **direkt zwischen den Browsern** (WebRTC DataChannel); bei bis zu drei Gästen vermittelt der Host Spieler-, Fahrzeug- und Botzustände. Der Host bestimmt Karte, Modus und Welt-Seed; Gäste übernehmen alles automatisch. **Open-World-Koop + PvP** kombiniert host-simulierte Roboter mit Spieler-gegen-Spieler-Kämpfen und Fahrzeugen. **Team-Deathmatch** bietet taktische Stil-Arenen, zwei Teams, fortlaufende Respawns und Team-Killwertung; eigene Teamtreffer richten keinen Schaden an. Mitspieler erscheinen als animierte Avatare; Schüsse werden per Hitscan geprüft. Abschüsse landen im Kill-Feed, **Tab** zeigt die Rangliste; Tod → Respawn nach 3 s. Für Multiplayer wird Internet benötigt – der Singleplayer bleibt vollständig offline.
+  In beiden Fällen laufen die Spieldaten **direkt zwischen den Browsern** (WebRTC DataChannel); bei bis zu drei Gästen vermittelt der Host Spieler-, Fahrzeug- und Botzustände. Der Host bestimmt Karte, Modus und Welt-Seed; Gäste übernehmen alles automatisch. **Open-World-Koop + PvP** kombiniert host-simulierte Gegner mit Spieler-gegen-Spieler-Kämpfen und Fahrzeugen. Beute respawnt hostgesteuert; Ressourcen, Inventargrenzen, Ausdauer, Bedürfnisse, Basisbauteile, Queststatus und Fahrzeuge werden vom Host verwaltet und synchronisiert. **Team-Deathmatch** behält taktische Arenen, Teams, fortlaufende Respawns und Team-Killwertung. Mitspieler erscheinen als animierte Avatare; Schüsse werden per Hitscan geprüft. Abschüsse landen im Kill-Feed, **Tab** zeigt die Rangliste; Tod → Respawn nach 3 s. Es gibt keinen dedizierten Server; Erreichbarkeit hängt von Browser-P2P, NAT und dem gewählten Signalisierungsweg ab. Der Singleplayer bleibt vollständig offline.
 
 ## Projektstruktur
 
@@ -70,6 +81,7 @@ js/weapons.js       – Waffen, Viewmodelle, Pickups
 js/enemies.js       – Gegnermodelle + KI
 js/vehicles.js      – Open-World-Fahrzeuge und Fahrzeugschaden
 js/player.js        – Bewegung, Schaden
+js/survival.js      – Open-World-Beute, Inventar, Bedürfnisse, Crafting, Schutzwände
 js/ui.js            – HUD, Menüs, Einstellungen
 js/net.js           – Multiplayer P2P (WebRTC + MQTT-Signaling, 4-stelliger Code)
 js/main.js          – Setup, Eingaben, Hauptschleife
@@ -88,7 +100,7 @@ node tests/tower_test.js  # Prüft Treppen und Etagen der Downtown-Türme (TOWER
 node tests/net_test.js    # Prüft simulierte Multiplayer-Verbindungen (NET_OK)
 ```
 
-Die Tests laden das Spiel headless (DOM-Stubs), bauen die Welt und simulieren Gameplay: Laufen, alle Waffen feuern/nachladen, Gegner-KI, Pickups, Abschüsse, Tod + Neustart, Geländehöhe (Spawn/Grundstücke flach, Hügel vorhanden, Spieler/Gegner folgen der Höhe) sowie Kugel-Blockade (Wand/Decke/Dach stoppen, Geschossübergang geschlossen, Balkontür frei). Weitere Prüfungen decken Turmwege, den synchronisierten Multiplayer-Karten-Seed, Spielerlimit, Respawns, Koop-Roboter und Fahrzeuge ab. Multiplayer-Tests verwenden simulierte DataChannels; eine Browser-Verbindung zwischen echten Geräten ist damit nicht nachgewiesen.
+Die Tests laden das Spiel headless (DOM-Stubs), bauen die Welt und simulieren Gameplay: Laufen, alle Waffen feuern/nachladen, Gegner-KI, Pickups, Abschüsse, Tod + Neustart, Geländehöhe (Spawn/Grundstücke flach, Hügel vorhanden, Spieler/Gegner folgen der Höhe) sowie Kugel-Blockade (Wand/Decke/Dach stoppen, Geschossübergang geschlossen, Balkontür frei). Survival-Regressionen prüfen Beute, Inventar, Rezepte und Bedürfnis-Schaden; der Netztest prüft hostautoritatives Loot und Sync. Weitere Prüfungen decken Turmwege, Karten-Seed, Spielerlimit, Respawns, Koop-Gegner und Fahrzeuge ab. Multiplayer-Tests verwenden simulierte DataChannels; eine Browser-Verbindung zwischen echten Geräten ist damit nicht nachgewiesen.
 
 `door_test.js` läuft **durch jede Haustür** des dynamisch gelesenen Gebäude-Verzeichnisses (`World.buildings`, Türseite je Haus beachtet), steigt die Treppe eines zweistöckigen Hauses bis ins Obergeschoss und prüft, dass der Balkon begehbar ist und das Geländer hält.
 

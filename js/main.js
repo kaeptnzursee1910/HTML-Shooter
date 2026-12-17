@@ -59,6 +59,8 @@ const Main = {
     Player.init();
     VehicleSys.init(Game.scene);
     UISys.init();
+    SurvivalSys.init(Game.scene);
+    SurvivalSys.reset();
 
     this.bindInput();
     UISys.showScreen("overlayStart");
@@ -80,6 +82,28 @@ const Main = {
       if (e.code === "Tab" && typeof NetSys !== "undefined" && NetSys.active) { e.preventDefault(); NetSys.showScoreboard(true); }
       if (!Game.state.playing) return;
       if (e.code === "KeyE" && !e.repeat && typeof VehicleSys !== "undefined") VehicleSys.toggle();
+      if (!e.repeat) {
+        if (e.code === "KeyF") SurvivalSys.requestAction("loot");
+        if (e.code === "KeyG") SurvivalSys.requestAction("eat");
+        if (e.code === "KeyT") SurvivalSys.requestAction("drink");
+        if (e.code === "KeyC") SurvivalSys.requestAction("bandage");
+        if (e.code === "KeyH") SurvivalSys.requestAction("medkit");
+        if (e.code === "KeyV") SurvivalSys.requestAction("filter");
+        if (e.code === "KeyB") SurvivalSys.requestAction("build");
+        if (e.code === "KeyO") SurvivalSys.requestAction(
+          SurvivalSys._nearestStructure(Player.pos, "storage") ? "storageStore" : "vehicleStore");
+        if (e.code === "KeyP") SurvivalSys.requestAction(
+          SurvivalSys._nearestStructure(Player.pos, "storage") ? "storageTake" : "vehicleTake");
+        if (e.code === "KeyU") SurvivalSys.requestAction("vehicleRefuel");
+        if (e.code === "KeyY") SurvivalSys.requestAction("vehicleRepair");
+        if (e.code === "KeyJ") SurvivalSys.requestAction("quest");
+        if (e.code === "KeyM") SurvivalSys.requestAction("buildStation");
+        if (e.code === "KeyN") SurvivalSys.requestAction("buildStorage");
+        if (e.code === "KeyL") SurvivalSys.requestAction("buildGate");
+        if (e.code === "KeyK" && SurvivalSys._nearestStructure(Player.pos, "gate")) {
+          SurvivalSys.requestAction("toggleGate");
+        }
+      }
       const def = WeaponSys.def();
       switch (e.code) {
         case "KeyR": WeaponSys.startReload(); break;
@@ -206,7 +230,18 @@ const Main = {
   /* Spielfeld wechseln: Welt neu aufbauen, Systeme zurücksetzen */
   selectMap(id, seed) {
     if (!World.MAPS[id]) return;
-    const mapSeed = Number.isInteger(seed) ? seed >>> 0 : World.newSeed();
+    let mapSeed = Number.isInteger(seed) ? seed >>> 0 : null;
+    if (mapSeed === null && (id === "openworld" || id === "frontier")) {
+      try {
+        const savedSeed = Number(localStorage.getItem("htmlshooter_seed_" + id));
+        if (Number.isInteger(savedSeed) && savedSeed > 0) mapSeed = savedSeed >>> 0;
+      } catch (e) { /* storage may be unavailable */ }
+    }
+    if (mapSeed === null) mapSeed = World.newSeed();
+    if (id === "openworld" || id === "frontier") {
+      try { localStorage.setItem("htmlshooter_seed_" + id, String(mapSeed)); }
+      catch (e) { /* storage may be unavailable */ }
+    }
     World.generationSeed = mapSeed;
     World.withSeed(mapSeed, () => {
       Game.state.mapId = id;
@@ -218,8 +253,9 @@ const Main = {
       Player.reset();
       EnemySys.reset();
       Effects.reset();
-      WeaponSys.placePickups();     // Pickups der neuen Karte verteilen
       if (typeof VehicleSys !== "undefined") VehicleSys.loadMap();
+      SurvivalSys.reset();
+      WeaponSys.placePickups();     // Pickups der neuen Karte verteilen
     });
   },
 
@@ -249,6 +285,7 @@ const Main = {
     if (typeof VehicleSys !== "undefined") VehicleSys.exit(true);
     Player.reset();
     WeaponSys.reset();
+    SurvivalSys.reset();
     if (Game.state.mode !== "mp") EnemySys.reset();
     Effects.reset();
     UISys.updateHud();
@@ -321,6 +358,7 @@ const Main = {
     }
 
     // Netzwerk auch im Todeszustand laufen lassen (Respawn-Timer in MP)
+    SurvivalSys.update(dt);
     NetSys.update(dt);
 
     Effects.update(dt);

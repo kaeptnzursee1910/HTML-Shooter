@@ -31,6 +31,12 @@ function makeEl(id) {
 function makeCanvas() { const el = makeEl("canvas"); el.width = 256; el.height = 256; return el; }
 
 const els = {};
+const localStore = {};
+global.localStorage = {
+  getItem(key) { return Object.prototype.hasOwnProperty.call(localStore, key) ? localStore[key] : null; },
+  setItem(key, value) { localStore[key] = String(value); },
+  removeItem(key) { delete localStore[key]; },
+};
 global.document = {
   getElementById(id) { return els[id] || (els[id] = makeEl(id)); },
   createElement(tag) { return tag === "canvas" ? makeCanvas() : makeEl("dyn"); },
@@ -45,7 +51,8 @@ global.requestAnimationFrame = () => 0;
 
 /* ---------- Module laden (eine Eval-Scope-Kette, damit top-level const geteilt werden) ---------- */
 const files = ["vendor/three.min.js", "js/core.js", "js/audio.js", "js/effects.js",
-  "js/world.js", "js/weapons.js", "js/enemies.js", "js/vehicles.js", "js/player.js", "js/ui.js", "js/net.js"];
+  "js/world.js", "js/weapons.js", "js/enemies.js", "js/vehicles.js", "js/player.js",
+  "js/survival.js", "js/ui.js", "js/net.js"];
 let src = files.map(f => fs.readFileSync(f, "utf8")).join("\n;\n");
 
 // WebGLRenderer stubben (kein GL in Node) – vor main.js
@@ -452,11 +459,18 @@ src += `
       }
       NetSys.matchMode = savedMode; NetSys.peerId = savedPeerId;
       NetSys.stats = savedStats; NetSys.peers = savedPeers;
-    } else {
-      check(id === "openworld" && World.vehicleSpawns.length >= 4,
+    } else if (id === "openworld") {
+      check(World.vehicleSpawns.length >= 4,
             "Open World hat Fahrzeug-Spawns im erweiterten Gebiet");
       check(World.house2List.length > 0 && World.stiltHuts.length > 0 && World._helipads.length > 0,
             "Open World vereint Downtown-, Dschungel- und Stadtlandschaft");
+    } else if (id === "frontier") {
+      check(World.HALF === 600 && World.pickupSpots.some(p => p.source === "farm")
+            && World.pickupSpots.some(p => p.source === "port"),
+            "Grenzland hat 1.200-m-Ausdehnung sowie Farm- und Hafenloot");
+      check(World.openWorldWater.some(mesh => Math.abs(mesh.position.x) > 900
+            || Math.abs(mesh.position.z) > 900),
+            "Grenzland-Ozean umgibt den erweiterten Kartenrand");
     }
     if (id === "stadt") {
       const start = new THREE.Vector3(-10, 1.7, -75), end = new THREE.Vector3(2, 1.7, -75);
@@ -476,6 +490,187 @@ src += `
   }
   World.loadMap(Game.scene, "openworld");
   Game.state.mapId = "openworld";
+  SurvivalSys.reset();
+  World.loadMap(Game.scene, "frontier", 0x1234);
+  Game.state.mapId = "frontier";
+  SurvivalSys.reset();
+  VehicleSys.loadMap();
+  check(SurvivalSys.enabled() && SurvivalSys.loot.length >= 15,
+        "Grenzland aktiviert Survival und erzeugt sammelbare Beute");
+  check(VehicleSys.vehicles.length >= 4
+        && VehicleSys.vehicles.every(v => Number.isFinite(v.fuel) && v.fuel === v.maxFuel),
+        "Grenzland-Fahrzeuge spawnen mit vollem Treibstoff");
+  const savedSurvival = SurvivalSys.localState();
+  savedSurvival.hunger = 42; savedSurvival.inventory.wood = 7;
+  SurvivalSys._savePersistentState();
+  savedSurvival.hunger = 100; savedSurvival.inventory.wood = 0;
+  SurvivalSys.reset();
+  check(SurvivalSys.localState().hunger === 42 && SurvivalSys.localState().inventory.wood === 7,
+        "Grenzland-Bedarf und Inventar werden lokal wiederhergestellt");
+  const frontierVehicle = VehicleSys.vehicles[0];
+  Player.pos.set(frontierVehicle.x, World.heightAt(frontierVehicle.x, frontierVehicle.z), frontierVehicle.z);
+  check(SurvivalSys.requestAction("vehicleStore")
+        && frontierVehicle.cargo.wood === 6 && SurvivalSys.localState().inventory.wood === 1,
+        "Fahrzeuglager nimmt einen Inventarstapel hostseitig/ lokal auf");
+  check(SurvivalSys.requestAction("vehicleTake")
+        && !frontierVehicle.cargo.wood && SurvivalSys.localState().inventory.wood === 7,
+        "Fahrzeuglager gibt Gegenstände ins Spielerinventar zurück");
+  SurvivalSys.localState().inventory.fuelCan = 1;
+  frontierVehicle.fuel = 50;
+  check(SurvivalSys.requestAction("vehicleRefuel")
+        && frontierVehicle.fuel === 90 && SurvivalSys.localState().inventory.fuelCan === 0,
+        "Treibstoffkanister tankt das Fahrzeug auf");
+  SurvivalSys.localState().inventory.scrap = 2;
+  SurvivalSys.localState().inventory.wood = 1;
+  VehicleSys.setNetworkDamage(frontierVehicle.id, 50, false);
+  check(SurvivalSys.requestAction("vehicleRepair") && frontierVehicle.hp === 105,
+        "Fahrzeugreparatur verbraucht Material und stellt Haltbarkeit her");
+  Player.pos.set(World.MAPS.frontier.spawn.x, 0, World.MAPS.frontier.spawn.z);
+  const buildState = SurvivalSys.localState();
+  buildState.inventory.wood = 30; buildState.inventory.scrap = 10;
+  Game.state.yaw = 0;
+  check(SurvivalSys.requestAction("buildStation")
+        && SurvivalSys.structures.some(s => s.type === "bench"),
+        "Werkbank als Craftingstation platzierbar");
+  Game.state.yaw = Math.PI / 2;
+  check(SurvivalSys.requestAction("buildStorage")
+        && SurvivalSys.structures.some(s => s.type === "storage"),
+        "Lagerkiste als persistentes Bauobjekt platzierbar");
+  Game.state.yaw = Math.PI;
+  check(SurvivalSys.requestAction("buildGate")
+        && SurvivalSys.structures.some(s => s.type === "gate"),
+        "Tor als platzierbares Bauteil verfügbar");
+  const storagePiece = SurvivalSys.structures.find(s => s.type === "storage");
+  const gatePiece = SurvivalSys.structures.find(s => s.type === "gate");
+  Player.pos.set(storagePiece.x, storagePiece.y, storagePiece.z);
+  const storedInCrate = SurvivalSys.requestAction("storageStore") && storagePiece.storage.wood === 6;
+  buildState.inventory.wood = 0;
+  check(storedInCrate && SurvivalSys.requestAction("storageTake") && !storagePiece.storage.wood,
+        "Kistenlager überträgt Gegenstände zwischen Kiste und Inventar");
+  Player.pos.set(gatePiece.x, gatePiece.y, gatePiece.z);
+  check(SurvivalSys.requestAction("toggleGate") && gatePiece.opened
+        && !World.colliders.includes(gatePiece.collider)
+        && SurvivalSys.requestAction("toggleGate") && !gatePiece.opened,
+        "Tor lässt sich öffnen und schließt die Kollision wieder");
+  Player.pos.set(storagePiece.x, storagePiece.y, storagePiece.z);
+  buildState.inventory.wood = 6;
+  SurvivalSys.requestAction("storageStore");
+  frontierVehicle.x += 8;
+  frontierVehicle.group.position.set(frontierVehicle.x,
+    World.heightAt(frontierVehicle.x, frontierVehicle.z), frontierVehicle.z);
+  const savedVehicleX = frontierVehicle.x;
+  SurvivalSys._savePersistentState();
+  SurvivalSys.reset();
+  check(SurvivalSys.structures.some(s => s.type === "bench")
+        && SurvivalSys.structures.some(s => s.type === "storage" && s.storage.wood === 6),
+        "Craftingstation und Kisteninhalt überstehen lokales Neuladen");
+  check(SurvivalSys.structures.some(s => s.type === "gate" && !s.opened),
+        "Torstatus wird im lokalen Spielstand wiederhergestellt");
+  check(VehicleSys.vehicles[frontierVehicle.id].x === savedVehicleX,
+        "Fahrzeugposition und Zustand werden lokal wiederhergestellt");
+  Player.pos.set(World.MAPS.frontier.spawn.x, 0, World.MAPS.frontier.spawn.z);
+  check(World.inSafeZone(Player.pos.x, Player.pos.z)
+        && SurvivalSys.requestAction("quest"),
+        "Waldlager ist ein erreichbarer, geschützter Missionspunkt");
+  const questState = SurvivalSys.localState();
+  check(questState.quest && questState.quest.kind === "herbs",
+        "Auftrag sammelt Heilkräuter mit geteiltem Queststatus");
+  const questLoot = SurvivalSys.loot.find(item => item.active);
+  questLoot.kind = "herbs"; questLoot.amount = 3;
+  questLoot.x = Player.pos.x; questLoot.z = Player.pos.z; questLoot.y = Player.pos.y;
+  questLoot.group.position.set(Player.pos.x, Player.pos.y + .55, Player.pos.z);
+  check(SurvivalSys.requestAction("loot") && questState.quest.progress === 3,
+        "Lootfortschritt erfüllt das Kräuterziel");
+  const foodBeforeQuest = questState.inventory.cannedFood;
+  check(SurvivalSys.requestAction("quest") && !questState.quest
+        && questState.inventory.cannedFood === foodBeforeQuest + 2,
+        "Waldlager gibt Proviant für einen abgeschlossenen Auftrag");
+  World.dayTime = .25; World.updateEnv(0, Game.camera);
+  const dayThreat = EnemySys.targetCount();
+  World.dayTime = .75; World.updateEnv(0, Game.camera);
+  const nightThreat = EnemySys.targetCount();
+  World.dayTime = .25; World.updateEnv(0, Game.camera);
+  check(World.nightLevel === 0 && nightThreat > dayThreat,
+        "Nachtzyklus erhöht die Infiziertenbedrohung");
+  localStorage.removeItem(SurvivalSys._storageKey());
+  World.loadMap(Game.scene, "openworld", 0x1234);
+  Game.state.mapId = "openworld";
+  SurvivalSys.reset();
+  VehicleSys.loadMap();
+  check(SurvivalSys.loot.length >= 15, "Open World hat sammelbare Survival-Ressourcen");
+  check(new Set(SurvivalSys.loot.map(item => item.source)).size >= 3
+      && new Set(SurvivalSys.loot.map(item => item.kind)).size >= 6,
+      "Loot bietet mehrere nachvollziehbare Quellen und Ressourcentypen");
+  const capacityProbe = { wood: 72, scrap: 0, cloth: 0, berries: 0, water: 0, herbs: 0, cannedFood: 0 };
+  check(SurvivalSys.inventoryUsage(capacityProbe).slots === 12
+      && !SurvivalSys.canCarry(capacityProbe, "wood", 1),
+      "Inventar begrenzt Stapelzahl und verhindert Ueberfuellen");
+  const staminaProbe = SurvivalSys.localState();
+  staminaProbe.stamina = 100;
+  SurvivalSys.tickStamina(1, true, true);
+  const tiredStamina = staminaProbe.stamina;
+  SurvivalSys.tickStamina(1, false, false);
+  check(tiredStamina === 75 && staminaProbe.stamina === 93,
+      "Ausdauer sinkt beim Sprinten und regeneriert in Ruhe");
+  check(ENEMY_TYPES.infected.melee && EnemySys.buildModel("infected").root.children.length > 0,
+        "Infizierte besitzen ein eigenes Nahkampfmodell");
+  Game.state.started = true; Game.state.playing = true; Game.state.dead = false;
+  const survivalState = SurvivalSys.localState();
+  const resource = SurvivalSys.loot.find(item => item.active);
+  Player.pos.set(resource.x, resource.y, resource.z);
+  const resourceCount = SurvivalSys.localState().inventory[resource.kind];
+  check(SurvivalSys.requestAction("loot") && !resource.active
+      && SurvivalSys.localState().inventory[resource.kind] === resourceCount + resource.amount,
+      "Ressourcen werden in das Spielerinventar aufgenommen");
+  resource.respawn = .01;
+  SurvivalSys.update(.02);
+  check(resource.active && resource.group.visible, "Aufgesammelte Beute erscheint nach Ablauf erneut");
+  survivalState.inventory[resource.kind] = 72;
+  check(!SurvivalSys.requestAction("loot") && resource.active,
+        "Inventarkapazitaet verhindert das Einsammeln bei vollen Stapeln");
+  survivalState.inventory[resource.kind] = resourceCount + resource.amount;
+  survivalState.inventory.cloth = 2; survivalState.hp = 60; Player.hp = 60;
+  check(SurvivalSys.requestAction("bandage") && Player.hp === 95 && survivalState.inventory.cloth === 0,
+        "Feldverband-Rezept verbraucht Stoff und stellt Gesundheit her");
+  survivalState.inventory.cloth = 1; survivalState.inventory.wood = 1; survivalState.thirst = 50;
+  check(SurvivalSys.requestAction("filter") && survivalState.thirst === 95
+      && survivalState.inventory.cloth === 0 && survivalState.inventory.wood === 0,
+      "Filterflaschen-Rezept verbraucht Stoff+Holz und stillt Durst");
+  survivalState.inventory.cloth = 1; survivalState.inventory.herbs = 2; survivalState.hp = 40; Player.hp = 40;
+  check(SurvivalSys.requestAction("medkit") && Player.hp === 95 && survivalState.inventory.herbs === 0,
+      "Kraeuterumschlag-Rezept kombiniert Heilkraeuter und Stoff");
+  const mapSpawn = World.MAPS.openworld.spawn;
+  Player.pos.set(mapSpawn.x, World.heightAt(mapSpawn.x, mapSpawn.z), mapSpawn.z);
+  Game.state.yaw = 0;
+  survivalState.inventory.wood = 4; survivalState.inventory.scrap = 2;
+  const collidersBeforeBuild = World.colliders.length;
+  const built = SurvivalSys.requestAction("build");
+  check(built && World.colliders.length === collidersBeforeBuild + 1
+      && World.blockers.includes(SurvivalSys.structures[0].mesh),
+      "Schutzwand wird als Kollider und Sichtblocker gebaut");
+  const builtWall = SurvivalSys.structures[0];
+  check(SurvivalSys.damageStructure(builtWall, 110) && SurvivalSys.structures.length === 0,
+        "Schutzwand wird durch Waffenschaden zerstört und aus der Welt entfernt");
+  EnemySys.reset();
+  Player.pos.set(mapSpawn.x + 50, World.heightAt(mapSpawn.x + 50, mapSpawn.z), mapSpawn.z);
+  Game.state.dead = false; Game.state.playing = true;
+  const infected = EnemySys.spawn("infected", { x: Player.pos.x + 1, z: Player.pos.z });
+  Game.camera.position.set(Player.pos.x, Player.pos.y + Player.EYE, Player.pos.z);
+  infected.alerted = true; infected.hasLOS = true; infected.losTimer = .01; infected.fireCd = 0;
+  const beforeInfectedAttack = Player.hp;
+  const originalLOS = World.losBlocked;
+  const originalNetActive = NetSys.active;
+  NetSys.active = false;
+  World.losBlocked = () => false;
+  EnemySys.update(.05, Game.camera.position);
+  World.losBlocked = originalLOS;
+  NetSys.active = originalNetActive;
+  check(Player.hp < beforeInfectedAttack, "Infizierter greift im Nahkampf an");
+  survivalState.hunger = 0; survivalState.thirst = 100; survivalState.damageTimer = .1;
+  const beforeStarvation = Player.hp;
+  SurvivalSys.update(.2);
+  check(Player.hp < beforeStarvation, "Nahrungsmangel verursacht Gesundheitsschaden");
+  Game.state.playing = false;
   check(World.openWorldWater.length >= 12, "Open World hat Ozean, Ufer und Wasserläufe");
   check(World.lighthouses.length >= 2 && World.openWorldBridges.length >= 2,
         "Open World hat Leuchttürme und begehbare Brücken");

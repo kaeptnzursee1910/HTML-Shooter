@@ -21,6 +21,7 @@ const World = {
   furniture: [],             // registrierte Möbel {y0} – Tests prüfen, dass alles geerdet ist
   tacticalCover: [],         // zusätzliche Deckung/Sichtlinienbrecher pro Map
   vehicleSpawns: [],         // fahrbare Fahrzeuge, die beim Kartenladen erzeugt werden
+  safeZones: [],         // fahrbare Fahrzeuge, die beim Kartenladen erzeugt werden
   openWorldWater: [],
   openWorldBridges: [],
   lighthouses: [],
@@ -1735,6 +1736,8 @@ const World = {
      Scheibe nutzen dieselbe Richtung; ~38° Höhe → lange, sichtbare Schatten */
   SUN_DIR: new THREE.Vector3(70, 62, 38).normalize(),
   _envTime: 0,
+  dayTime: .25,
+  nightLevel: 0,
   skyGroup: null,
 
   /* Himmel: Shader-Kuppel mit Farbverlauf (Zenit → Horizont = Nebelfarbe),
@@ -1745,6 +1748,10 @@ const World = {
   _buildSky(root, map) {
     const horizon = new THREE.Color(map.fog !== undefined ? map.fog : (map.sky !== undefined ? map.sky : 0x9db9d6));
     const zenith = new THREE.Color(map.zenith !== undefined ? map.zenith : 0x3f6fa8);
+    this._daySkyColors = {
+      horizon: horizon.clone(), zenith: zenith.clone(),
+      sun: new THREE.Color(map.sunGlow !== undefined ? map.sunGlow : 0xfff1d0),
+    };
     const group = new THREE.Group();
     group.name = "sky";
     const mat = new THREE.ShaderMaterial({
@@ -1884,6 +1891,24 @@ const World = {
   updateEnv(dt, cam) {
     this.updateWater(dt);
     this._envTime += dt;
+    if (SurvivalSys.enabled() && Game.state.started && Game.state.playing
+        && (!NetSys.active || NetSys.isHost)) {
+      this.dayTime = (this.dayTime + dt / 240) % 1;
+    }
+    const survivalMap = SurvivalSys.enabled();
+    const daylight = survivalMap
+      ? Util.clamp((Math.sin(this.dayTime * Math.PI * 2) + .08) / 1.08, 0, 1)
+      : 1;
+    this.nightLevel = 1 - daylight;
+    if (Game.sun) Game.sun.intensity = .38 + daylight * 1.72;
+    if (Game.hemi) Game.hemi.intensity = .3 + daylight * .32;
+    const uniforms = this._skyMat && this._skyMat.uniforms;
+    if (uniforms && this._daySkyColors) {
+      const tint = new THREE.Color(0x14223c);
+      if (uniforms.uZenith) uniforms.uZenith.value.copy(this._daySkyColors.zenith).lerp(tint, this.nightLevel * .78);
+      if (uniforms.uHorizon) uniforms.uHorizon.value.copy(this._daySkyColors.horizon).lerp(tint, this.nightLevel * .55);
+      if (uniforms.uSunColor) uniforms.uSunColor.value.copy(this._daySkyColors.sun).lerp(tint, this.nightLevel * .85);
+    }
     if (this._skyMat) this._skyMat.uniforms.uTime.value = this._envTime;
     if (this.skyGroup && cam) this.skyGroup.position.set(cam.position.x, 0, cam.position.z);
   },
@@ -2449,6 +2474,7 @@ const World = {
     this.house2List.length = 0; this.buildings.length = 0;
     this.tacticalCover.length = 0;
     this.vehicleSpawns.length = 0;
+    this.safeZones.length = 0;
     this.openWorldWater.length = 0; this.openWorldBridges.length = 0; this.lighthouses.length = 0;
     this._openWorldZones = null;
     this._helipads.length = 0; this.stiltHuts.length = 0;
@@ -2551,6 +2577,52 @@ const World = {
       { x: -235, z: 270, yaw: -Math.PI / 2 },
       { x: 275, z: 315, yaw: Math.PI }
     );
+    this.safeZones.push({ x: -275, z: -235, radius: 24, name: "Waldlager" });
+    this.addCampfire(scene, -260, -225);
+  },
+
+  inSafeZone(x, z) {
+    return this.safeZones.some(zone => Math.hypot(x - zone.x, z - zone.z) <= zone.radius);
+  },
+
+  _buildFrontier(scene) {
+    this._buildOpenWorld(scene);
+    this.HALF = 600;
+    this._tp = { amp: 1.35, ridgeStart: .72, ridgeAmp: 48 };
+    const sites = [
+      { x: -495, z: -130, type: "farm" },
+      { x: 485, z: -185, type: "port" },
+      { x: -500, z: 180, type: "farm" },
+      { x: 505, z: 210, type: "port" },
+    ];
+    for (const site of sites) {
+      this._addFlatRect(site.x - 18, site.x + 18, site.z - 18, site.z + 18, 12);
+      const y = this.heightAt(site.x, site.z);
+      if (site.type === "farm") {
+        this.buildHouse(scene, site.x, site.z, 10, 8, { wallMat: this.MAT.wood, chimney: true });
+        this.addBox(scene, this.MAT.woodDark, 8, 1.1, .6, site.x + 9, y + .55, site.z + 5, { collide: true });
+      } else {
+        this.buildWarehouse(scene, site.x, site.z, 13, 10, {});
+        this.addBox(scene, this.MAT.wood, 12, .5, 2, site.x, y + .25, site.z + 10, { collide: true });
+      }
+      this.pickupSpots.push({ x: site.x + 4, z: site.z + 12, type: "supply", source: site.type });
+      this.minimapRects.push({ x: site.x, z: site.z, w: 18, d: 18, c: site.type === "farm" ? "#8f9458" : "#547785" });
+      this.vehicleSpawns.push({ x: site.x - 9, z: site.z + 2, yaw: site.type === "farm" ? 0 : Math.PI / 2 });
+    }
+
+    for (let i = 0; i < 180; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 425 + Math.random() * 155;
+      const x = Math.cos(angle) * radius, z = Math.sin(angle) * radius;
+      if (this.heightAt(x, z) < 34 && Math.random() < .72) this.addFir(scene, x, z, Util.rand(1.1, 2));
+      else this.addRock(scene, x, z, Util.rand(.7, 1.6));
+    }
+    this.pickupSpots.push(
+      { x: -480, z: -140, type: "supply", source: "farm" },
+      { x: 480, z: -170, type: "supply", source: "port" },
+      { x: -480, z: 180, type: "supply", source: "farm" },
+      { x: 480, z: 210, type: "supply", source: "port" }
+    );
   },
 
   _addWaterPlane(scene, x, z, width, depth, y, material) {
@@ -2564,9 +2636,12 @@ const World = {
   },
 
   _addOpenWorldOcean(scene) {
+    const half = this.currentMap && this.currentMap.id === "frontier" ? 600 : 400;
+    const span = half * 2 + 700;
+    const edge = half + 350;
     const oceanTiles = [
-      [0, -750, 1800, 700], [0, 750, 1800, 700],
-      [-750, 0, 700, 800], [750, 0, 700, 800],
+      [0, -edge, span, 700], [0, edge, span, 700],
+      [-edge, 0, 700, half * 2], [edge, 0, 700, half * 2],
     ];
     for (const [x, z, w, d] of oceanTiles) this._addWaterPlane(scene, x, z, w, d, -.35, this.MAT.water);
     const sand = M(0xd4c19a);
@@ -3784,6 +3859,16 @@ World.MAPS = {
     build: World._buildAlps,
   },
 };
+
+World.MAPS.frontier = Object.assign({}, World.MAPS.openworld, {
+  id: "frontier",
+  name: "Grenzland",
+  desc: "Prozedurale 1.200-m-Welt mit Farmen, Hafenposten und Wildnis",
+  half: 600,
+  spawn: { x: -275, z: -235, yaw: 0 },
+  terrain: { amp: 1.35, ridgeStart: .72, ridgeAmp: 48 },
+  build: World._buildFrontier,
+});
 
 for (const [id, baseId, name, style, cover] of [
   ["tdm_city", "stadt", "Stadt-Arena", "city", [[-38, 0, 7, 1], [38, 0, 7, 1], [0, -42, 1, 8], [0, 42, 1, 8]]],

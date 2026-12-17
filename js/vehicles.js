@@ -16,12 +16,13 @@ const VehicleSys = {
 
   loadMap() {
     this.reset();
-    if (Game.state.mapId !== "openworld" || !World.root) return;
+    if ((Game.state.mapId !== "openworld" && Game.state.mapId !== "frontier") || !World.root) return;
     const colors = [0x9b3c32, 0x315c83, 0x63814b, 0x777d84, 0xb28b44, 0x704d7d];
     World.vehicleSpawns.forEach((spawn, i) => {
       const vehicle = {
         id: i, x: spawn.x, z: spawn.z, yaw: spawn.yaw, speed: 0,
         hp: 180, maxHp: 180, driverId: null, disabled: false,
+        fuel: 100, maxFuel: 100, cargo: {}, cargoSlots: 8,
         group: new THREE.Group(), cooldowns: new Map(),
       };
       vehicle.group.position.set(vehicle.x, World.heightAt(vehicle.x, vehicle.z), vehicle.z);
@@ -96,7 +97,10 @@ const VehicleSys = {
   },
 
   enter(vehicle) {
-    if (!vehicle || vehicle.disabled || vehicle.driverId) return false;
+    if (!vehicle || vehicle.disabled || vehicle.driverId || vehicle.fuel <= 0) {
+      if (vehicle && vehicle.fuel <= 0) UISys.toast("Fahrzeugtank ist leer");
+      return false;
+    }
     this.driving = vehicle;
     vehicle.driverId = NetSys.active ? NetSys.peerId : "local";
     vehicle.aimOffset = Game.state.yaw - vehicle.yaw;
@@ -143,12 +147,16 @@ const VehicleSys = {
       v.speed = Util.clamp(v.speed, -7, 19);
       if (Math.abs(v.speed) > .3) v.yaw -= input.x * Math.sign(v.speed) * dt * .72;
       const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
+      const oldX = v.x, oldZ = v.z;
       const nx = v.x + fx * v.speed * dt, nz = v.z + fz * v.speed * dt;
       const candidate = new THREE.Vector3(nx, World.heightAt(nx, nz), nz);
       World.resolve(candidate, 1.15, 2.1);
       this._resolveVehicle(candidate, v);
       if (Math.hypot(candidate.x - nx, candidate.z - nz) > 1.1) v.speed *= -.18;
       else { v.x = candidate.x; v.z = candidate.z; }
+      const travelled = Math.hypot(v.x - oldX, v.z - oldZ);
+      v.fuel = Math.max(0, v.fuel - travelled * .035);
+      if (v.fuel <= 0) v.speed = 0;
       v.group.position.set(v.x, World.heightAt(v.x, v.z), v.z);
       v.group.rotation.y = v.yaw;
       Player.pos.set(v.x, v.group.position.y, v.z);
@@ -194,9 +202,25 @@ const VehicleSys = {
     const v = this.vehicles[state.id];
     if (!v || ![state.x, state.z, state.yaw, state.speed, state.hp].every(Number.isFinite)
         || (state.driverId !== null && typeof state.driverId !== "string")) return false;
+    if (Math.abs(state.x) > World.HALF - 3 || Math.abs(state.z) > World.HALF - 3) return false;
+    if (NetSys.isHost && state.from !== NetSys.peerId
+        && Math.hypot(state.x - v.x, state.z - v.z) > 7) return false;
     if (this.driving === v) return true;
     v.x = state.x; v.z = state.z; v.yaw = state.yaw;
-    v.speed = state.speed; v.driverId = state.driverId || null;
+    v.speed = Util.clamp(state.speed, -7, 19); v.driverId = state.driverId || null;
+    if (Number.isFinite(state.fuel)) v.fuel = Util.clamp(state.fuel, 0, v.maxFuel);
+    if (state.cargo && typeof state.cargo === "object" && !Array.isArray(state.cargo)) {
+      const cargo = {};
+      let slots = 0;
+      for (const kind of Object.keys(state.cargo)) {
+        const amount = state.cargo[kind];
+        if (!SURVIVAL_ITEM_WEIGHT[kind] || !Number.isInteger(amount) || amount <= 0) continue;
+        slots += Math.ceil(amount / 6);
+        if (slots > v.cargoSlots) break;
+        cargo[kind] = Math.min(amount, 999);
+      }
+      if (slots <= v.cargoSlots) v.cargo = cargo;
+    }
     v.group.position.set(v.x, World.heightAt(v.x, v.z), v.z);
     v.group.rotation.y = v.yaw;
     this.setNetworkDamage(v.id, state.hp, !!state.disabled);
@@ -212,6 +236,24 @@ const VehicleSys = {
       v.speed = 0;
       if (v.body) v.body.material.color.setHex(0x282b30);
     }
+  },
+
+  refuel(vehicle, amount) {
+    if (!vehicle || vehicle.disabled || !Number.isFinite(amount) || amount <= 0) return 0;
+    const added = Math.min(amount, vehicle.maxFuel - vehicle.fuel);
+    vehicle.fuel += added;
+    if (NetSys.active && NetSys.isHost) NetSys.sendVehicleState(vehicle);
+    return added;
+  },
+
+  repair(vehicle, amount) {
+    if (!vehicle || !Number.isFinite(amount) || amount <= 0) return 0;
+    vehicle.disabled = false;
+    const restored = Math.min(amount, vehicle.maxHp - vehicle.hp);
+    vehicle.hp += restored;
+    if (vehicle.body) vehicle.body.material.color.setHex(0x9b3c32);
+    if (NetSys.active && NetSys.isHost) NetSys.sendVehicleState(vehicle);
+    return restored;
   },
 
   applyDamage(id, amount, attacker) {

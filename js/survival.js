@@ -1,0 +1,844 @@
+"use strict";
+
+/* Survival layer for Open World: shared loot, needs, recipes and defenses. */
+const SURVIVAL_ITEMS = {
+  wood: "Holz",
+  scrap: "Metallteile",
+  cloth: "Stoff",
+  berries: "Beeren",
+  water: "Trinkwasser",
+  herbs: "Heilkräuter",
+  cannedFood: "Dosenproviant",
+  fuelCan: "Treibstoffkanister",
+};
+
+const SURVIVAL_SOURCES = {
+  supplyYard: { name: "Versorgungshof", items: ["scrap", "cloth", "cannedFood", "water", "fuelCan"] },
+  depot: { name: "Lagerdepot", items: ["scrap", "cannedFood", "cloth", "water", "fuelCan"] },
+  woodland: { name: "Waldsaum", items: ["wood", "berries", "herbs", "water", "cloth"] },
+  trail: { name: "Gebirgspfad", items: ["wood", "herbs", "water", "cloth", "cannedFood"] },
+};
+
+const SURVIVAL_ITEM_WEIGHT = {
+  wood: 2, scrap: 2.5, cloth: .5, berries: .25, water: 1.5,   herbs: .3, cannedFood: 1.2, fuelCan: 5,
+};
+
+const SURVIVAL_STRUCTURE_DEFS = {
+  wall: { width: 3.2, height: 1.8, depth: .28, color: 0x71624d, slots: 0 },
+  bench: { width: 2.2, height: .9, depth: 1.2, color: 0x8c6842, slots: 0 },
+  storage: { width: 1.25, height: 1.2, depth: 1.25, color: 0x987044, slots: 12 },
+  gate: { width: 3.8, height: 2.1, depth: .3, color: 0x656d6a, slots: 0 },
+};
+
+const SurvivalSys = {
+  scene: null,
+  loot: [],
+  players: {},
+  structures: [],
+  _syncTimer: 0,
+  _damageTimer: 0,
+  _saveTimer: 0,
+  _structureCounter: 0,
+  STACK_SIZE: 6,
+  INVENTORY_SLOTS: 12,
+  WEIGHT_LIMIT: 30,
+
+  init(scene) {
+    this.scene = scene;
+  },
+
+  enabled() {
+    return (Game.state.mapId === "openworld" || Game.state.mapId === "frontier")
+      && !(NetSys.active && NetSys.matchMode === "tdm");
+  },
+
+  _localId() {
+    return NetSys.active ? NetSys.peerId : "local";
+  },
+
+  _newPlayer() {
+    return {
+      hunger: 100,
+      thirst: 100,
+      stamina: 100,
+      hp: 100,
+      inventory: { wood: 0, scrap: 0, cloth: 0, berries: 0, water: 0, herbs: 0, cannedFood: 0, fuelCan: 0 },
+      quest: null,
+      damageTimer: 1,
+    };
+  },
+
+  _ensurePlayer(id) {
+    if (!this.players[id]) this.players[id] = this._newPlayer();
+    return this.players[id];
+  },
+
+  localState() {
+    return this._ensurePlayer(this._localId());
+  },
+
+  reset() {
+    for (const item of this.loot) {
+      this.scene.remove(item.group);
+      Util.disposeGroup(item.group);
+    }
+    this.loot = [];
+    for (const structure of this.structures.slice()) this._removeStructure(structure);
+    this.structures = [];
+    this.players = {};
+    this._syncTimer = 0;
+    this._damageTimer = 0;
+    this._saveTimer = 0;
+    this._structureCounter = 0;
+    this._ensurePlayer(this._localId());
+    if (this.enabled()) this._createLoot();
+    this._loadPersistentState();
+    this.updateHud();
+  },
+
+  _storageKey() {
+    return "htmlshooter_survival_v1_" + Game.state.mapId + "_" + World.generationSeed;
+  },
+
+  _loadPersistentState() {
+    if (!this.enabled() || (NetSys.active && !NetSys.isHost) || typeof localStorage === "undefined") return;
+    try {
+      const raw = localStorage.getItem(this._storageKey());
+      if (!raw || raw.length > 200000) return;
+      const saved = JSON.parse(raw);
+      if (saved && saved.version === 1 && saved.state) {
+        const state = saved.state;
+        if (state.players && state.players.local) {
+          state.players = { [this._localId()]: state.players.local };
+          if (state.players[this._localId()].hp <= 0) state.players[this._localId()].hp = 100;
+        }
+        this.applyNetworkState(state);
+      }
+    } catch (error) {
+      console.warn("Survival-Speicher konnte nicht geladen werden:", error);
+    }
+  },
+
+  _savePersistentState() {
+    if (!this.enabled() || (NetSys.active && !NetSys.isHost) || typeof localStorage === "undefined") return;
+    try {
+      const state = this.networkState();
+      const local = this.localState();
+      const savedPlayer = Object.assign({}, local, {
+        inventory: Object.assign({}, local.inventory),
+        quest: local.quest && Object.assign({}, local.quest),
+        hp: local.hp > 0 ? local.hp : 100,
+      });
+      state.players = { local: savedPlayer };
+      localStorage.setItem(this._storageKey(), JSON.stringify({
+        version: 1,
+        state,
+      }));
+    } catch (error) {
+      console.warn("Survival-Speicher konnte nicht geschrieben werden:", error);
+    }
+  },
+
+  _createLoot() {
+    const zones = { supplyYard: [], depot: [], woodland: [], trail: [] };
+    for (const spot of World.pickupSpots) {
+      const sourceId = spot.source === "farm" ? "woodland"
+        : spot.source === "port" ? "supplyYard"
+          : spot.x < 0 ? (spot.z < 0 ? "supplyYard" : "woodland")
+            : (spot.z < 0 ? "depot" : "trail");
+      zones[sourceId].push(spot);
+    }
+    let index = 0;
+    for (const sourceId of Object.keys(SURVIVAL_SOURCES)) {
+      const source = SURVIVAL_SOURCES[sourceId];
+      for (const spot of zones[sourceId].slice(0, 8)) {
+        const kind = source.items[(index + Math.floor(World.generationSeed % source.items.length)) % source.items.length];
+        const amount = 1 + ((index + Math.floor(World.generationSeed / 7)) % 3);
+        const group = this._buildLoot(kind);
+        const y = World.heightAt(spot.x, spot.z);
+        group.position.set(spot.x, y + .55, spot.z);
+        this.scene.add(group);
+        this.loot.push({
+          id: "loot-" + index, kind, amount, source: source.name, x: spot.x, y, z: spot.z,
+          group, active: true, respawn: 0,
+        });
+        index++;
+      }
+    }
+  },
+
+  _buildLoot(kind) {
+    const group = new THREE.Group();
+    const colors = {
+      wood: 0x9a6b3f, scrap: 0x9da7a8, cloth: 0xc3bca5, berries: 0x8e3545,
+      water: 0x4ca9c4, herbs: 0x79a85b, cannedFood: 0xb98945, fuelCan: 0xd17a38,
+    };
+    const material = new THREE.MeshStandardMaterial({ color: colors[kind], roughness: .8, metalness: kind === "scrap" ? .55 : 0 });
+    const shape = kind === "berries"
+      ? new THREE.SphereGeometry(.24, 8, 6)
+      : new THREE.BoxGeometry(.48, .42, .38);
+    const bundle = new THREE.Mesh(shape, material);
+    bundle.position.y = .22;
+    bundle.castShadow = true;
+    group.add(bundle);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.42, .035, 6, 20),
+      new THREE.MeshBasicMaterial({ color: colors[kind], transparent: true, opacity: .8 }));
+    ring.rotation.x = Math.PI / 2;
+    group.add(ring);
+    return group;
+  },
+
+  _positionFor(id) {
+    if (!NetSys.active || id === NetSys.peerId) return Player.pos;
+    const peer = NetSys.peers[id];
+    if (!peer || performance.now() - peer.lastSeen > 5000) return null;
+    return peer.group.position;
+  },
+
+  inventoryUsage(inventory) {
+    let slots = 0, weight = 0;
+    for (const kind of Object.keys(SURVIVAL_ITEM_WEIGHT)) {
+      const count = inventory[kind] || 0;
+      slots += Math.ceil(count / this.STACK_SIZE);
+      weight += count * SURVIVAL_ITEM_WEIGHT[kind];
+    }
+    return { slots, weight };
+  },
+
+  canCarry(inventory, kind, amount) {
+    const next = Object.assign({}, inventory);
+    next[kind] = (next[kind] || 0) + amount;
+    const usage = this.inventoryUsage(next);
+    return usage.slots <= this.INVENTORY_SLOTS && usage.weight <= this.WEIGHT_LIMIT;
+  },
+
+  tickStamina(dt, sprinting, moving) {
+    if (!this.enabled()) return 100;
+    const state = this.localState();
+    if (sprinting && moving && state.stamina > 0) state.stamina = Math.max(0, state.stamina - dt * 25);
+    else state.stamina = Math.min(100, state.stamina + dt * (moving ? 10 : 18));
+    return state.stamina;
+  },
+
+  requestAction(action) {
+    if (!this.enabled() || !Game.state.started || Game.state.dead) return false;
+    if (NetSys.active && NetSys.connected && !NetSys.isHost) {
+      NetSys._send({ t: "survivalAction", action });
+      return true;
+    }
+    return this.handleAction(this._localId(), action);
+  },
+
+  handleNetworkAction(id, action) {
+    if (!this.enabled() || !NetSys.active || !NetSys.isHost
+        || typeof id !== "string" || id.length > 64) return false;
+    return this.handleAction(id, action);
+  },
+
+  handleAction(id, action) {
+    const allowed = ["loot", "eat", "drink", "bandage", "medkit", "filter", "build",
+      "buildStation", "buildStorage", "buildGate", "toggleGate", "storageStore", "storageTake",
+      "vehicleStore", "vehicleTake", "vehicleRefuel", "vehicleRepair", "quest"];
+    if (!allowed.includes(action)) return false;
+    const pos = this._positionFor(id);
+    if (!pos) return false;
+    const state = this._ensurePlayer(id);
+    let changed = false;
+    let message = "";
+    if (action === "loot") {
+      let nearest = null, best = 2.2 * 2.2;
+      for (const item of this.loot) {
+        if (!item.active) continue;
+        const dx = item.x - pos.x, dz = item.z - pos.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < best && Math.abs((pos.y || 0) - item.y) < 2.2) { nearest = item; best = d2; }
+      }
+      if (nearest) {
+        if (!this.canCarry(state.inventory, nearest.kind, nearest.amount)) {
+          if (id === this._localId()) UISys.toast("Inventar voll: maximal 12 Stapel / 30 kg");
+          return false;
+        }
+        nearest.active = false;
+        nearest.respawn = 55 + (nearest.x * 17 + nearest.z * 31 + World.generationSeed) % 35;
+        if (nearest.respawn < 55) nearest.respawn += 35;
+        nearest.group.visible = false;
+        state.inventory[nearest.kind] += nearest.amount;
+        if (state.quest && nearest.kind === state.quest.kind) {
+          state.quest.progress = Math.min(state.quest.required, state.quest.progress + nearest.amount);
+        }
+        message = nearest.source + ": " + SURVIVAL_ITEMS[nearest.kind] + " +" + nearest.amount;
+        changed = true;
+      }
+    } else if (action === "eat" && (state.inventory.cannedFood > 0 || state.inventory.berries > 0) && state.hunger < 100) {
+      const food = state.inventory.cannedFood > 0 ? "cannedFood" : "berries";
+      state.inventory[food]--;
+      state.hunger = Math.min(100, state.hunger + (food === "cannedFood" ? 48 : 32));
+      message = food === "cannedFood" ? "Dosenproviant gegessen" : "Beeren gegessen";
+      changed = true;
+    } else if (action === "drink" && state.inventory.water > 0 && state.thirst < 100) {
+      state.inventory.water--;
+      state.thirst = Math.min(100, state.thirst + 40);
+      message = "Wasser getrunken";
+      changed = true;
+    } else if (action === "bandage" && state.inventory.cloth >= 2 && state.hp < 100) {
+      state.inventory.cloth -= 2;
+      state.hp = Math.min(100, state.hp + 35);
+      if (id === this._localId()) Player.hp = state.hp;
+      message = "Feldverband hergestellt und angelegt";
+      changed = true;
+    } else if (action === "medkit" && state.inventory.cloth >= 1 && state.inventory.herbs >= 2 && state.hp < 100) {
+      state.inventory.cloth--;
+      state.inventory.herbs -= 2;
+      state.hp = Math.min(100, state.hp + 55);
+      if (id === this._localId()) Player.hp = state.hp;
+      message = "Kräuterumschlag hergestellt und angelegt";
+      changed = true;
+    } else if (action === "filter" && state.inventory.cloth >= 1 && state.inventory.wood >= 1 && state.thirst < 100) {
+      state.inventory.cloth--;
+      state.inventory.wood--;
+      state.thirst = Math.min(100, state.thirst + 45);
+      message = "Filterflasche hergestellt und benutzt";
+      changed = true;
+    } else if (action === "build" && state.inventory.wood >= 4 && state.inventory.scrap >= 2) {
+      if (this._placeBarrier(id)) {
+        state.inventory.wood -= 4;
+        state.inventory.scrap -= 2;
+        message = "Schutzwand errichtet";
+        changed = true;
+      } else if (id === this._localId()) {
+        UISys.toast("Hier ist kein Platz fuer eine Schutzwand");
+      }
+    } else if (action === "buildStation" && state.inventory.wood >= 6 && state.inventory.scrap >= 2) {
+      if (this._placeStructure(id, "bench")) {
+        state.inventory.wood -= 6; state.inventory.scrap -= 2;
+        message = "Werkbank errichtet"; changed = true;
+      }
+    } else if (action === "buildStorage" && state.inventory.wood >= 4 && state.inventory.scrap >= 1) {
+      if (this._placeStructure(id, "storage")) {
+        state.inventory.wood -= 4; state.inventory.scrap--;
+        message = "Lagerkiste errichtet"; changed = true;
+      }
+    } else if (action === "buildGate" && state.inventory.wood >= 5 && state.inventory.scrap >= 2) {
+      if (this._placeStructure(id, "gate")) {
+        state.inventory.wood -= 5; state.inventory.scrap -= 2;
+        message = "Tor errichtet"; changed = true;
+      }
+    } else if (action === "toggleGate") {
+      const gate = this._nearestStructure(pos, "gate");
+      if (gate) {
+        this._setStructureOpen(gate, !gate.opened);
+        message = gate.opened ? "Tor geoeffnet" : "Tor geschlossen";
+        changed = true;
+      }
+    } else if (action === "storageStore" || action === "storageTake") {
+      const storage = this._nearestStructure(pos, "storage");
+      if (storage) {
+        const source = action === "storageStore" ? state.inventory : storage.storage;
+        const target = action === "storageStore" ? storage.storage : state.inventory;
+        const kind = Object.keys(source).find(item => source[item] > 0
+          && (action === "storageStore"
+            ? ((target[item] || 0) < SURVIVAL_STRUCTURE_DEFS.storage.slots * this.STACK_SIZE
+              && ((target[item] || 0) % this.STACK_SIZE > 0
+                || this.storageSlots(storage) < SURVIVAL_STRUCTURE_DEFS.storage.slots))
+            : this.canCarry(target, item, Math.min(this.STACK_SIZE, source[item]))));
+        if (kind) {
+          const amount = Math.min(this.STACK_SIZE - ((target[kind] || 0) % this.STACK_SIZE), source[kind]);
+          source[kind] -= amount;
+          target[kind] = (target[kind] || 0) + amount;
+          if (!source[kind]) delete source[kind];
+          message = "Lager: " + SURVIVAL_ITEMS[kind] + " " + (action === "storageStore" ? "+" : "-") + amount;
+          changed = true;
+        }
+      }
+    } else if (action === "vehicleStore") {
+      const vehicle = this._nearVehicle(pos);
+      if (vehicle) {
+        const kinds = Object.keys(state.inventory);
+        const kind = kinds.find(item => state.inventory[item] > 0
+          && (vehicle.cargo[item] || 0) < vehicle.cargoSlots * this.STACK_SIZE
+          && ((vehicle.cargo[item] || 0) % this.STACK_SIZE > 0
+            || this.vehicleCargoSlots(vehicle) < vehicle.cargoSlots));
+        if (kind) {
+          const amount = Math.min(this.STACK_SIZE - ((vehicle.cargo[kind] || 0) % this.STACK_SIZE),
+            state.inventory[kind]);
+          state.inventory[kind] -= amount;
+          vehicle.cargo[kind] = (vehicle.cargo[kind] || 0) + amount;
+          message = "Fahrzeuglager: " + SURVIVAL_ITEMS[kind] + " +" + amount;
+          changed = true;
+        }
+      }
+    } else if (action === "vehicleTake") {
+      const vehicle = this._nearVehicle(pos);
+      if (vehicle) {
+        const kind = Object.keys(vehicle.cargo).find(item => vehicle.cargo[item] > 0);
+        if (kind && this.canCarry(state.inventory, kind, Math.min(this.STACK_SIZE, vehicle.cargo[kind]))) {
+          const amount = Math.min(this.STACK_SIZE, vehicle.cargo[kind]);
+          vehicle.cargo[kind] -= amount;
+          if (!vehicle.cargo[kind]) delete vehicle.cargo[kind];
+          state.inventory[kind] += amount;
+          message = "Fahrzeuglager: " + SURVIVAL_ITEMS[kind] + " -" + amount;
+          changed = true;
+        }
+      }
+    } else if (action === "vehicleRefuel" && state.inventory.fuelCan > 0) {
+      const vehicle = this._nearVehicle(pos);
+      if (vehicle && VehicleSys.refuel(vehicle, 40) > 0) {
+        state.inventory.fuelCan--;
+        message = "Fahrzeug mit Treibstoff versorgt";
+        changed = true;
+      }
+    } else if (action === "vehicleRepair" && state.inventory.scrap >= 2 && state.inventory.wood >= 1) {
+      const vehicle = this._nearVehicle(pos);
+      if (vehicle && VehicleSys.repair(vehicle, 55) > 0) {
+        state.inventory.scrap -= 2;
+        state.inventory.wood--;
+        message = "Fahrzeug mit Metallteilen und Holz repariert";
+        changed = true;
+      }
+    } else if (action === "quest" && World.inSafeZone(pos.x, pos.z)) {
+      if (!state.quest) {
+        state.quest = { kind: "herbs", required: 3, progress: 0 };
+        message = "Auftrag angenommen: Sammle 3 Heilkräuter";
+        changed = true;
+      } else if (state.quest.progress >= state.quest.required && this.canCarry(state.inventory, "cannedFood", 2)) {
+        state.inventory.cannedFood += 2;
+        state.quest = null;
+        message = "Auftrag abgeschlossen: 2 Dosenproviant erhalten";
+        changed = true;
+      } else if (id === this._localId()) {
+        UISys.toast("Auftrag: " + SURVIVAL_ITEMS[state.quest.kind] + " "
+          + state.quest.progress + "/" + state.quest.required);
+      }
+    }
+
+    if (changed) {
+      if (id === this._localId()) {
+        Player.hp = state.hp;
+        UISys.toast(message);
+      }
+      this.updateHud();
+      this._broadcastState();
+      this._savePersistentState();
+      if (action.startsWith("vehicle") && NetSys.active && NetSys.isHost) {
+        const vehicle = this._nearVehicle(pos);
+        if (vehicle) NetSys.sendVehicleState(vehicle);
+      }
+    } else if (id === this._localId()) {
+      UISys.toast(action === "loot" ? "Nichts zum Sammeln in Reichweite" : "Ressourcen fehlen oder Bedarf ist gedeckt");
+    }
+    return changed;
+  },
+
+  _placeBarrier(id) {
+    return this._placeStructure(id, "wall");
+  },
+
+  _placeStructure(id, type) {
+    const pos = this._positionFor(id);
+    const def = SURVIVAL_STRUCTURE_DEFS[type];
+    if (!pos || !def) return false;
+    const yaw = id === this._localId() ? Game.state.yaw : (NetSys.peers[id] ? NetSys.peers[id].tyaw - Math.PI : 0);
+    const x = Math.round(pos.x - Math.sin(yaw) * 3);
+    const z = Math.round(pos.z - Math.cos(yaw) * 3);
+    const y = World.heightAt(x, z);
+    const c = Math.abs(Math.cos(yaw)), s = Math.abs(Math.sin(yaw));
+    const halfX = def.width / 2 * c + def.depth / 2 * s;
+    const halfZ = def.width / 2 * s + def.depth / 2 * c;
+    const collider = { minX: x - halfX, maxX: x + halfX, minZ: z - halfZ,
+      maxZ: z + halfZ, minY: y, maxY: y + def.height };
+    for (const other of World.colliders) {
+      if (other.maxY !== undefined && other.maxY < y || other.minY !== undefined && other.minY > y + def.height) continue;
+      if (collider.minX < other.maxX && collider.maxX > other.minX
+          && collider.minZ < other.maxZ && collider.maxZ > other.minZ) return false;
+    }
+    const record = {
+      id: type + "-" + id + "-" + (++this._structureCounter), type, x, y, z, yaw,
+      hp: 100, opened: false, storage: {}, collider,
+      minimapRect: { x, z, w: def.width, d: def.depth, c: "#a18a69" },
+    };
+    this._createStructureModel(record);
+    this.structures.push(record);
+    this.scene.updateMatrixWorld(true);
+    return true;
+  },
+
+  _createStructureModel(record) {
+    const def = SURVIVAL_STRUCTURE_DEFS[record.type] || SURVIVAL_STRUCTURE_DEFS.wall;
+    record.group = new THREE.Group();
+    record.mesh = new THREE.Mesh(new THREE.BoxGeometry(def.width, def.height, def.depth),
+      new THREE.MeshStandardMaterial({ color: def.color, roughness: .9 }));
+    record.mesh.position.y = def.height / 2;
+    record.mesh.castShadow = true;
+    record.mesh.userData.structure = record;
+    record.group.add(record.mesh);
+    record.group.position.set(record.x, record.y, record.z);
+    record.group.rotation.y = record.yaw;
+    this.scene.add(record.group);
+    record.collider = this._structureCollider(record);
+    World.minimapRects.push(record.minimapRect);
+    this._setStructureOpen(record, record.type === "gate" && record.opened);
+  },
+
+  _structureCollider(record) {
+    const def = SURVIVAL_STRUCTURE_DEFS[record.type] || SURVIVAL_STRUCTURE_DEFS.wall;
+    const c = Math.abs(Math.cos(record.yaw)), s = Math.abs(Math.sin(record.yaw));
+    const halfX = def.width / 2 * c + def.depth / 2 * s;
+    const halfZ = def.width / 2 * s + def.depth / 2 * c;
+    return { minX: record.x - halfX, maxX: record.x + halfX,
+      minZ: record.z - halfZ, maxZ: record.z + halfZ,
+      minY: record.y, maxY: record.y + def.height };
+  },
+
+  _setStructureOpen(record, opened) {
+    const remove = (list, item) => {
+      const i = list.indexOf(item);
+      if (i >= 0) list.splice(i, 1);
+    };
+    remove(World.colliders, record.collider);
+    remove(World.blockers, record.mesh);
+    remove(World.shootTargets, record.mesh);
+    record.opened = opened;
+    record.mesh.visible = !opened;
+    if (!opened) {
+      World.colliders.push(record.collider);
+      World.blockers.push(record.mesh);
+      World.shootTargets.push(record.mesh);
+    }
+  },
+
+  _nearVehicle(pos) {
+    let nearest = null, best = 4 * 4;
+    for (const vehicle of VehicleSys.vehicles) {
+      const d2 = (vehicle.x - pos.x) ** 2 + (vehicle.z - pos.z) ** 2;
+      if (d2 < best) { nearest = vehicle; best = d2; }
+    }
+    return nearest;
+  },
+
+  vehicleCargoSlots(vehicle) {
+    return Object.values(vehicle.cargo).reduce((slots, amount) => slots + Math.ceil(amount / this.STACK_SIZE), 0);
+  },
+
+  storageSlots(storage) {
+    return Object.values(storage.storage).reduce((slots, amount) => slots + Math.ceil(amount / this.STACK_SIZE), 0);
+  },
+
+  _nearestStructure(pos, type) {
+    let nearest = null, best = 4 * 4;
+    for (const structure of this.structures) {
+      if (structure.type !== type) continue;
+      const d2 = (structure.x - pos.x) ** 2 + (structure.z - pos.z) ** 2;
+      if (d2 < best) { nearest = structure; best = d2; }
+    }
+    return nearest;
+  },
+
+  _removeStructure(record) {
+    this.scene.remove(record.group);
+    Util.disposeGroup(record.group);
+    const remove = (list, item) => {
+      const i = list.indexOf(item);
+      if (i >= 0) list.splice(i, 1);
+    };
+    remove(World.colliders, record.collider);
+    remove(World.blockers, record.mesh);
+    remove(World.shootTargets, record.mesh);
+    remove(World.minimapRects, record.minimapRect);
+  },
+
+  damageStructure(record, amount) {
+    if (!record || !this.structures.includes(record) || !Number.isFinite(amount) || amount <= 0
+        || (NetSys.active && !NetSys.isHost)) return false;
+    record.hp = Math.max(0, record.hp - Math.min(amount, 250));
+    if (record.hp <= 0) {
+      this._removeStructure(record);
+      this.structures.splice(this.structures.indexOf(record), 1);
+    } else {
+      this._updateStructureLook(record);
+    }
+    this._broadcastState();
+    this._savePersistentState();
+    return true;
+  },
+
+  _syncStructures(records) {
+    if (!Array.isArray(records)) return;
+    const validRecords = records.filter(r => r && typeof r.id === "string");
+    const known = new Set(validRecords.map(r => r.id));
+    for (const structure of this.structures.slice()) {
+      if (!known.has(structure.id)) {
+        this._removeStructure(structure);
+        this.structures.splice(this.structures.indexOf(structure), 1);
+      }
+    }
+    for (const r of validRecords) {
+      const type = r.type || "wall";
+      if (r.id.length > 80 || ![r.x, r.y, r.z, r.yaw].every(Number.isFinite)
+          || Math.abs(r.x) > World.HALF - 5 || Math.abs(r.z) > World.HALF - 5
+          || !Object.prototype.hasOwnProperty.call(SURVIVAL_STRUCTURE_DEFS, type)) continue;
+      const existing = this.structures.find(s => s.id === r.id);
+      if (existing) {
+        existing.hp = Number.isFinite(r.hp) ? Util.clamp(r.hp, 1, 100) : existing.hp;
+        if (existing.type !== type) continue;
+        if (existing.type === "gate") this._setStructureOpen(existing, r.opened === true);
+        if (existing.type === "storage" && r.storage && typeof r.storage === "object") {
+          existing.storage = this._sanitizeStorage(r.storage);
+        }
+        this._updateStructureLook(existing);
+        continue;
+      }
+      const record = { id: r.id, x: r.x, y: r.y, z: r.z, yaw: r.yaw,
+        type, opened: r.opened === true,
+        hp: Number.isFinite(r.hp) ? Util.clamp(r.hp, 1, 100) : 100,
+        storage: this._sanitizeStorage(r.storage || {}),
+        minimapRect: { x: r.x, z: r.z, w: SURVIVAL_STRUCTURE_DEFS[type].width,
+          d: SURVIVAL_STRUCTURE_DEFS[type].depth, c: "#a18a69" } };
+      this._createStructureModel(record);
+      this.structures.push(record);
+    }
+    this.scene.updateMatrixWorld(true);
+  },
+
+  _updateStructureLook(record) {
+    const def = SURVIVAL_STRUCTURE_DEFS[record.type] || SURVIVAL_STRUCTURE_DEFS.wall;
+    record.mesh.material.color.setHex(def.color).multiplyScalar(.45 + .55 * record.hp / 100);
+  },
+
+  _sanitizeStorage(storage) {
+    const safe = {};
+    for (const kind of Object.keys(SURVIVAL_ITEM_WEIGHT)) {
+      const amount = storage[kind];
+      if (Number.isInteger(amount) && amount > 0) safe[kind] = Math.min(amount, 999);
+    }
+    if (Object.values(safe).reduce((slots, amount) => slots + Math.ceil(amount / this.STACK_SIZE), 0)
+        > SURVIVAL_STRUCTURE_DEFS.storage.slots) return {};
+    return safe;
+  },
+
+  update(dt) {
+    if (!this.enabled() || !Game.state.started) return;
+    if (NetSys.active && !NetSys.isHost) {
+      this.updateHud();
+      return;
+    }
+    if (!NetSys.active && !Game.state.playing) return;
+
+    const ids = NetSys.active ? [NetSys.peerId, ...Object.keys(NetSys.peers)] : ["local"];
+    for (const id of ids) {
+      const state = this._ensurePlayer(id);
+      if (id === this._localId()) state.hp = Player.hp;
+      const pos = this._positionFor(id);
+      if (!pos) continue;
+      if (id !== this._localId()) {
+        const peer = NetSys.peers[id];
+        this.tickRemoteStamina(state, dt, !!(peer && peer.sprinting), !!(peer && peer.moving));
+      }
+      state.hunger = Math.max(0, state.hunger - dt * .075);
+      state.thirst = Math.max(0, state.thirst - dt * .13);
+      if (state.hunger <= 0 || state.thirst <= 0) {
+        state.damageTimer -= dt;
+        if (state.damageTimer <= 0) {
+          const damage = state.thirst <= 0 ? 3 : 1;
+          state.damageTimer = 1;
+          if (id === this._localId()) {
+            Player.damage(damage, null);
+            state.hp = Player.hp;
+          } else {
+            state.hp = Math.max(0, state.hp - damage);
+            NetSys.damagePlayer(id, damage, pos);
+          }
+        }
+      } else {
+        state.damageTimer = 1;
+      }
+    }
+
+    for (const item of this.loot) {
+      if (item.active) continue;
+      item.respawn -= dt;
+      if (item.respawn <= 0) {
+        item.active = true;
+        item.group.visible = true;
+      }
+    }
+
+    if (NetSys.active) {
+      this._syncTimer -= dt;
+      if (NetSys.isHost && this._syncTimer <= 0) {
+        this._syncTimer = .2;
+        this._broadcastState();
+      }
+    }
+    this._saveTimer -= dt;
+    if (this._saveTimer <= 0) {
+      this._saveTimer = 5;
+      this._savePersistentState();
+    }
+    this.updateHud();
+  },
+
+  tickRemoteStamina(state, dt, sprinting, moving) {
+    if (sprinting && moving && state.stamina > 0) state.stamina = Math.max(0, state.stamina - dt * 25);
+    else state.stamina = Math.min(100, state.stamina + dt * (moving ? 10 : 18));
+  },
+
+  _broadcastState() {
+    if (NetSys.active && NetSys.isHost) NetSys._send({ t: "survivalState", state: this.networkState() });
+  },
+
+  networkState() {
+    const players = {};
+    for (const id in this.players) {
+      const p = this.players[id];
+      players[id] = { hunger: p.hunger, thirst: p.thirst, stamina: p.stamina, hp: p.hp,
+        inventory: Object.assign({}, p.inventory), quest: p.quest && Object.assign({}, p.quest) };
+    }
+    return {
+      players,
+      activeLoot: this.loot.filter(item => item.active).map(item => item.id),
+      lootRespawn: this.loot.filter(item => !item.active).map(item => ({ id: item.id, seconds: item.respawn })),
+      structures: this.structures.map(s => ({ id: s.id, type: s.type, x: s.x, y: s.y, z: s.z,
+        yaw: s.yaw, hp: s.hp, opened: s.opened, storage: s.storage })),
+      dayTime: World.dayTime,
+      vehicles: VehicleSys.vehicles.map(v => ({
+        id: v.id, x: v.x, z: v.z, yaw: v.yaw, speed: v.speed, hp: v.hp,
+        disabled: v.disabled, driverId: v.driverId, fuel: v.fuel, cargo: v.cargo,
+      })),
+    };
+  },
+
+  applyNetworkState(snapshot) {
+    if (!snapshot || typeof snapshot !== "object" || !snapshot.players || typeof snapshot.players !== "object") return;
+    const players = {};
+    for (const id of Object.keys(snapshot.players).slice(0, 4)) {
+      const p = snapshot.players[id];
+      if (typeof id !== "string" || !p || !Number.isFinite(p.hunger) || !Number.isFinite(p.thirst)
+          || !p.inventory || typeof p.inventory !== "object") continue;
+      const next = this._newPlayer();
+      next.hunger = Util.clamp(p.hunger, 0, 100);
+      next.thirst = Util.clamp(p.thirst, 0, 100);
+      next.stamina = Number.isFinite(p.stamina) ? Util.clamp(p.stamina, 0, 100) : 100;
+      next.hp = Number.isFinite(p.hp) ? Util.clamp(p.hp, 0, 100) : 100;
+      for (const kind of Object.keys(next.inventory)) {
+        if (Number.isFinite(p.inventory[kind])) next.inventory[kind] = Util.clamp(Math.floor(p.inventory[kind]), 0, 999);
+      }
+      if (p.quest && p.quest.kind === "herbs" && Number.isInteger(p.quest.progress)) {
+        next.quest = { kind: "herbs", required: 3, progress: Util.clamp(p.quest.progress, 0, 3) };
+      }
+      players[id] = next;
+    }
+    this.players = players;
+    this._ensurePlayer(this._localId());
+    if (Array.isArray(snapshot.activeLoot)) {
+      const active = new Set(snapshot.activeLoot.filter(id => typeof id === "string"));
+      for (const item of this.loot) {
+        item.active = active.has(item.id);
+        item.group.visible = item.active;
+        item.respawn = 0;
+      }
+    }
+    if (Array.isArray(snapshot.lootRespawn)) {
+      for (const entry of snapshot.lootRespawn.slice(0, this.loot.length)) {
+        const item = this.loot.find(loot => loot.id === entry.id);
+        if (!item || item.active || !Number.isFinite(entry.seconds)) continue;
+        item.respawn = Util.clamp(entry.seconds, 0, 120);
+      }
+    }
+    this._syncStructures(snapshot.structures);
+    if (Number.isFinite(snapshot.dayTime)) World.dayTime = Util.clamp(snapshot.dayTime, 0, .999999);
+    if (Array.isArray(snapshot.vehicles)) {
+      for (const saved of snapshot.vehicles.slice(0, VehicleSys.vehicles.length)) {
+        if (!saved || !Number.isInteger(saved.id) || !VehicleSys.vehicles[saved.id]) continue;
+        const vehicle = VehicleSys.vehicles[saved.id];
+        if (![saved.x, saved.z, saved.yaw, saved.speed, saved.hp].every(Number.isFinite)) continue;
+        VehicleSys.applyNetworkState(Object.assign({}, saved, {
+          from: NetSys.isHost ? NetSys.peerId : "host",
+        }));
+      }
+    }
+    const local = this.localState();
+    if (Number.isFinite(local.hp) && Player.hp !== local.hp) {
+      Player.hp = local.hp;
+      UISys.updateHud();
+    }
+    this.updateHud();
+  },
+
+  notePlayerHp(id, hp) {
+    if (!NetSys.isHost || !Number.isFinite(hp)) return;
+    const state = this._ensurePlayer(id);
+    if (state.hp <= 0 && hp > 0) {
+      this.onRespawn(id);
+      return;
+    }
+    state.hp = Util.clamp(hp, 0, 100);
+  },
+
+  onRespawn(id) {
+    const state = this._ensurePlayer(id);
+    state.hunger = Math.max(state.hunger, 65);
+    state.thirst = Math.max(state.thirst, 65);
+    state.hp = 100;
+    state.damageTimer = 1;
+    this._broadcastState();
+  },
+
+  removePlayer(id) {
+    delete this.players[id];
+    this._broadcastState();
+  },
+
+  updateHud() {
+    const panel = document.getElementById("survivalPanel");
+    if (!panel) return;
+    panel.style.display = this.enabled() ? "block" : "none";
+    if (!this.enabled()) return;
+    const state = this.localState();
+    const hunger = document.getElementById("hungerBar");
+    const thirst = document.getElementById("thirstBar");
+    const stamina = document.getElementById("staminaBar");
+    const inventory = document.getElementById("survivalInventory");
+    const lootHint = document.getElementById("lootHint");
+    const questHint = document.getElementById("questHint");
+    const worldCycle = document.getElementById("worldCycle");
+    if (hunger) hunger.style.width = Math.round(state.hunger) + "%";
+    if (thirst) thirst.style.width = Math.round(state.thirst) + "%";
+    if (stamina) stamina.style.width = Math.round(state.stamina) + "%";
+    if (worldCycle) {
+      const hour = Math.floor((World.dayTime * 24 + 6) % 24);
+      worldCycle.textContent = (World.nightLevel > .5 ? "Nacht" : "Tag")
+        + " · " + String(hour).padStart(2, "0") + ":00 · Bedrohung "
+        + Math.round(World.nightLevel * 100) + "%";
+    }
+    if (questHint) {
+      questHint.textContent = state.quest
+        ? "Auftrag: Heilkräuter " + state.quest.progress + "/" + state.quest.required
+        : World.inSafeZone(Player.pos.x, Player.pos.z) ? "J: Auftrag am Waldlager annehmen/abgeben" : "";
+    }
+    if (inventory) inventory.textContent = Object.keys(SURVIVAL_ITEMS)
+      .map(kind => SURVIVAL_ITEMS[kind] + ": " + state.inventory[kind]).join("  ·  ");
+    const usage = this.inventoryUsage(state.inventory);
+    if (inventory) inventory.textContent += "  ·  " + usage.slots + "/" + this.INVENTORY_SLOTS
+      + " Stapel, " + usage.weight.toFixed(1) + "/" + this.WEIGHT_LIMIT + " kg";
+    if (lootHint) {
+      const pos = Player.pos;
+      let nearest = null, best = 3.2 * 3.2;
+      for (const item of this.loot) {
+        if (!item.active) continue;
+        const dx = item.x - pos.x, dz = item.z - pos.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < best && Math.abs(pos.y - item.y) < 2.2) { nearest = item; best = d2; }
+      }
+      const vehicle = this._nearVehicle(Player.pos);
+      const storage = this._nearestStructure(Player.pos, "storage");
+      const gate = this._nearestStructure(Player.pos, "gate");
+      lootHint.textContent = nearest
+        ? "F: " + nearest.source + " · " + SURVIVAL_ITEMS[nearest.kind] + " x" + nearest.amount
+        : storage ? "O: einlagern · P: entnehmen · Kistenlager "
+          + this.storageSlots(storage) + "/" + SURVIVAL_STRUCTURE_DEFS.storage.slots + " Stapel"
+          : gate ? "K: Tor öffnen/schließen"
+            : vehicle ? "O: einlagern · P: entnehmen · U: tanken · Y: reparieren"
+          : "12 Stapel · 30 kg · Stapelgroesse 6";
+    }
+  },
+};

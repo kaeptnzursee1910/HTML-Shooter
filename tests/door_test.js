@@ -37,7 +37,8 @@ global.addEventListener = () => {};
 global.requestAnimationFrame = () => 0;
 
 const files = ["vendor/three.min.js", "js/core.js", "js/audio.js", "js/effects.js",
-  "js/world.js", "js/weapons.js", "js/enemies.js", "js/vehicles.js", "js/player.js", "js/ui.js", "js/net.js"];
+  "js/world.js", "js/weapons.js", "js/enemies.js", "js/vehicles.js", "js/player.js",
+  "js/survival.js", "js/ui.js", "js/net.js"];
 let src = files.map(f => fs.readFileSync(f, "utf8")).join("\n;\n");
 src += `
 ;THREE.WebGLRenderer = function () { this.domElement = __makeCanvas(); this.shadowMap = {}; };

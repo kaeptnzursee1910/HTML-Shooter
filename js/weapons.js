@@ -436,6 +436,8 @@ const WeaponSys = {
         if (vehicle && (!NetSys.active || NetSys.isHost)) {
           VehicleSys.applyDamage(vehicle.id, def.dmg, NetSys.active ? NetSys.peerId : "local");
         }
+        const structure = worldHit.object.userData.structure;
+        if (structure && SurvivalSys.enabled()) SurvivalSys.damageStructure(structure, def.dmg);
         Effects.decal(endPoint, worldHit.face ? worldHit.face.normal.clone().transformDirection(worldHit.object.matrixWorld) : new THREE.Vector3(0, 1, 0));
         Effects.spawnBurst(endPoint, 0xbba98a, 5, 4);
       } else if (bestEnemy && bestDist <= terrainT) {

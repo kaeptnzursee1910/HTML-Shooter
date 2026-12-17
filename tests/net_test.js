@@ -31,7 +31,8 @@ function makeEl(id) {
 }
 
 const files = ["vendor/three.min.js", "js/core.js", "js/audio.js", "js/effects.js",
-  "js/world.js", "js/weapons.js", "js/enemies.js", "js/vehicles.js", "js/player.js", "js/ui.js", "js/net.js"];
+  "js/world.js", "js/weapons.js", "js/enemies.js", "js/vehicles.js", "js/player.js",
+  "js/survival.js", "js/ui.js", "js/net.js"];
 let src = files.map(f => fs.readFileSync(f, "utf8")).join("\n;\n");
 src += `
 ;THREE.WebGLRenderer = function () { this.domElement = __makeEl("canvas"); this.shadowMap = {}; };
@@ -41,7 +42,7 @@ THREE.WebGLRenderer.prototype.render = function(){};
 `;
 src += "\n;\n" + fs.readFileSync("js/main.js", "utf8");
 // top-level const sind nicht am Kontext-Objekt → explizit exportieren
-src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys };";
+src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys };";
 const script = new vm.Script(src, { filename: "game-bundle.js" });
 
 function makeInstance(name) {
@@ -209,15 +210,86 @@ pump();
 const hostVehicle = H.VehicleSys.vehicles[0], guestVehicle = G.VehicleSys.vehicles[0];
 check(G.Game.state.mapId === "openworld" && G.World.generationSeed === openSeed,
       "Open-World-Fahrzeugkarte übernimmt Host-Seed");
+const hostLoot = H.SurvivalSys.loot.find(item => item.active);
+const guestLoot = G.SurvivalSys.loot.find(item => item.id === hostLoot.id);
+check(!!guestLoot && hostLoot.kind === guestLoot.kind, "Survival-Beute wird mit dem Host-Seed identisch erzeugt");
+H.NetSys._onHello({ from: G.NetSys.peerId, name: "Gasti", k: 0, d: 0, re: true });
+pump();
+H.SurvivalSys.players[G.NetSys.peerId].stamina = 44;
+H.SurvivalSys._broadcastState(); pump();
+check(G.SurvivalSys.localState().stamina === 44, "Host-Ausdauer wird an den Gast synchronisiert");
+const remoteBeforeSprint = H.SurvivalSys.players[G.NetSys.peerId].stamina;
+G.Player.pos.x += 1;
+G.NetSys._send({
+  t: "st", x: G.Player.pos.x, y: G.Player.pos.y, z: G.Player.pos.z,
+  yaw: G.Game.state.yaw, pitch: 0, hp: G.Player.hp, w: G.WeaponSys.current, sprinting: true,
+});
+pump();
+H.SurvivalSys.update(1); pump();
+check(H.SurvivalSys.players[G.NetSys.peerId].stamina < remoteBeforeSprint,
+      "Host simuliert Ausdauerverbrauch aus dem synchronisierten Sprintzustand");
+G.Player.pos.set(guestLoot.x, guestLoot.y, guestLoot.z);
+G.NetSys._stateTimer = 0;
+G.Main.frame(); pump(); H.Main.frame(); pump();
+H.SurvivalSys.players[G.NetSys.peerId].inventory[hostLoot.kind] = 72;
+G.SurvivalSys.requestAction("loot"); pump();
+check(hostLoot.active, "Host weist Beute ab, wenn der Spieler sein Inventarlimit erreicht hat");
+H.SurvivalSys.players[G.NetSys.peerId].inventory[hostLoot.kind] = 0;
+const guestResourceCount = H.SurvivalSys.players[G.NetSys.peerId].inventory[hostLoot.kind];
+G.SurvivalSys.requestAction("loot");
+pump();
+check(!hostLoot.active && !guestLoot.active, "Host vergibt eine geteilte Beute nur einmal");
+check(H.SurvivalSys.players[G.NetSys.peerId].inventory[hostLoot.kind] === guestResourceCount + hostLoot.amount
+      && G.SurvivalSys.players[G.NetSys.peerId].inventory[hostLoot.kind] === guestResourceCount + hostLoot.amount,
+      "Hostautoritativer Beutegewinn wird an den Gast synchronisiert");
+hostLoot.respawn = .01;
+H.SurvivalSys._syncTimer = 0;
+H.SurvivalSys.update(.02); pump();
+check(hostLoot.active && guestLoot.active, "Hostgesteuerter Loot-Respawn wird synchronisiert");
+const hostGuestState = H.SurvivalSys.players[G.NetSys.peerId];
+hostGuestState.inventory.wood = 4; hostGuestState.inventory.scrap = 2;
+const openSpawn = G.World.MAPS.openworld.spawn;
+G.Player.pos.set(openSpawn.x, G.World.heightAt(openSpawn.x, openSpawn.z), openSpawn.z);
+G.Game.state.yaw = 0; G.NetSys._stateTimer = 0;
+G.Main.frame(); pump(); H.Main.frame(); pump();
+G.SurvivalSys.requestAction("build");
+pump();
+check(H.SurvivalSys.structures.length === 1 && G.SurvivalSys.structures.length === 1,
+      "Host platzierte Schutzwand wird bei allen Spielern synchronisiert");
+check(G.SurvivalSys.players[G.NetSys.peerId].inventory.wood === 0
+      && G.SurvivalSys.players[G.NetSys.peerId].inventory.scrap === 0,
+      "Host validiert und verbraucht Baumaterial beim Gast");
+const hostWall = H.SurvivalSys.structures[0];
+check(H.SurvivalSys.damageStructure(hostWall, 110), "Host wendet Basisschaden an");
+pump();
+check(H.SurvivalSys.structures.length === 0 && G.SurvivalSys.structures.length === 0,
+      "Zerstörte Basisbauteile verschwinden bei allen Teilnehmern");
+hostGuestState.inventory.wood = 4; hostGuestState.inventory.scrap = 1;
+G.NetSys._stateTimer = 0; G.Main.frame(); pump();
+G.SurvivalSys.requestAction("buildStorage"); pump();
+check(H.SurvivalSys.structures.some(s => s.type === "storage")
+      && G.SurvivalSys.structures.some(s => s.type === "storage"),
+      "Host verteilt den platzierten Kistenbau an Gäste");
+hostGuestState.inventory.wood = 6;
+H.SurvivalSys._broadcastState(); pump();
+G.SurvivalSys.requestAction("storageStore"); pump();
+check(H.SurvivalSys.structures.find(s => s.type === "storage").storage.wood === 6
+      && G.SurvivalSys.structures.find(s => s.type === "storage").storage.wood === 6,
+      "Host verwaltet Kisteninhalt und synchronisiert Einlagerung");
 hostVehicle.hp = 90;
+hostVehicle.fuel = 40;
+hostVehicle.cargo = { wood: 2 };
 H.NetSys._onVehicleState({
   from: G.NetSys.peerId, id: hostVehicle.id, x: hostVehicle.x, z: hostVehicle.z,
   yaw: hostVehicle.yaw, speed: 4, hp: hostVehicle.maxHp, disabled: false,
-  driverId: G.NetSys.peerId,
+  driverId: G.NetSys.peerId, fuel: 100, cargo: { wood: 999, scrap: 999 },
 });
 pump();
 check(hostVehicle.hp === 90 && guestVehicle.hp === 90,
       "Gast kann Fahrzeugschaden nicht zurücksetzen; Host-Zustand wird synchronisiert");
+check(hostVehicle.fuel === 40 && guestVehicle.fuel === 40
+      && hostVehicle.cargo.wood === 2 && guestVehicle.cargo.wood === 2,
+      "Host bewahrt Tank und Fahrzeuglager vor manipulierten Gastzuständen");
 hostVehicle.driverId = G2.NetSys.peerId;
 hostVehicle.speed = 9;
 H.NetSys._removePeer(G2.NetSys.peerId, false);

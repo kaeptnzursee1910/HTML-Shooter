@@ -93,6 +93,7 @@ const UISys = {
         this.el.modeValue.textContent = NetSys.active ? "FREI FÜR ALLE" : "";
       }
     }
+    if (typeof SurvivalSys !== "undefined") SurvivalSys.updateHud();
   },
 
   updateWeaponHud() {
