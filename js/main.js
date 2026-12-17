@@ -180,6 +180,7 @@ const Main = {
       NetSys.init();
       NetSys.join(document.getElementById("codeInput").value);
     });
+    document.getElementById("btnReconnect").addEventListener("click", () => NetSys.reconnect());
     // Direktverbindung ohne Broker (manuelles WebRTC-Signaling per Copy & Paste)
     document.getElementById("btnManualHost").addEventListener("click", () => NetSys.manualHost());
     document.getElementById("btnManualAccept").addEventListener("click", () => NetSys.manualAccept());

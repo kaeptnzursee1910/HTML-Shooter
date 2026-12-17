@@ -5,11 +5,11 @@
    Waffen-/Munitions-/Health-Pickups. */
 
 const WEAPON_DEFS = {
-  pistol:  { name: "Pistole",       dmg: 34,  rate: .19,  mag: 12, reload: 1.2, spread: .012,  auto: false, pellets: 1, reserveMax: Infinity, recoilKick: .5,  shakeAmt: .06 },
-  smg:     { name: "SMG",           dmg: 17,  rate: .078, mag: 32, reload: 1.7, spread: .042,  auto: true,  pellets: 1, reserveMax: 288,      recoilKick: .35, shakeAmt: .04 },
-  rifle:   { name: "Sturmgewehr",   dmg: 27,  rate: .115, mag: 24, reload: 1.9, spread: .022,  auto: true,  pellets: 1, reserveMax: 216,      recoilKick: .5,  shakeAmt: .07 },
-  shotgun: { name: "Schrotflinte",  dmg: 11,  rate: .8,   mag: 6,  reload: 2.3, spread: .085,  auto: false, pellets: 8, reserveMax: 48,       recoilKick: 1.2, shakeAmt: .16 },
-  sniper:  { name: "Scharfschütze", dmg: 130, rate: .7,  mag: 5,  reload: 2.6, spread: .0015, auto: false, pellets: 1, reserveMax: 40,       recoilKick: 1.5, shakeAmt: .2, zoomFov: 20 },
+  pistol:  { name: "Pistole",       dmg: 34,  rate: .19,  mag: 12, reload: 1.2, spread: .012,  range: 150, auto: false, pellets: 1, reserveMax: Infinity, recoilKick: .5,  shakeAmt: .06 },
+  smg:     { name: "SMG",           dmg: 17,  rate: .078, mag: 32, reload: 1.7, spread: .042,  range: 120, auto: true,  pellets: 1, reserveMax: 288,      recoilKick: .35, shakeAmt: .04 },
+  rifle:   { name: "Sturmgewehr",   dmg: 27,  rate: .115, mag: 24, reload: 1.9, spread: .022,  range: 220, auto: true,  pellets: 1, reserveMax: 216,      recoilKick: .5,  shakeAmt: .07 },
+  shotgun: { name: "Schrotflinte",  dmg: 11,  rate: .8,   mag: 6,  reload: 2.3, spread: .085,  range: 60,  auto: false, pellets: 8, reserveMax: 48,       recoilKick: 1.2, shakeAmt: .16 },
+  sniper:  { name: "Scharfschütze", dmg: 130, rate: .7,   mag: 5,  reload: 2.6, spread: .0015, range: 500, auto: false, pellets: 1, reserveMax: 40,       recoilKick: 1.5, shakeAmt: .2, zoomFov: 20 },
 };
 
 const WeaponSys = {
@@ -437,13 +437,17 @@ const WeaponSys = {
           VehicleSys.applyDamage(vehicle.id, def.dmg, NetSys.active ? NetSys.peerId : "local");
         }
         const structure = worldHit.object.userData.structure;
-        if (structure && SurvivalSys.enabled()) SurvivalSys.damageStructure(structure, def.dmg);
+        if (structure && SurvivalSys.enabled() && (!NetSys.active || NetSys.isHost)) {
+          SurvivalSys.damageStructure(structure, def.dmg);
+        }
         Effects.decal(endPoint, worldHit.face ? worldHit.face.normal.clone().transformDirection(worldHit.object.matrixWorld) : new THREE.Vector3(0, 1, 0));
         Effects.spawnBurst(endPoint, 0xbba98a, 5, 4);
       } else if (bestEnemy && bestDist <= terrainT) {
         // Gegner getroffen (Kopfschuss: doppelter Schaden)
         endPoint = bestPoint;
-        EnemySys.applyHit(bestEnemy, def.dmg * (bestHead ? 2 : 1), endPoint, bestHead);
+        if (!NetSys.active || NetSys.isHost) {
+          EnemySys.applyHit(bestEnemy, def.dmg * (bestHead ? 2 : 1), endPoint, bestHead);
+        }
       } else if (terrainT < Infinity) {
         // Einschlag in die Erde: Decal + Erdreich-Funk
         endPoint = cam.position.clone().addScaledVector(dir, terrainT);

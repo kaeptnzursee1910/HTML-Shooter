@@ -190,6 +190,7 @@ const SurvivalSys = {
 
   _positionFor(id) {
     if (!NetSys.active || id === NetSys.peerId) return Player.pos;
+    if (NetSys.isHost && NetSys._actors && NetSys._actors[id]) return NetSys._actors[id];
     const peer = NetSys.peers[id];
     if (!peer || performance.now() - peer.lastSeen > 5000) return null;
     return peer.group.position;
@@ -223,7 +224,7 @@ const SurvivalSys = {
   requestAction(action) {
     if (!this.enabled() || !Game.state.started || Game.state.dead) return false;
     if (NetSys.active && NetSys.connected && !NetSys.isHost) {
-      NetSys._send({ t: "survivalAction", action });
+      NetSys._send({ t: "survivalAction", action, seq: ++NetSys._actionSeq });
       return true;
     }
     return this.handleAction(this._localId(), action);

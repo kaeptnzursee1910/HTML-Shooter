@@ -106,7 +106,10 @@ const VehicleSys = {
     vehicle.aimOffset = Game.state.yaw - vehicle.yaw;
     Player.pos.set(vehicle.x, World.heightAt(vehicle.x, vehicle.z), vehicle.z);
     Player.onGround = true;
-    if (NetSys.active) NetSys.sendVehicleState(vehicle);
+    if (NetSys.active) {
+      if (NetSys.isHost) NetSys.sendVehicleState(vehicle);
+      else NetSys._send({ t: "vehicleIntent", action: "enter", id: vehicle.id });
+    }
     UISys.toast("Fahrzeug übernommen · WASD fahren · E aussteigen");
     return true;
   },
@@ -132,7 +135,10 @@ const VehicleSys = {
     v.driverId = null;
     v.speed = 0;
     this.driving = null;
-    if (NetSys.active) NetSys.sendVehicleState(v);
+    if (NetSys.active) {
+      if (NetSys.isHost) NetSys.sendVehicleState(v);
+      else NetSys._send({ t: "vehicleIntent", action: "exit", id: v.id });
+    }
     if (!force) UISys.toast("Fahrzeug verlassen");
     return true;
   },
@@ -166,7 +172,7 @@ const VehicleSys = {
       Game.camera.position.set(v.x, v.group.position.y + 1.55, v.z);
       Game.camera.rotation.set(Game.state.pitch, Game.state.yaw, 0);
       this._syncTimer -= dt;
-      if (NetSys.active && this._syncTimer <= 0) {
+      if (NetSys.active && NetSys.isHost && this._syncTimer <= 0) {
         this._syncTimer = .1;
         NetSys.sendVehicleState(v);
       }
@@ -187,6 +193,30 @@ const VehicleSys = {
     }
   },
 
+  simulateRemoteDriver(vehicle, dt, input) {
+    if (!vehicle || vehicle.disabled || vehicle.driverId == null) return false;
+    const throttle = input.throttle > .1 ? 1 : input.throttle < -.1 ? -1 : 0;
+    const acceleration = throttle > 0 ? 13 : throttle < 0 ? 8 : 0;
+    vehicle.speed += throttle * acceleration * dt;
+    if (!throttle) vehicle.speed *= Math.max(0, 1 - dt * 1.7);
+    vehicle.speed = Util.clamp(vehicle.speed, -7, 19);
+    if (Math.abs(vehicle.speed) > .3) vehicle.yaw -= input.steer * Math.sign(vehicle.speed) * dt * .72;
+    const oldX = vehicle.x, oldZ = vehicle.z;
+    const nx = vehicle.x - Math.sin(vehicle.yaw) * vehicle.speed * dt;
+    const nz = vehicle.z - Math.cos(vehicle.yaw) * vehicle.speed * dt;
+    const candidate = new THREE.Vector3(nx, World.heightAt(nx, nz), nz);
+    World.resolve(candidate, 1.15, 2.1);
+    this._resolveVehicle(candidate, vehicle);
+    if (Math.hypot(candidate.x - nx, candidate.z - nz) > 1.1) vehicle.speed *= -.18;
+    else { vehicle.x = candidate.x; vehicle.z = candidate.z; }
+    const distance = Math.hypot(vehicle.x - oldX, vehicle.z - oldZ);
+    vehicle.fuel = Math.max(0, vehicle.fuel - distance * .035);
+    if (vehicle.fuel <= 0) vehicle.speed = 0;
+    vehicle.group.position.set(vehicle.x, World.heightAt(vehicle.x, vehicle.z), vehicle.z);
+    vehicle.group.rotation.y = vehicle.yaw;
+    return true;
+  },
+
   resolvePlayer(pos) {
     for (const v of this.vehicles) {
       if (this.driving === v || v.disabled) continue;
@@ -198,14 +228,16 @@ const VehicleSys = {
     }
   },
 
-  applyNetworkState(state) {
+  applyNetworkState(state, force) {
     const v = this.vehicles[state.id];
     if (!v || ![state.x, state.z, state.yaw, state.speed, state.hp].every(Number.isFinite)
         || (state.driverId !== null && typeof state.driverId !== "string")) return false;
     if (Math.abs(state.x) > World.HALF - 3 || Math.abs(state.z) > World.HALF - 3) return false;
     if (NetSys.isHost && state.from !== NetSys.peerId
         && Math.hypot(state.x - v.x, state.z - v.z) > 7) return false;
-    if (this.driving === v) return true;
+    const wasDriving = this.driving === v;
+    if (wasDriving && !force) return true;
+    if (wasDriving && state.driverId !== NetSys.peerId) this.driving = null;
     v.x = state.x; v.z = state.z; v.yaw = state.yaw;
     v.speed = Util.clamp(state.speed, -7, 19); v.driverId = state.driverId || null;
     if (Number.isFinite(state.fuel)) v.fuel = Util.clamp(state.fuel, 0, v.maxFuel);
@@ -224,6 +256,10 @@ const VehicleSys = {
     v.group.position.set(v.x, World.heightAt(v.x, v.z), v.z);
     v.group.rotation.y = v.yaw;
     this.setNetworkDamage(v.id, state.hp, !!state.disabled);
+    if (wasDriving && force) {
+      Player.pos.set(v.x, v.group.position.y, v.z);
+      Game.camera.position.set(v.x, v.group.position.y + 1.55, v.z);
+    }
     return true;
   },
 
@@ -292,7 +328,8 @@ const VehicleSys = {
           const key = "player:" + id;
           const cd = v.cooldowns.get(key) || 0;
           if (cd > 0) { v.cooldowns.set(key, cd - dt); continue; }
-          if (Math.hypot(peer.group.position.x - v.x, peer.group.position.z - v.z) < 2.2) {
+          const actor = NetSys.isHost && NetSys._actors[id] ? NetSys._actors[id] : peer.group.position;
+          if (Math.hypot(actor.x - v.x, actor.z - v.z) < 2.2) {
             v.cooldowns.set(key, 1.2);
             NetSys.damagePlayer(id, Math.max(30, Math.abs(v.speed) * 4), v.group.position);
           }

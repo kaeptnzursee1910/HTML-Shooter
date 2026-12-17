@@ -74,15 +74,25 @@ function makeInstance(name) {
 
 /* Simulierter DataChannel: Nachrichten landen in einer Warteschlange */
 const queue = [];
+const netSim = { now: 0, latencyMs: 0, dropNext: 0, dropped: 0 };
 function dcPair() {
-  const a = { readyState: "open", peer: null, send(s) { queue.push([this.peer, s]); }, close() {} };
-  const b = { readyState: "open", peer: a, send(s) { queue.push([this.peer, s]); }, close() {} };
+  const send = function(s) {
+    if (netSim.dropNext > 0) { netSim.dropNext--; netSim.dropped++; return; }
+    queue.push([this.peer, s, netSim.now + netSim.latencyMs]);
+  };
+  const a = { readyState: "open", peer: null, send, close() { this.readyState = "closed"; if (this.onclose) this.onclose(); } };
+  const b = { readyState: "open", peer: a, send, close() { this.readyState = "closed"; if (this.onclose) this.onclose(); } };
   a.peer = b;
   return [a, b];
 }
-function pump() {
-  let n = 0;
-  while (queue.length && n++ < 5000) { const [dc, s] = queue.shift(); if (dc.onmessage) dc.onmessage({ data: s }); }
+function pump(advanceMs) {
+  netSim.now += advanceMs || 0;
+  let n = 0, at = queue.findIndex(item => item[2] <= netSim.now);
+  while (at >= 0 && n++ < 5000) {
+    const [dc, s] = queue.splice(at, 1)[0];
+    if (dc.readyState === "open" && dc.onmessage) dc.onmessage({ data: s });
+    at = queue.findIndex(item => item[2] <= netSim.now);
+  }
 }
 
 let failures = 0;
@@ -90,6 +100,29 @@ const check = (c, msg) => { if (!c) { failures++; console.log("FAIL:", msg); } e
 
 const H = makeInstance("Hosti");
 const G = makeInstance("Gasti");
+const requestSurvival = action => {
+  H.NetSys._lastActionAt[G.NetSys.peerId] = Date.now() - 1000;
+  G.SurvivalSys.requestAction(action);
+  pump();
+};
+const fireAtGuest = (wid, ignoreWorld = false) => {
+  const actor = H.NetSys._actors[G.NetSys.peerId];
+  const origin = new H.Game.camera.position.constructor(
+    H.Player.pos.x, H.Player.pos.y + H.Player.EYE, H.Player.pos.z);
+  const direction = new H.Game.camera.position.constructor(
+    actor.x - origin.x, actor.y + .92 - origin.y, actor.z - origin.z).normalize();
+  const targets = H.World.shootTargets;
+  if (ignoreWorld) H.World.shootTargets = [];
+  try {
+    H.NetSys._authoritativeShot(H.NetSys.peerId, {
+      wid, origin: [origin.x, origin.y, origin.z],
+      direction: [direction.x, direction.y, direction.z],
+    });
+    pump();
+  } finally {
+    if (ignoreWorld) H.World.shootTargets = targets;
+  }
+};
 H.Main.selectMap("alps");
 check(G.Game.state.mapId === "stadt", "Gast startet auf eigener Karte (stadt)");
 
@@ -105,12 +138,60 @@ pump();
 check(G.Game.state.mapId === "alps", "Map-Sync: Gast lädt die Host-Karte (alps)");
 check(Number.isInteger(H.World.generationSeed) && G.World.generationSeed === H.World.generationSeed,
       "Host und Gast übernehmen denselben Welt-Seed");
+check(G.NetSys._lastSnapshotSeq > 0 && H.NetSys._actors[G.NetSys.peerId],
+      "Join erhält vollständigen versionierten Zustand und Host-Actor");
+check(G.NetSys.hostId === H.NetSys.peerId && G.NetSys.worldSeed === H.World.generationSeed,
+      "Host-Handshake bindet Version, Karte, Seed und Simulationsrate");
+const validHostId = G.NetSys.hostId, validMapId = G.Game.state.mapId;
+const sendGuestMessage = G.NetSys._send;
+let snapshotRequest = null;
+G.NetSys._send = message => { snapshotRequest = message; };
+G.NetSys._onCfg({ from: "oldhost", map: "stadt", mode: "ffa", seed: 1,
+  pv: 1, wv: 1, rules: 1, simHz: 30 });
+G.NetSys._send = sendGuestMessage;
+check(snapshotRequest && snapshotRequest.t === "requestSnapshot"
+      && G.NetSys.hostId === validHostId && G.Game.state.mapId === validMapId,
+      "Gast fordert bei inkompatibler Protokollversion einen Snapshot an");
+const incompatibleStatus = G.els.netStatus.textContent;
+G.NetSys._onFullSnapshot({ state: { pv: 1, wv: 1, rules: 1, map: "stadt", seed: 1, players: [] } });
+check(G.Game.state.mapId === validMapId && G.els.netStatus.textContent !== incompatibleStatus,
+      "Inkompatibler vollständiger Snapshot wird abgewiesen");
 check(JSON.stringify(H.World.colliders.map(c => [c.minX, c.maxX, c.minZ, c.maxZ]))
       === JSON.stringify(G.World.colliders.map(c => [c.minX, c.maxX, c.minZ, c.maxZ])),
       "Host und Gast generieren identische Kartenkollisionen");
 check(H.NetSys.nameOf(G.NetSys.peerId) === "Gasti", "Host kennt den Gastnamen");
 check(G.NetSys.nameOf(H.NetSys.peerId) === "Hosti", "Gast kennt den Hostnamen");
 check(H.Game.state.mode === "mp" && G.Game.state.mode === "mp", "Beide im MP-Modus");
+
+// Feste Eingabesequenzen: verspätete und verlorene Eingaben dürfen den Hostzustand nicht zurücksetzen.
+const inputActor = H.NetSys._actors[G.NetSys.peerId];
+const lastInputBeforeFaults = H.NetSys._lastInputSeq[G.NetSys.peerId] || 0;
+const sendInput = (seq, z) => {
+  G.NetSys._inputSeq = Math.max(G.NetSys._inputSeq, seq);
+  G.NetSys._send({
+    t: "input", seq, clientTs: Date.now(), x: 0, z, yaw: G.Game.state.yaw, pitch: 0,
+    sprint: false, jump: false, vehicle: null, throttle: z, steer: 0, w: "pistol",
+  });
+};
+netSim.latencyMs = 180;
+sendInput(lastInputBeforeFaults + 1, 1);
+pump();
+check((H.NetSys._lastInputSeq[G.NetSys.peerId] || 0) === lastInputBeforeFaults,
+      "Verzögerte Eingabe wartet, statt vorzeitig simuliert zu werden");
+pump(180);
+check(H.NetSys._lastInputSeq[G.NetSys.peerId] === lastInputBeforeFaults + 1,
+      "Verzögerte Eingabe wird bei Ankunft sequenziert verarbeitet");
+netSim.latencyMs = 0;
+const lastAfterLag = H.NetSys._lastInputSeq[G.NetSys.peerId];
+netSim.dropNext = 1;
+sendInput(lastAfterLag + 1, -1);
+pump();
+check(netSim.dropped === 1 && H.NetSys._lastInputSeq[G.NetSys.peerId] === lastAfterLag,
+      "Simulierter Paketverlust ändert keinen autoritativen Zustand");
+sendInput(lastAfterLag, -1);
+pump();
+check(H.NetSys._lastInputSeq[G.NetSys.peerId] === lastAfterLag,
+      "Host verwirft doppelte und veraltete Eingabesequenzen");
 
 for (const X of [H, G]) X.Game.state.playing = true;
 for (let i = 0; i < 20; i++) { H.Main.frame(); G.Main.frame(); pump(); }
@@ -136,12 +217,15 @@ for (const radius of [12, 20, 30, 45, 60, 80, 100]) {
   }
   if (placed) break;
 }
+Object.assign(H.NetSys._actors[G.NetSys.peerId], {
+  x: G.Player.pos.x, y: G.Player.pos.y, z: G.Player.pos.z, hp: G.Player.hp,
+  input: { x: 0, z: 0, yaw: G.Game.state.yaw, pitch: 0, sprint: false,
+    jump: false, vehicle: null, throttle: 0, steer: 0, w: "pistol" },
+});
 G.Main.frame(); H.Main.frame(); pump();
-const o = H.Game.camera.position.clone();
-const target = G.Game.camera.position.clone(); target.y -= .3;      // Körper
-const dir = target.sub(o).normalize();
-H.NetSys.notifyShot("sniper", o, dir);
-pump();
+fireAtGuest("sniper");
+check(G.Player.hp === 100, "Host verwirft Schüsse, die von Weltgeometrie blockiert werden");
+fireAtGuest("sniper", true);
 check(G.Player.hp <= 0 && G.Game.state.dead, "Gast wird vom Scharfschützen getroffen und stirbt");
 const me = H.NetSys.stats[H.NetSys.peerId], him = H.NetSys.stats[G.NetSys.peerId];
 check(me.k === 1 && him.d === 1, "Host-Rangliste: 1 Kill / Gast 1 Tod");
@@ -163,12 +247,11 @@ check(avH.group.visible, "Avatar des Gasts nach Respawn wieder sichtbar");
 
 // Pause schützt nicht
 G.Player.pos.set(sp.x, G.World.heightAt(sp.x, sp.z), sp.z);
+Object.assign(H.NetSys._actors[G.NetSys.peerId], { x: G.Player.pos.x, y: G.Player.pos.y, z: G.Player.pos.z });
 G.Main.frame();
-H.NetSys.notifyShot("pistol", H.Game.camera.position.clone(),
-  G.Game.camera.position.clone().sub(H.Game.camera.position).normalize());
 G.Game.state.playing = false;
 const hpBefore = G.Player.hp;
-pump();
+fireAtGuest("pistol", true);
 check(G.Player.hp < hpBefore, "Schaden auch im Pausenmenü (kein Esc-Schutz)");
 
 G.Game.state.playing = true;
@@ -206,10 +289,15 @@ const openSeed = 0x5eed1234;
 H.NetSys.worldSeed = openSeed;
 H.Main.selectMap("openworld", openSeed);
 H.NetSys._sendCfg();
+H.NetSys._sendFullSnapshot();
 pump();
 const hostVehicle = H.VehicleSys.vehicles[0], guestVehicle = G.VehicleSys.vehicles[0];
 check(G.Game.state.mapId === "openworld" && G.World.generationSeed === openSeed,
       "Open-World-Fahrzeugkarte übernimmt Host-Seed");
+hostVehicle.hp = 74; hostVehicle.fuel = 38; hostVehicle.cargo = { wood: 3 };
+H.NetSys._sendFullSnapshot(); pump();
+check(guestVehicle.hp === 74 && guestVehicle.fuel === 38 && guestVehicle.cargo.wood === 3,
+      "Vollständiger Join-Snapshot enthält den autoritativen Fahrzeugzustand");
 const hostLoot = H.SurvivalSys.loot.find(item => item.active);
 const guestLoot = G.SurvivalSys.loot.find(item => item.id === hostLoot.id);
 check(!!guestLoot && hostLoot.kind === guestLoot.kind, "Survival-Beute wird mit dem Host-Seed identisch erzeugt");
@@ -219,25 +307,25 @@ H.SurvivalSys.players[G.NetSys.peerId].stamina = 44;
 H.SurvivalSys._broadcastState(); pump();
 check(G.SurvivalSys.localState().stamina === 44, "Host-Ausdauer wird an den Gast synchronisiert");
 const remoteBeforeSprint = H.SurvivalSys.players[G.NetSys.peerId].stamina;
-G.Player.pos.x += 1;
+G.NetSys._inputSeq = Math.max(G.NetSys._inputSeq, H.NetSys._lastInputSeq[G.NetSys.peerId] || 0) + 1;
 G.NetSys._send({
-  t: "st", x: G.Player.pos.x, y: G.Player.pos.y, z: G.Player.pos.z,
-  yaw: G.Game.state.yaw, pitch: 0, hp: G.Player.hp, w: G.WeaponSys.current, sprinting: true,
+  t: "input", seq: G.NetSys._inputSeq, clientTs: Date.now(), x: 0, z: 1,
+  yaw: G.Game.state.yaw, pitch: 0, sprint: true, jump: false, vehicle: null,
+  throttle: 1, steer: 0, w: "pistol",
 });
 pump();
-H.SurvivalSys.update(1); pump();
+H.NetSys._setAvatarTarget(G.NetSys.peerId, H.NetSys._actors[G.NetSys.peerId]);
+H.SurvivalSys.update(.2); pump();
 check(H.SurvivalSys.players[G.NetSys.peerId].stamina < remoteBeforeSprint,
-      "Host simuliert Ausdauerverbrauch aus dem synchronisierten Sprintzustand");
+      "Host simuliert Ausdauerverbrauch aus der validierten Eingabe");
 G.Player.pos.set(guestLoot.x, guestLoot.y, guestLoot.z);
-G.NetSys._stateTimer = 0;
-G.Main.frame(); pump(); H.Main.frame(); pump();
+Object.assign(H.NetSys._actors[G.NetSys.peerId], { x: guestLoot.x, y: guestLoot.y, z: guestLoot.z });
 H.SurvivalSys.players[G.NetSys.peerId].inventory[hostLoot.kind] = 72;
-G.SurvivalSys.requestAction("loot"); pump();
+requestSurvival("loot");
 check(hostLoot.active, "Host weist Beute ab, wenn der Spieler sein Inventarlimit erreicht hat");
 H.SurvivalSys.players[G.NetSys.peerId].inventory[hostLoot.kind] = 0;
 const guestResourceCount = H.SurvivalSys.players[G.NetSys.peerId].inventory[hostLoot.kind];
-G.SurvivalSys.requestAction("loot");
-pump();
+requestSurvival("loot");
 check(!hostLoot.active && !guestLoot.active, "Host vergibt eine geteilte Beute nur einmal");
 check(H.SurvivalSys.players[G.NetSys.peerId].inventory[hostLoot.kind] === guestResourceCount + hostLoot.amount
       && G.SurvivalSys.players[G.NetSys.peerId].inventory[hostLoot.kind] === guestResourceCount + hostLoot.amount,
@@ -250,10 +338,9 @@ const hostGuestState = H.SurvivalSys.players[G.NetSys.peerId];
 hostGuestState.inventory.wood = 4; hostGuestState.inventory.scrap = 2;
 const openSpawn = G.World.MAPS.openworld.spawn;
 G.Player.pos.set(openSpawn.x, G.World.heightAt(openSpawn.x, openSpawn.z), openSpawn.z);
-G.Game.state.yaw = 0; G.NetSys._stateTimer = 0;
-G.Main.frame(); pump(); H.Main.frame(); pump();
-G.SurvivalSys.requestAction("build");
-pump();
+Object.assign(H.NetSys._actors[G.NetSys.peerId], { x: openSpawn.x, y: G.Player.pos.y, z: openSpawn.z });
+G.Game.state.yaw = 0;
+requestSurvival("build");
 check(H.SurvivalSys.structures.length === 1 && G.SurvivalSys.structures.length === 1,
       "Host platzierte Schutzwand wird bei allen Spielern synchronisiert");
 check(G.SurvivalSys.players[G.NetSys.peerId].inventory.wood === 0
@@ -265,28 +352,29 @@ pump();
 check(H.SurvivalSys.structures.length === 0 && G.SurvivalSys.structures.length === 0,
       "Zerstörte Basisbauteile verschwinden bei allen Teilnehmern");
 hostGuestState.inventory.wood = 4; hostGuestState.inventory.scrap = 1;
-G.NetSys._stateTimer = 0; G.Main.frame(); pump();
-G.SurvivalSys.requestAction("buildStorage"); pump();
+H.NetSys._lastActionAt[G.NetSys.peerId] = Date.now() - 1000;
+requestSurvival("buildStorage");
 check(H.SurvivalSys.structures.some(s => s.type === "storage")
       && G.SurvivalSys.structures.some(s => s.type === "storage"),
       "Host verteilt den platzierten Kistenbau an Gäste");
 hostGuestState.inventory.wood = 6;
 H.SurvivalSys._broadcastState(); pump();
-G.SurvivalSys.requestAction("storageStore"); pump();
+requestSurvival("storageStore");
 check(H.SurvivalSys.structures.find(s => s.type === "storage").storage.wood === 6
       && G.SurvivalSys.structures.find(s => s.type === "storage").storage.wood === 6,
       "Host verwaltet Kisteninhalt und synchronisiert Einlagerung");
 hostVehicle.hp = 90;
 hostVehicle.fuel = 40;
 hostVehicle.cargo = { wood: 2 };
-H.NetSys._onVehicleState({
-  from: G.NetSys.peerId, id: hostVehicle.id, x: hostVehicle.x, z: hostVehicle.z,
+H.NetSys._sendSnapshot(); pump();
+G.NetSys._send({
+  t: "vehicle", id: hostVehicle.id, x: hostVehicle.x, z: hostVehicle.z,
   yaw: hostVehicle.yaw, speed: 4, hp: hostVehicle.maxHp, disabled: false,
   driverId: G.NetSys.peerId, fuel: 100, cargo: { wood: 999, scrap: 999 },
 });
 pump();
 check(hostVehicle.hp === 90 && guestVehicle.hp === 90,
-      "Gast kann Fahrzeugschaden nicht zurücksetzen; Host-Zustand wird synchronisiert");
+      "Host-Snapshot synchronisiert Fahrzeugschaden; Gastzustand wird verworfen");
 check(hostVehicle.fuel === 40 && guestVehicle.fuel === 40
       && hostVehicle.cargo.wood === 2 && guestVehicle.cargo.wood === 2,
       "Host bewahrt Tank und Fahrzeuglager vor manipulierten Gastzuständen");
@@ -297,10 +385,52 @@ check(hostVehicle.driverId === null && hostVehicle.speed === 0,
       "Fahrzeug wird nach Verbindungsabbruch des Fahrers freigegeben");
 
 // Gast verlässt das Spiel
-dcH.onclose();
+G.NetSys._lastPongAt = 0;
+G.NetSys._send({ t: "ping", ts: Date.now() });
 pump();
-check(!H.NetSys.peers[G.NetSys.peerId] && !H.NetSys.stats[G.NetSys.peerId], "Host entfernt den Gast nach Verbindungsende");
+check(G.NetSys._lastPongAt > 0 && H.NetSys._lastSeenAt[G.NetSys.peerId] > 0,
+      "Heartbeat aktualisiert Host-Liveness und erhält Pong");
+H.NetSys._lastSeenAt[G.NetSys.peerId] = Date.now() - 16000;
+H.NetSys.update(.05);
+pump();
+dcG.close();
+check(!H.NetSys.peers[G.NetSys.peerId] && H.NetSys._actors[G.NetSys.peerId].disconnectedAt,
+      "Heartbeat-Timeout entfernt den Avatar, hält aber Rejoin-Zustand vor");
 check(!G2.NetSys.peers[G.NetSys.peerId], "Andere Gäste entfernen den Avatar ebenfalls");
+
+const retainedWood = H.SurvivalSys.players[G.NetSys.peerId].inventory.wood;
+const [reDcH, reDcG] = dcPair();
+H.NetSys._wireDataChannel(reDcH, "guest1");
+G.NetSys._wireDataChannel(reDcG, "host");
+reDcH.onopen(); reDcG.onopen(); pump();
+check(!H.NetSys._actors[G.NetSys.peerId].disconnectedAt
+      && H.SurvivalSys.players[G.NetSys.peerId].inventory.wood === retainedWood,
+      "Rejoin innerhalb des Grace-Fensters stellt den autoritativen Spielerzustand wieder her");
+check(G.NetSys._lastSnapshotSeq > 0 && G.Game.state.mapId === H.Game.state.mapId,
+      "Rejoin synchronisiert erneut vollständigen Welt- und Spielstand");
+const snapshotSeq = G.NetSys._lastSnapshotSeq;
+G.Player.pos.set(2, G.World.heightAt(2, 4), 4);
+const correctedPosition = G.Player.pos.z * .35 + 3 * .65;
+G.NetSys._onSnapshot({ seq: snapshotSeq + 1, players: [{
+  id: G.NetSys.peerId, x: 2, y: G.World.heightAt(2, 3), z: 3,
+  yaw: 0, pitch: 0, hp: 100, ack: G.NetSys._inputSeq,
+}] });
+check(Math.abs(G.Player.pos.z - correctedPosition) < .001,
+      "Sequenzierter Host-Snapshot reconciliert lokale Position weich");
+G.NetSys._onSnapshot({ seq: snapshotSeq, players: [{
+  id: G.NetSys.peerId, x: 100, y: 0, z: 100, yaw: 0, pitch: 0, hp: 100,
+}] });
+check(G.NetSys._lastSnapshotSeq === snapshotSeq + 1
+      && Math.abs(G.Player.pos.z - correctedPosition) < .001,
+      "Doppelte und veraltete Host-Snapshots werden verworfen");
+reDcH.close();
+reDcG.close();
+H.NetSys._actors[G.NetSys.peerId].disconnectedAt = Date.now() - 31000;
+H.NetSys._simulateRemoteActors(1 / 30);
+pump();
+check(!H.NetSys._actors[G.NetSys.peerId] && !H.SurvivalSys.players[G.NetSys.peerId],
+      "Abgelaufene Rejoin-Frist entfernt den reservierten autoritativen Spieler");
+check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an übrige Gäste verteilt");
 
 console.log(failures === 0 ? "NET_OK" : "NET_FAIL (" + failures + ")");
 process.exit(failures === 0 ? 0 : 1);

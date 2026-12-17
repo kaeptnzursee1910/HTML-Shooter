@@ -1,17 +1,17 @@
 # Multiplayer-Plan
 
-## Ausgangslage (Abgleich vom 09.12.2026)
+## Historischer Ausgangsstand
 
-- **GitHub-Repo `kaeptnzursee1910/HTML-Shooter`:** leer – keine Commits, keine Branches.
-  Basis ist damit der lokale Stand (`D:\OneDrive\...\HTML-Shooter`), der selbst noch **kein Git-Repo** ist.
-- **Vorhandener Multiplayer (`js/net.js`, ~540 Zeilen):**
+- Die folgenden Notizen beschreiben den Stand vor dem Multiplayer-Ausbau und sind keine aktuelle Bestandsaufnahme.
+- Das damalige GitHub-Repo war leer; Basis war ein lokaler Stand ohne Git-Verlauf.
+- Der damalige Multiplayer (`js/net.js`, ~540 Zeilen) verwendete:
   - WebRTC-DataChannels, Stern-Topologie (Host leitet an alle Gäste weiter).
   - Signaling wahlweise über öffentliche MQTT-Broker (4-stelliger Raumcode) oder per Copy-&-Paste (ohne Dritte).
   - Protokoll: `st` Zustand (15 Hz), `sh` Schuss, `hi` Trefferbestätigung, `ping/pong`.
   - Treffer werden **beim Opfer** geprüft (Hitscan gegen Welt und eigenen Körper).
   - Avatare: Gegnermodell, umgefärbt, Nametag = zufällige ID; Respawn nach 3 s.
 
-## Lücken im aktuellen Stand
+## Lücken im damaligen Stand
 
 | # | Lücke | Folge |
 |---|---|---|
@@ -28,6 +28,8 @@
 | 11 | Kein automatischer Test für das Netzprotokoll | Regressionen fallen erst im Browser auf |
 
 ## Vorgehen
+
+Die folgenden Phasen 0–4 dokumentieren den ursprünglichen Umsetzungsplan. Der aktuelle Protokollstand und die neueren Arbeitsergebnisse stehen im Abschnitt „Aktueller Multiplayer-Stand“ weiter unten.
 
 ### Phase 0 – Repo aufsetzen ✅ erledigt
 1. `git init` im Projektordner, `.gitignore` (Debug-Dateien `_dbg.js`, `tests/_debug_tower.js`, `.claude/`).
@@ -62,14 +64,14 @@
   Map-Sync, Treffer → Kill → Scoreboard, Respawn, Pickup-Vergabe.
 - README und PROJECT_STATE.md aktualisieren.
 
-## Bewusst nicht in diesem Plan
-**Autoritativer Spielserver** (Node.js + WebSocket, z. B. auf Fly.io/Render/VPS): verhindert Cheats und
-trägt mehr Spieler, erfordert aber, dass Bewegung/Treffer serverseitig gerechnet werden – deutlich größerer Umbau.
-Sinnvoll erst, wenn Ranglisten öffentlich werden oder mehr als ~6 Spieler pro Runde geplant sind.
+## Aktueller Multiplayer-Stand
 
-Lokale `localStorage`-Persistenz ersetzt diesen Server nicht: Fortschritt ist an den Browser des Host-Spielers gebunden und wird nicht zwischen Host-Instanzen oder Geräten geteilt. WebRTC bleibt browser-/NAT-abhängig; die Headless-DataChannel-Tests belegen Protokollzustände, aber keine reale Verbindung über das Internet.
+- **Hostautorität:** Gäste senden Bewegungs-/Fahrzeugabsichten mit Sequenznummern. Der Host simuliert Gast-Actors, prüft Schussrichtung und Treffer gegen Actor und Welt und entscheidet Survival-Aktionen, Ressourcen-Loot, Inventargrenzen, Bauen und Fahrzeugzustand. Normale Waffen-/Munitions-Pickups bleiben weiterhin lokale Spielmechanik.
+- **Takt und Reconciliation:** Die Hostsimulation läuft mit festem 30-Hz-Schritt; Zustände werden alle 1/15 s als nummerierte, zeitgestempelte Snapshots übertragen. Gäste verwerfen veraltete Sequenzen, gleichen bestätigte Eingaben ab und interpolieren kleine Positionsabweichungen bzw. korrigieren größere.
+- **Kompatibilität und Join:** Protokollversion 2 sowie Welt-/Regelversion 1 werden geprüft. Hostkarte und Seed bestimmen die deterministische Welt. Vollständige Join-/Rejoin-Snapshots enthalten Spieler, Rangliste, Survival-Zustand, Fahrzeuge und gegebenenfalls Koop-Gegner.
+- **Verbindung:** Ein Ping läuft alle 2 s; nach 15 s ohne Gastnachricht bereinigt der Host die Verbindung und hält den autoritativen Spielerzustand 30 s für einen Rejoin. Der Gast kann Code-Räume über die Schaltfläche „Erneut verbinden“ erneut betreten; Copy-&-Paste erfordert einen neuen manuellen Signaling-Austausch. STUN/TURN wird über `window.HTMLShooterIceServers` konfiguriert; es gibt keine bereitgestellte TURN-Infrastruktur oder Zugangsdaten.
+- **Validierung:** `node tests/net_test.js` simuliert Sequenzen, Verzögerung, Anwendungsnachrichten-Verlust, Snapshot-Korrektur, inkompatible/volle Join-Situationen, Hosttreffer, Loot/Bau/Fahrzeuge, Heartbeat, Disconnect, Rejoin und Ablauf der Grace-Frist. Diese Tests ersetzen keine Browser-/NAT-Prüfung mit zwei bis vier getrennten Geräten; das Verfahren und die Grenzen stehen in `README.md`.
 
-## Offene Entscheidungen
-1. Darf ich Phase 0 ausführen (Git-Init, erster Commit, **Push** auf GitHub)?
-2. Phase 3 mit Supabase – ja oder vorerst nur TURN?
-3. Team-Deathmatch gleich mit oder später?
+## Weiterhin geltende Grenzen
+
+Der Host ist ein Browser und damit sowohl Vertrauensanker als auch einzelner Fehlerpunkt; es gibt keinen dedizierten, unabhängig autoritativen Spielserver. Der Host kann die Runde beenden, und lokale Persistenz liegt nur in dessen Browser. WebRTC hängt von NAT/Firewall und ICE ab; TURN muss von Betreibern selbst bereitgestellt werden. Öffentliche MQTT-Broker bleiben ein externer Signaling-Abhängigkeitspunkt für Code-Räume. Headless-DataChannel-Tests belegen nicht, dass Verbindungen zwischen beliebigen Internetzugängen funktionieren.

@@ -66,7 +66,29 @@ Alle vier Karten haben zusätzliche, begehbare Deckungsriegel und versetzte Durc
 - **Multiplayer (P2P, optional, bis zu 4 Spieler):** Im Startmenü „Multiplayer (P2P)“ – zwei Verbindungswege:
   - **4-stelliger Code:** Host erstellt einen Code, Gast gibt ihn ein; der Handshake läuft über öffentliche MQTT-Broker (anonym).
   - **Direktverbindung ohne Broker:** Reines WebRTC per Copy-&-Paste – Host erzeugt einen Verbindungscode, Gast antwortet mit einem Antwort-Code; danach keine dritten Dienste mehr.
-  In beiden Fällen laufen die Spieldaten **direkt zwischen den Browsern** (WebRTC DataChannel); bei bis zu drei Gästen vermittelt der Host Spieler-, Fahrzeug- und Botzustände. Der Host bestimmt Karte, Modus und Welt-Seed; Gäste übernehmen alles automatisch. **Open-World-Koop + PvP** kombiniert host-simulierte Gegner mit Spieler-gegen-Spieler-Kämpfen und Fahrzeugen. Beute respawnt hostgesteuert; Ressourcen, Inventargrenzen, Ausdauer, Bedürfnisse, Basisbauteile, Queststatus und Fahrzeuge werden vom Host verwaltet und synchronisiert. **Team-Deathmatch** behält taktische Arenen, Teams, fortlaufende Respawns und Team-Killwertung. Mitspieler erscheinen als animierte Avatare; Schüsse werden per Hitscan geprüft. Abschüsse landen im Kill-Feed, **Tab** zeigt die Rangliste; Tod → Respawn nach 3 s. Es gibt keinen dedizierten Server; Erreichbarkeit hängt von Browser-P2P, NAT und dem gewählten Signalisierungsweg ab. Der Singleplayer bleibt vollständig offline.
+  In beiden Fällen laufen die Spieldaten **direkt zwischen den Browsern** (WebRTC DataChannel); bei bis zu drei Gästen vermittelt der Host Spieler-, Fahrzeug- und Botzustände. Der Host bestimmt Karte, Modus und Welt-Seed; Gäste übernehmen alles automatisch. **Open-World-Koop + PvP** kombiniert host-simulierte Gegner mit Spieler-gegen-Spieler-Kämpfen und Fahrzeugen. Beute respawnt hostgesteuert; Ressourcen, Inventargrenzen, Ausdauer, Bedürfnisse, Basisbauteile, Queststatus und Fahrzeuge werden vom Host verwaltet und synchronisiert. **Team-Deathmatch** behält taktische Arenen, Teams, fortlaufende Respawns und Team-Killwertung. Mitspieler erscheinen als animierte Avatare; Schüsse werden hostautoritativ per Hitscan geprüft. Abschüsse landen im Kill-Feed, **Tab** zeigt die Rangliste; Tod → Respawn nach 3 s. Es gibt keinen dedizierten Server; Erreichbarkeit hängt von Browser-P2P, NAT und dem gewählten Signalisierungsweg ab. Der Singleplayer bleibt vollständig offline.
+
+### Multiplayer-Protokoll und Browser-Test
+
+Das Datenprotokoll ist Version **2** (Welt-/Regelversion **1**). Gäste senden sequenzierte Eingaben; der Host simuliert ihre Bewegung mit **30 Hz** und sendet nummerierte, zeitgestempelte Zustands-Snapshots mit **15 Hz**. Gäste gleichen bestätigte Eingaben ab und korrigieren ihre lokale Vorhersage anhand der Snapshots. Treffer, Survival-Loot, Überleben, Bauen und Fahrzeugzustand werden vom Host entschieden. Ein neuer Beitritt oder Rejoin synchronisiert Version, Karte, Seed, Spieler, Rangliste, Survival-Zustand, Fahrzeuge und gegebenenfalls Koop-Gegner. Inkompatible Protokoll-/Weltversionen werden gemeldet; ein ungültiger vollständiger Snapshot wird nicht angewendet.
+
+Der Heartbeat läuft alle 2 Sekunden. Nach 15 Sekunden ohne Nachricht trennt der Host einen Gast; dessen Spielstand bleibt 30 Sekunden für einen Rejoin erhalten. Im Code-Raum kann der Gast über **Erneut verbinden** neu beitreten. Bei Copy-&-Paste-Verbindungen muss nach einem Abbruch ein neuer Verbindungscode ausgetauscht werden. Das ist hostautoritatives P2P, kein unabhängiger Server: Der Host-Browser ist die Instanz, der die Gäste vertrauen, und ist zugleich ein einzelner Fehlerpunkt. Lokale Persistenz ist nicht zwischen Hosts/Geräten geteilt.
+
+Standardmäßig werden öffentliche Google-STUN-Server verwendet. Eine eigene TURN-Konfiguration kann vor dem Laden der Spielskripte eingebunden werden:
+
+```html
+<script>
+window.HTMLShooterIceServers = [{
+  urls: ["turn:turn.example.net:3478?transport=udp", "turn:turn.example.net:3478?transport=tcp"],
+  username: "<kurzlebiger-benutzername>",
+  credential: "<kurzlebige-kennung>"
+}];
+</script>
+```
+
+`turn.example.net` und die Zugangsdaten sind Platzhalter; das Projekt stellt keinen TURN-Dienst bereit. TURN muss selbst gehostet oder bei einem Anbieter eingerichtet werden. Da eine statische Browser-App ihre Konfiguration offenlegt, keine dauerhaften TURN-Geheimnisse einchecken; kurzlebige Zugangsdaten verwenden. TURN dient als Relay, wenn direkte ICE-Verbindungen scheitern, und ersetzt weder den Signalisierungsweg noch einen dedizierten Spielserver.
+
+Für einen echten Mehrgeräte-Test die statische App über HTTPS bereitstellen und auf zwei bis vier separaten PCs/Browsertabs öffnen. Den Raumcode- oder Copy-&-Paste-Verbindungsweg verwenden, die vom Host gewählte Karte und denselben Seed prüfen, dann Bewegung, Treffer, Loot-Aufnahme, Bauen und Fahrzeugzustand zwischen den Clients vergleichen. Während eines Tests einen Client kurz trennen und innerhalb von 30 Sekunden erneut verbinden; zusätzlich mit vier Spielern testen, dass ein fünfter abgewiesen wird. Diese manuelle Prüfung ist nötig: Headless-Tests simulieren DataChannels und können keine reale WebRTC-/NAT-/TURN-Erreichbarkeit nachweisen.
 
 ## Projektstruktur
 
@@ -83,7 +105,7 @@ js/vehicles.js      – Open-World-Fahrzeuge und Fahrzeugschaden
 js/player.js        – Bewegung, Schaden
 js/survival.js      – Open-World-Beute, Inventar, Bedürfnisse, Crafting, Schutzwände
 js/ui.js            – HUD, Menüs, Einstellungen
-js/net.js           – Multiplayer P2P (WebRTC + MQTT-Signaling, 4-stelliger Code)
+js/net.js           – Multiplayer P2P, autoritative Simulation und Protokollversionierung
 js/main.js          – Setup, Eingaben, Hauptschleife
 tests/smoke_test.js – Headless-Test (node tests/smoke_test.js)
 tests/door_test.js    – Begehbarkeit + Treppe/Balkon (node tests/door_test.js)
@@ -97,10 +119,10 @@ tests/net_test.js     – Multiplayer-Sync, Respawn und Spielerlimit (node tests
 node tests/smoke_test.js   # Gameplay-Smoke-Test (endet mit SMOKE_OK)
 node tests/door_test.js    # Prüft, dass alle Gebäude begehbar sind (DOOR_OK)
 node tests/tower_test.js  # Prüft Treppen und Etagen der Downtown-Türme (TOWER_OK)
-node tests/net_test.js    # Prüft simulierte Multiplayer-Verbindungen (NET_OK)
+node tests/net_test.js    # Prüft Autorität, Sequenzen, Join, Lag/Verlust und Reconnect (NET_OK)
 ```
 
-Die Tests laden das Spiel headless (DOM-Stubs), bauen die Welt und simulieren Gameplay: Laufen, alle Waffen feuern/nachladen, Gegner-KI, Pickups, Abschüsse, Tod + Neustart, Geländehöhe (Spawn/Grundstücke flach, Hügel vorhanden, Spieler/Gegner folgen der Höhe) sowie Kugel-Blockade (Wand/Decke/Dach stoppen, Geschossübergang geschlossen, Balkontür frei). Survival-Regressionen prüfen Beute, Inventar, Rezepte und Bedürfnis-Schaden; der Netztest prüft hostautoritatives Loot und Sync. Weitere Prüfungen decken Turmwege, Karten-Seed, Spielerlimit, Respawns, Koop-Gegner und Fahrzeuge ab. Multiplayer-Tests verwenden simulierte DataChannels; eine Browser-Verbindung zwischen echten Geräten ist damit nicht nachgewiesen.
+Die Tests laden das Spiel headless (DOM-Stubs), bauen die Welt und simulieren Gameplay: Laufen, alle Waffen feuern/nachladen, Gegner-KI, Pickups, Abschüsse, Tod + Neustart, Geländehöhe (Spawn/Grundstücke flach, Hügel vorhanden, Spieler/Gegner folgen der Höhe) sowie Kugel-Blockade (Wand/Decke/Dach stoppen, Geschossübergang geschlossen, Balkontür frei). Survival-Regressionen prüfen Beute, Inventar, Rezepte und Bedürfnis-Schaden. Der Netztest prüft hostautoritatives Schießen, Loot, Bauen und Fahrzeuge, Protokoll-/Seed-Handshake, Snapshot-Korrektur, simulierte Verzögerung/Paketverluste, Heartbeat, Disconnect, Rejoin und Ablauf der Rejoin-Frist. Der Paketverlust ist ein simulierter Anwendungsnachrichten-Verlust und kein Modell des tatsächlichen Browser-/Netzwerkverhaltens.
 
 `door_test.js` läuft **durch jede Haustür** des dynamisch gelesenen Gebäude-Verzeichnisses (`World.buildings`, Türseite je Haus beachtet), steigt die Treppe eines zweistöckigen Hauses bis ins Obergeschoss und prüft, dass der Balkon begehbar ist und das Geländer hält.
 

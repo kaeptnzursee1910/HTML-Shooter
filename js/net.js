@@ -25,6 +25,10 @@ const NET_BROKERS = [
   "wss://broker.hivemq.com:8884/mqtt",
   "wss://broker.emqx.io:8084/mqtt",
 ];
+const NET_PROTOCOL_VERSION = 2;
+const NET_WORLD_VERSION = 1;
+const NET_SIM_HZ = 30;
+const NET_SNAPSHOT_HZ = 15;
 
 const NetSys = {
   active: false,          // MP-Sitzung läuft
@@ -41,6 +45,11 @@ const NetSys = {
   _pc: null, _dc: null, _guests: [],       // Host: eine DC pro Gast
   _pcs: {}, _pendingIce: [], _pendingIceByPeer: {},
   _stateTimer: 0, _pingTimer: 0, _respawnTimer: 0, _botSyncTimer: 0,
+  _inputTimer: 0, _snapshotTimer: 0, _fixedAccumulator: 0,
+  _inputSeq: 0, _snapshotSeq: 0, _serverTick: 0, _lastSnapshotSeq: 0, _shotSeq: 0,
+  _lastHostMessageAt: 0, _lastPingAt: 0, _lastPongAt: 0,
+  _lastSeenAt: {},   _lastInputSeq: {}, _actors: {}, _inputHistory: [], _actionSeq: 0,
+  _actionSeqByPeer: {}, _lastActionAt: {}, _lastShotAt: {}, _reconnectTimer: 0,
   peers: {},                                 // id -> {group, parts, tx,tz,tyaw, hp, lastSeen}
   stats: {},                                 // id -> {name, k, d}  (inkl. eigener Eintrag)
   name: "",
@@ -81,7 +90,27 @@ const NetSys = {
   _manualTimeout: 0,
 
   _rtcConfig() {
-    return { iceServers: [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }] };
+    const iceServers = [
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" },
+    ];
+    const configured = typeof window !== "undefined" && Array.isArray(window.HTMLShooterIceServers)
+      ? window.HTMLShooterIceServers : [];
+    for (const server of configured.slice(0, 8)) {
+      if (!server || typeof server !== "object") continue;
+      const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
+      if (!urls.length || urls.length > 4 || urls.some(url =>
+        typeof url !== "string" || !/^(stun|stuns|turn|turns):/i.test(url) || url.length > 256)) continue;
+      const entry = { urls: urls.slice() };
+      if (server.username != null || server.credential != null) {
+        if (typeof server.username !== "string" || typeof server.credential !== "string"
+            || server.username.length > 256 || server.credential.length > 512) continue;
+        entry.username = server.username;
+        entry.credential = server.credential;
+      }
+      iceServers.push(entry);
+    }
+    return { iceServers };
   },
 
   // Base64 für Unicode-sichere Codes (SDP ist ASCII, aber sicherheitshalber)
@@ -292,7 +321,10 @@ const NetSys = {
     // Signaling-Nachrichten; alles andere (ping/pong …) ist Spieldaten-Traffic
     switch (m.t) {
       case "join": case "offer": case "answer": case "ice": break;   // unten behandelt
-      default: this._onGameMsg(m, m.from); return;
+      case "full":
+        if (m.to === this.peerId) this._setStatus("Der Raum ist voll (max. 4 Spieler).");
+        return;
+      default: return;
     }
 
     if (this.isHost && m.t === "join" && !this._guests.find(g => g.id === m.from)) {
@@ -370,7 +402,7 @@ const NetSys = {
         delete this._pcs[guestId];
         delete this._pendingIceByPeer[guestId];
         this.connected = this._guests.length > 0;
-        if (guest.pid) { this._send({ t: "bye", id: guest.pid }); this._removePeer(guest.pid, true); }
+        if (guest.pid) this._markPeerDisconnected(guest.pid);
         this._setStatus(this.connected ? "Ein Mitspieler hat das Spiel verlassen." : "Alle Mitspieler haben das Spiel verlassen.");
       } else {
         this.connected = false;
@@ -383,12 +415,26 @@ const NetSys = {
     dc.onmessage = (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
       if (!m || typeof m !== "object" || typeof m.from !== "string" || m.from === this.peerId) return;
-      if (this.isHost && !guest.pid) guest.pid = m.from;      // DataChannel ↔ Spieler-ID
-      // Host leitet Nachrichten an alle anderen Gäste weiter (Star-Topologie)
-      if (this.isHost) {
-        for (const g of this._guests) {
-          if (g.id !== guestId && g.dc.readyState === "open") g.dc.send(ev.data);
+      if (m.v !== NET_PROTOCOL_VERSION) {
+        if (this.isHost && m.t === "hello" && guest.dc.readyState === "open") {
+          guest.dc.send(JSON.stringify({ t: "incompatible", to: m.from, from: this.peerId,
+            v: NET_PROTOCOL_VERSION }));
         }
+        return;
+      }
+      if (this.isHost) {
+        if (!guest.pid) {
+          if (m.t !== "hello" || m.from.length > 32 || !/^[a-z0-9_-]+$/i.test(m.from)) return;
+          guest.pid = m.from;
+          this._lastSeenAt = this._lastSeenAt || {};
+          this._lastSeenAt[guest.pid] = Date.now();
+        }
+        if (m.from !== guest.pid || ![
+          "hello", "input", "shotReq", "survivalAction", "vehicleIntent",
+          "requestSnapshot", "ping", "pong",
+        ].includes(m.t)) return;
+        this._lastSeenAt = this._lastSeenAt || {};
+        this._lastSeenAt[guest.pid] = Date.now();
       }
       this._onGameMsg(m, guestId);
     };
@@ -396,12 +442,58 @@ const NetSys = {
 
   _send(obj) {
     obj.from = this.peerId;
+    obj.v = NET_PROTOCOL_VERSION;
     const s = JSON.stringify(obj);
     if (this.isHost) {
       for (const g of this._guests) if (g.dc.readyState === "open") g.dc.send(s);
     } else if (this._dc && this._dc.readyState === "open") {
       this._dc.send(s);
     }
+  },
+
+  _sendToPeer(id, obj) {
+    if (!this.isHost) return false;
+    const guest = this._guests.find(item => item.pid === id && item.dc.readyState === "open");
+    if (!guest) return false;
+    obj.from = this.peerId;
+    obj.v = NET_PROTOCOL_VERSION;
+    guest.dc.send(JSON.stringify(obj));
+    return true;
+  },
+
+  _markPeerDisconnected(id) {
+    const actor = this._actors[id];
+    if (actor) {
+      actor.disconnectedAt = Date.now();
+      actor.input = Object.assign({}, actor.input, { x: 0, z: 0, sprint: false, jump: false, throttle: 0, steer: 0 });
+      for (const vehicle of VehicleSys.vehicles) {
+        if (vehicle.driverId !== id) continue;
+        vehicle.driverId = null; vehicle.speed = 0;
+        this.sendVehicleState(vehicle);
+      }
+    }
+    this._send({ t: "peerLeft", id });
+    this._removePeer(id, false);
+    this._sendSnapshot();
+  },
+
+  reconnect() {
+    if (this.isHost || !this.code || !/^\d{4}$/.test(this.code)) {
+      this._setStatus("Automatische Neuverbindung ist nur für Code-Räume verfügbar.");
+      return false;
+    }
+    try { if (this._dc) this._dc.close(); } catch (e) {}
+    for (const pc of Object.values(this._pcs)) { try { pc.close(); } catch (e) {} }
+    try { if (this._ws) this._ws.close(); } catch (e) {}
+    this._pcs = {};
+    this._dc = null;
+    this.connected = false;
+    this._lastSnapshotSeq = 0;
+    this._inputHistory = [];
+    this._lastPongAt = Date.now();
+    this._lastHostMessageAt = Date.now();
+    this.join(this.code);
+    return true;
   },
 
   /* ================= Spieldaten ================= */
@@ -421,6 +513,20 @@ const NetSys = {
       if (typeof Main !== "undefined") Main.selectMap(mapId, this.worldSeed);
     }
     this.stats = {};
+    this._actors = {};
+    this._lastInputSeq = {};
+    this._actionSeqByPeer = {};
+    this._inputHistory = [];
+    this._inputSeq = 0;
+    this._shotSeq = 0;
+    this._snapshotSeq = 0;
+    this._lastSnapshotSeq = 0;
+    this._serverTick = 0;
+    this._fixedAccumulator = 0;
+    this._inputTimer = 0;
+    this._snapshotTimer = 0;
+    this._lastPongAt = Date.now();
+    this._lastHostMessageAt = Date.now();
     this.stats[this.peerId] = { name: this.name, k: 0, d: 0, team: this.matchMode === "tdm" && this.isHost ? "red" : null };
     Game.state.mode = "mp";
     Game.state.playing = true;
@@ -446,6 +552,7 @@ const NetSys = {
   },
 
   endSession() {
+    if (this.isHost && this.active) this._send({ t: "bye", id: this.peerId });
     this.active = false;
     Game.state.mode = "single";
     for (const id in this.peers) { Game.scene.remove(this.peers[id].group); Util.disposeGroup(this.peers[id].group); }
@@ -467,28 +574,57 @@ const NetSys = {
   update(dt) {
     if (!this.active || !this.connected) return;
 
-    this._stateTimer -= dt;
-    if (this._stateTimer <= 0) {
-      this._stateTimer = 1 / 15;
-      this._send({
-        t: "st",
-        x: +Player.pos.x.toFixed(2), y: +Player.pos.y.toFixed(2), z: +Player.pos.z.toFixed(2),
-        yaw: +Game.state.yaw.toFixed(3), pitch: +Game.state.pitch.toFixed(3),
-        hp: Player.hp, w: WeaponSys.current, sprinting: !!Game.state.sprinting,
-      });
+    if (this.isHost) {
+      this._fixedAccumulator = Math.min(this._fixedAccumulator + dt, .25);
+      const step = 1 / NET_SIM_HZ;
+      while (this._fixedAccumulator >= step) {
+        this._fixedAccumulator -= step;
+        this._serverTick++;
+        this._simulateRemoteActors(step);
+      }
+      this._snapshotTimer -= dt;
+      if (this._snapshotTimer <= 0) {
+        this._snapshotTimer += 1 / NET_SNAPSHOT_HZ;
+        this._sendSnapshot();
+      }
+    } else {
+      this._inputTimer += dt;
+      const step = 1 / NET_SIM_HZ;
+      let sent = 0;
+      while (this._inputTimer >= step && sent++ < 3) {
+        this._inputTimer -= step;
+        this._sendInput();
+      }
+      if (Date.now() - Math.max(this._lastPongAt, this._lastHostMessageAt) > 12000) {
+        if (this.connected) {
+          this.connected = false;
+          this._setStatus("Host nicht erreichbar. Erneut verbinden oder Raumcode neu eingeben.");
+          UISys.toast("Verbindung zum Host verloren");
+        }
+      }
     }
 
     this._pingTimer -= dt;
     if (this._pingTimer <= 0) {
       this._pingTimer = 2;
+      this._lastPingAt = Date.now();
       this._send({ t: "ping", ts: Date.now() });
+    }
+
+    if (this.isHost) {
+      const now = Date.now();
+      for (const guest of this._guests.slice()) {
+        if (!guest.pid || now - (this._lastSeenAt[guest.pid] || now) <= 15000) continue;
+        this._setStatus(this.nameOf(guest.pid) + " reagiert nicht – Verbindung wird bereinigt.");
+        try { guest.dc.close(); } catch (e) {}
+      }
     }
 
     // Avatare interpolieren, animieren + veraltete Peers entfernen
     const now = performance.now();
     for (const id in this.peers) {
       const p = this.peers[id];
-      if (now - p.lastSeen > 10000) { this._removePeer(id, false); continue; }
+      if (now - p.lastSeen > 15000) { this._removePeer(id, false); continue; }
       this._animateAvatar(p, dt);
     }
     if (this._sbVisible) this._renderScoreboard();
@@ -496,7 +632,10 @@ const NetSys = {
     // Respawn im MP-Modus (statt Game Over)
     if (this._respawnTimer > 0) {
       this._respawnTimer -= dt;
-      if (this._respawnTimer <= 0) this.respawn();
+      if (this._respawnTimer <= 0) {
+        this._respawnTimer = 0;
+        if (this.isHost) this.respawn();
+      }
     }
     if (this.isHost && this.matchMode === "coop") {
       this._botSyncTimer -= dt;
@@ -507,25 +646,449 @@ const NetSys = {
     }
   },
 
-  /* ---------- Schuss melden (wird von WeaponSys.fire aufgerufen) ---------- */
+  _captureInput() {
+    const keys = Game.keys || {};
+    return {
+      x: (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0),
+      z: (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0),
+      yaw: Game.state.yaw, pitch: Game.state.pitch,
+      sprint: !!(keys.ShiftLeft || keys.ShiftRight),
+      jump: !!keys.Space,
+      vehicle: VehicleSys.driving ? VehicleSys.driving.id : null,
+      throttle: (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0),
+      steer: (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0),
+      w: WeaponSys.current,
+    };
+  },
+
+  _sendInput() {
+    const input = this._captureInput();
+    input.seq = ++this._inputSeq;
+    input.clientTs = Date.now();
+    this._inputHistory.push(input);
+    if (this._inputHistory.length > 90) this._inputHistory.shift();
+    this._send(Object.assign({ t: "input" }, input));
+  },
+
+  _onInput(m, fromId) {
+    const guest = this._guests.find(item => item.id === fromId && item.pid === m.from);
+    if (!guest || !Number.isSafeInteger(m.seq) || m.seq <= (this._lastInputSeq[m.from] || 0)
+        || ![m.x, m.z, m.yaw, m.pitch].every(Number.isFinite)
+        || Math.abs(m.x) > 1 || Math.abs(m.z) > 1) return;
+    this._lastInputSeq[m.from] = m.seq;
+    const actor = this._ensureActor(m.from);
+    actor.input = {
+      seq: m.seq, x: m.x, z: m.z,
+      yaw: Math.atan2(Math.sin(m.yaw), Math.cos(m.yaw)),
+      pitch: Util.clamp(m.pitch, -1.5, 1.5),
+      sprint: m.sprint === true, jump: m.jump === true,
+      vehicle: Number.isInteger(m.vehicle) ? m.vehicle : null,
+      throttle: Util.clamp(Number.isFinite(m.throttle) ? m.throttle : m.z, -1, 1),
+      steer: Util.clamp(Number.isFinite(m.steer) ? m.steer : -m.x, -1, 1),
+      w: WEAPON_DEFS[m.w] ? m.w : "pistol",
+    };
+    actor.lastInputAt = Date.now();
+    actor.ack = m.seq;
+    actor.moving = Math.hypot(m.x, m.z) > .1;
+    actor.sprinting = actor.input.sprint && actor.moving;
+  },
+
+  _ensureActor(id) {
+    if (this._actors[id]) return this._actors[id];
+    const anchor = World.MAPS[Game.state.mapId].spawn;
+    const point = World.randomSpawnFar(anchor.x, anchor.z, 8);
+    return this._actors[id] = {
+      x: point.x, y: World.heightAt(point.x, point.z), z: point.z,
+      yaw: Math.atan2(-point.x, -point.z), pitch: 0, hp: 100, w: "pistol",
+      velY: 0, onGround: true, input: { x: 0, z: 0, yaw: Math.atan2(-point.x, -point.z),
+        pitch: 0, sprint: false, jump: false, vehicle: null, throttle: 0, steer: 0, w: "pistol" },
+      lastInputAt: Date.now(), ack: 0, moving: false, sprinting: false,
+      lastShotAt: 0, lastShotSeq: 0, lastHitBy: null,
+    };
+  },
+
+  _stepActor(actor, input, dt, id) {
+    actor.yaw = input.yaw;
+    actor.pitch = input.pitch;
+    if (input.vehicle !== null && VehicleSys.vehicles[input.vehicle]) {
+      const vehicle = VehicleSys.vehicles[input.vehicle];
+      if (vehicle.driverId === id && typeof VehicleSys.simulateRemoteDriver === "function") {
+        VehicleSys.simulateRemoteDriver(vehicle, dt, input);
+        actor.x = vehicle.x; actor.z = vehicle.z; actor.y = World.heightAt(actor.x, actor.z);
+        actor.vehicle = vehicle.id;
+        return;
+      }
+    }
+    actor.vehicle = null;
+    const fwdX = -Math.sin(actor.yaw), fwdZ = -Math.cos(actor.yaw);
+    const rightX = Math.cos(actor.yaw), rightZ = -Math.sin(actor.yaw);
+    let mx = fwdX * input.z + rightX * input.x;
+    let mz = fwdZ * input.z + rightZ * input.x;
+    const length = Math.hypot(mx, mz);
+    if (length > 1) { mx /= length; mz /= length; }
+    if (length < .001 && actor.onGround && !input.jump) {
+      actor.moving = false;
+      actor.sprinting = false;
+      return;
+    }
+    const needs = SurvivalSys.players[id];
+    const canSprint = input.sprint && input.z > 0 && (!needs || needs.stamina > 0);
+    actor.sprinting = canSprint && length > .1;
+    actor.moving = length > .1;
+    const needFactor = needs && Math.min(needs.hunger, needs.thirst) < 15 ? .72
+      : needs && Math.min(needs.hunger, needs.thirst) < 30 ? .86 : 1;
+    const speed = (canSprint ? 8.6 : 5.4) * needFactor;
+    let nx = actor.x + mx * speed * dt, nz = actor.z + mz * speed * dt;
+    if (World.slopeBlocks(actor.x, actor.z, nx, nz)) {
+      if (!World.slopeBlocks(actor.x, actor.z, nx, actor.z)) nz = actor.z;
+      else if (!World.slopeBlocks(actor.x, actor.z, actor.x, nz)) nx = actor.x;
+      else { nx = actor.x; nz = actor.z; }
+    }
+    const pos = new THREE.Vector3(nx, actor.y, nz);
+    World.resolve(pos, .5);
+    actor.x = pos.x; actor.z = pos.z;
+    const ground = World.heightAt(actor.x, actor.z);
+    if (input.jump && actor.onGround) { actor.velY = 7.6; actor.onGround = false; }
+    if (!actor.onGround) {
+      actor.velY -= 22 * dt;
+      actor.y += actor.velY * dt;
+      const support = actor.velY <= 0 ? World.supportHeight(actor.x, actor.z, actor.y, .5) : ground;
+      const floor = Math.max(ground, support);
+      if (actor.y <= floor) { actor.y = floor; actor.velY = 0; actor.onGround = true; }
+    } else {
+      actor.y = Math.max(ground, World.supportHeight(actor.x, actor.z, actor.y, .5));
+    }
+  },
+
+  _simulateRemoteActors(dt) {
+    for (const id of Object.keys(this._actors)) {
+      const actor = this._actors[id];
+      if (actor.disconnectedAt) {
+        if (Date.now() - actor.disconnectedAt > 30000) {
+          delete this._actors[id];
+          delete this.stats[id];
+          delete this._lastInputSeq[id];
+          SurvivalSys.removePlayer(id);
+          this._send({ t: "peerExpired", id });
+        }
+        continue;
+      }
+      if (actor.hp <= 0) {
+        actor.respawnTimer = Math.max(0, (actor.respawnTimer || 3) - dt);
+        if (actor.respawnTimer <= 0) this._respawnActor(id, actor);
+        continue;
+      }
+      if (Date.now() - actor.lastInputAt > 1000) {
+        actor.input = Object.assign({}, actor.input, { x: 0, z: 0, sprint: false, jump: false, throttle: 0, steer: 0 });
+      }
+      this._stepActor(actor, actor.input, dt, id);
+      actor.hp = SurvivalSys.players[id] ? SurvivalSys.players[id].hp : actor.hp;
+      actor.w = actor.input.w;
+      this._setAvatarTarget(id, actor);
+    }
+  },
+
+  _respawnActor(id, actor) {
+    const point = World.randomSpawnFar(Player.pos.x, Player.pos.z, 8);
+    actor.x = point.x; actor.y = World.heightAt(point.x, point.z); actor.z = point.z;
+    actor.hp = 100; actor.velY = 0; actor.onGround = true; actor.respawnTimer = 0;
+    actor.input = Object.assign({}, actor.input, { x: 0, z: 0, sprint: false, jump: false });
+    actor.lastHitBy = null;
+    SurvivalSys.onRespawn(id);
+    this._sendToPeer(id, { t: "respawn", to: id,
+      state: { x: actor.x, y: actor.y, z: actor.z, hp: actor.hp } });
+    this._sendSnapshot();
+  },
+
+  _setAvatarTarget(id, state) {
+    let p = this.peers[id];
+    if (!p) p = this.peers[id] = this._addAvatar(id);
+    p.tx = state.x; p.ty = state.y; p.tz = state.z;
+    p.tyaw = state.yaw + Math.PI; p.hp = state.hp;
+    p.sprinting = !!state.sprinting; p.moving = !!state.moving;
+    p.w = state.w; p.lastSeen = performance.now();
+  },
+
+  _sendSnapshot() {
+    if (!this.isHost || !this.active) return;
+    const players = [{
+      id: this.peerId, x: Player.pos.x, y: Player.pos.y, z: Player.pos.z,
+      yaw: Game.state.yaw, pitch: Game.state.pitch, hp: Player.hp,
+      w: WeaponSys.current, ack: this._inputSeq, sprinting: !!Game.state.sprinting,
+      velY: Player.velY, onGround: Player.onGround,
+    }];
+    for (const id of Object.keys(this._actors)) {
+      const actor = this._actors[id];
+      if (actor.disconnectedAt) continue;
+      players.push({ id, x: actor.x, y: actor.y, z: actor.z, yaw: actor.yaw,
+        pitch: actor.pitch, hp: actor.hp, w: actor.w, ack: actor.ack,
+        sprinting: actor.sprinting, velY: actor.velY, onGround: actor.onGround });
+    }
+    this._send({ t: "snapshot", seq: ++this._snapshotSeq, tick: this._serverTick,
+      serverTs: Date.now(), players, stats: this.stats, vehicles: this._vehicleSnapshot() });
+  },
+
+  _vehicleSnapshot() {
+    return VehicleSys.vehicles.map(v => ({
+      id: v.id, x: v.x, z: v.z, yaw: v.yaw, speed: v.speed, hp: v.hp,
+      disabled: v.disabled, driverId: v.driverId, fuel: v.fuel, cargo: v.cargo,
+    }));
+  },
+
+  _onSnapshot(m) {
+    if (!Number.isInteger(m.seq) || m.seq <= this._lastSnapshotSeq || !Array.isArray(m.players)
+        || m.players.length > 4) return;
+    this._lastSnapshotSeq = m.seq;
+    for (const state of m.players) {
+      if (!state || typeof state.id !== "string"
+          || ![state.x, state.y, state.z, state.yaw, state.pitch, state.hp].every(Number.isFinite)) continue;
+      if (state.id === this.peerId) {
+        if (Number.isInteger(state.ack)) {
+          this._inputHistory = this._inputHistory.filter(input => input.seq > state.ack);
+        }
+        const replay = {
+          x: state.x, y: state.y, z: state.z, yaw: state.yaw, pitch: state.pitch,
+          velY: Number.isFinite(state.velY) ? state.velY : 0,
+          onGround: state.onGround !== false, input: { vehicle: null },
+        };
+        for (const input of this._inputHistory) this._stepActor(replay, input, 1 / NET_SIM_HZ, this.peerId);
+        const error = Math.hypot(replay.x - Player.pos.x, replay.z - Player.pos.z);
+        if (error > 3) Player.pos.set(replay.x, replay.y, replay.z);
+        else {
+          Player.pos.x += (replay.x - Player.pos.x) * .65;
+          Player.pos.y += (replay.y - Player.pos.y) * .65;
+          Player.pos.z += (replay.z - Player.pos.z) * .65;
+        }
+        Player.velY = replay.velY; Player.onGround = replay.onGround;
+        Game.state.yaw = replay.yaw; Game.state.pitch = replay.pitch;
+        if (Number.isFinite(state.hp) && state.hp < Player.hp) Player.damage(Player.hp - state.hp, null);
+        continue;
+      }
+      this._setAvatarTarget(state.id, state);
+    }
+    if (Array.isArray(m.vehicles)) {
+      for (const state of m.vehicles) VehicleSys.applyNetworkState(Object.assign({}, state, { from: m.from }), true);
+    }
+    if (m.stats && typeof m.stats === "object") this._applyStats(m.stats);
+  },
+
+  _applyStats(snapshot) {
+    for (const id of Object.keys(snapshot).slice(0, 4)) {
+      const s = snapshot[id];
+      if (!s || typeof s.name !== "string" || !Number.isInteger(s.k) || !Number.isInteger(s.d)) continue;
+      const current = this.stats[id] || {};
+      this.stats[id] = { name: this._clean(s.name), k: Math.max(0, s.k), d: Math.max(0, s.d),
+        team: s.team === "red" || s.team === "blue" ? s.team : current.team || null };
+    }
+  },
+
+  /* ---------- Schuss melden: Client sendet nur Absicht, kein Trefferziel ---------- */
   notifyShot(wid, origin, dir) {
     if (!this.active || !this.connected) return;
-    this._send({
-      t: "sh", wid,
-      o: [+origin.x.toFixed(2), +origin.y.toFixed(2), +origin.z.toFixed(2)],
-      d: [+dir.x.toFixed(4), +dir.y.toFixed(4), +dir.z.toFixed(4)],
-    });
+    const shot = { wid, yaw: Game.state.yaw, pitch: Game.state.pitch, seq: ++this._shotSeq };
+    if (this.isHost) {
+      this._authoritativeShot(this.peerId, Object.assign({}, shot, {
+        origin: [origin.x, origin.y, origin.z], direction: [dir.x, dir.y, dir.z],
+      }));
+      this._send({ t: "shotFx", by: this.peerId, wid, o: [origin.x, origin.y, origin.z], d: [dir.x, dir.y, dir.z] });
+    } else {
+      this._send(Object.assign({ t: "shotReq" }, shot));
+    }
+  },
+
+  _onShotRequest(m, fromId) {
+    const guest = this._guests.find(item => item.id === fromId && item.pid === m.from);
+    const actor = this._actors[m.from];
+    const def = WEAPON_DEFS[m.wid];
+    if (!guest || !actor || !def || !Number.isSafeInteger(m.seq) || m.seq <= actor.lastShotSeq
+        || !Number.isFinite(m.yaw) || !Number.isFinite(m.pitch) || actor.hp <= 0) return;
+    const now = Date.now();
+    if (now - actor.lastShotAt < def.rate * 1000 * .85) return;
+    actor.lastShotAt = now;
+    actor.lastShotSeq = m.seq;
+    const yaw = Math.atan2(Math.sin(m.yaw), Math.cos(m.yaw));
+    const pitch = Util.clamp(m.pitch, -1.5, 1.5);
+    const cp = Math.cos(pitch);
+    const direction = new THREE.Vector3(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
+    const origin = new THREE.Vector3(actor.x, actor.y + Player.EYE, actor.z);
+    const shot = { wid: m.wid, yaw, pitch, origin: [origin.x, origin.y, origin.z],
+      direction: [direction.x, direction.y, direction.z] };
+    this._authoritativeShot(m.from, shot);
+    this._send({ t: "shotFx", by: m.from, wid: m.wid, o: shot.origin, d: shot.direction });
+  },
+
+  _authoritativeShot(attacker, shot) {
+    if (!this.isHost || !shot || !WEAPON_DEFS[shot.wid]
+        || !Array.isArray(shot.origin) || !Array.isArray(shot.direction)) return;
+    const origin = new THREE.Vector3(...shot.origin);
+    const direction = new THREE.Vector3(...shot.direction).normalize();
+    const def = WEAPON_DEFS[shot.wid];
+    if (direction.lengthSq() < .5) return;
+
+    let targetId = null, target = null, targetDistance = def.range, head = false;
+    for (const id of Object.keys(this._actors)) {
+      if (id === attacker || this._sameTeam(attacker, id)) continue;
+      const actor = this._actors[id];
+      if (actor.hp <= 0) continue;
+      const distance = this._rayActor(origin, direction, actor);
+      if (distance !== null && distance < targetDistance) {
+        targetId = id; target = actor; targetDistance = distance;
+        const pointY = origin.y + direction.y * distance;
+        head = pointY > actor.y + 1.48;
+      }
+    }
+
+    const hostActor = { x: Player.pos.x, y: Player.pos.y, z: Player.pos.z, hp: Player.hp };
+    if (attacker !== this.peerId && !this._sameTeam(attacker, this.peerId) && Player.hp > 0) {
+      const distance = this._rayActor(origin, direction, hostActor);
+      if (distance !== null && distance < targetDistance) {
+        targetId = this.peerId; target = hostActor; targetDistance = distance;
+        head = origin.y + direction.y * distance > Player.pos.y + 1.48;
+      }
+    }
+    this._ray.set(origin, direction); this._ray.far = Math.min(def.range, targetDistance);
+    const blockers = this._ray.intersectObjects(World.shootTargets, false);
+    const blockedAt = blockers.length ? blockers[0].distance : Infinity;
+    if (targetId && targetDistance < blockedAt) {
+      const damage = Math.round(def.dmg * (head ? 2 : 1));
+      if (targetId === this.peerId) {
+        this._lastHitBy = { id: attacker, wid: shot.wid, head };
+        Player.damage(damage, origin);
+        if (SurvivalSys.players[this.peerId]) SurvivalSys.players[this.peerId].hp = Player.hp;
+      } else {
+        const previousHp = target.hp;
+        target.hp = Math.max(0, target.hp - damage);
+        target.lastHitBy = { id: attacker, wid: shot.wid, head };
+        const survival = SurvivalSys.players[targetId];
+        if (survival) survival.hp = target.hp;
+        this._sendToPeer(targetId, { t: "playerDamage", to: targetId, hp: target.hp,
+          dmg: damage, source: shot.origin, respawnIn: target.hp <= 0 ? 3 : 0 });
+        if (previousHp > 0 && target.hp <= 0) {
+          target.respawnTimer = 3;
+          this._finalizeKill(targetId, attacker, shot.wid, head);
+        }
+      }
+      this._send({ t: "hi", to: attacker, dmg: damage, head });
+      if (attacker === this.peerId) this._onHitConfirm({ to: this.peerId, dmg: damage, head });
+      return;
+    }
+
+    if (attacker === this.peerId) return;
+    const message = { t: "sh", from: attacker, wid: shot.wid,
+      o: shot.origin, d: shot.direction };
+    this._onRemoteShot(message);
+  },
+
+  _rayActor(origin, direction, actor) {
+    const center = new THREE.Vector3(actor.x, actor.y + .92, actor.z);
+    const toCenter = center.clone().sub(origin);
+    const along = toCenter.dot(direction);
+    if (along < .4 || along > 500) return null;
+    const closest = origin.clone().addScaledVector(direction, along);
+    const dx = closest.x - actor.x, dz = closest.z - actor.z;
+    const dy = closest.y - (actor.y + .92);
+    return dx * dx + dz * dz < .38 * .38 && Math.abs(dy) < 1.05 ? along : null;
+  },
+
+  _finalizeKill(victim, attacker, wid, head) {
+    const event = { victim, by: attacker || null, wid, head: !!head };
+    this._onKill(Object.assign({ from: victim }, event));
+    this._send({ t: "killEvent", event });
+    this._sendSnapshot();
+  },
+
+  _onPlayerDamage(m) {
+    if (m.to !== this.peerId || !Number.isFinite(m.hp) || m.hp < 0 || m.hp > Player.hp) return;
+    const source = Array.isArray(m.source) && m.source.length === 3 && m.source.every(Number.isFinite)
+      ? new THREE.Vector3(m.source[0], m.source[1], m.source[2]) : null;
+    if (typeof m.by === "string") this._lastHitBy = { id: m.by, wid: m.wid || "pistol", head: !!m.head };
+    Player.damage(Player.hp - m.hp, source);
+    if (SurvivalSys.players[this.peerId]) SurvivalSys.players[this.peerId].hp = Player.hp;
+    if (m.respawnIn > 0) this._respawnTimer = Util.clamp(m.respawnIn, 0, 10);
+  },
+
+  _onRespawn(m) {
+    if (this.isHost || m.to !== this.peerId || !m.state
+        || ![m.state.x, m.state.y, m.state.z].every(Number.isFinite)) return;
+    Player.pos.set(m.state.x, m.state.y, m.state.z);
+    Player.hp = 100;
+    Player.velY = 0; Player.onGround = true;
+    Game.state.dead = false;
+    this._respawnTimer = 0;
+    SurvivalSys.onRespawn(this.peerId);
+    UISys.updateHud();
+  },
+
+  _onKillEvent(m) {
+    if (!m.event || typeof m.event.victim !== "string") return;
+    this._onKill({ from: m.event.victim, by: m.event.by, wid: m.event.wid, head: !!m.event.head });
+  },
+
+  _onShotFx(m) {
+    if (m.by === this.peerId || !Array.isArray(m.o) || !Array.isArray(m.d)
+        || ![...m.o, ...m.d].every(Number.isFinite)) return;
+    this._shotVisuals(m.by || m.from, m.wid, new THREE.Vector3(...m.o), new THREE.Vector3(...m.d).normalize());
+  },
+
+  _onVehicleIntent(m, fromId) {
+    const guest = this._guests.find(item => item.id === fromId && item.pid === m.from);
+    const actor = this._actors[m.from];
+    const vehicle = Number.isInteger(m.id) ? VehicleSys.vehicles[m.id] : null;
+    if (!guest || !actor || !vehicle || actor.hp <= 0) return;
+    if (m.action === "enter" && !vehicle.driverId
+        && Math.hypot(actor.x - vehicle.x, actor.z - vehicle.z) <= 4.2
+        && vehicle.fuel > 0 && !vehicle.disabled) {
+      vehicle.driverId = m.from;
+      actor.vehicle = vehicle.id;
+      actor.x = vehicle.x; actor.z = vehicle.z;
+      this.sendVehicleState(vehicle);
+    } else if (m.action === "exit" && vehicle.driverId === m.from) {
+      vehicle.driverId = null; vehicle.speed = 0;
+      actor.vehicle = null;
+      actor.x = vehicle.x + 2.2 * Math.cos(vehicle.yaw);
+      actor.z = vehicle.z - 2.2 * Math.sin(vehicle.yaw);
+      actor.y = World.heightAt(actor.x, actor.z);
+      this.sendVehicleState(vehicle);
+    }
   },
 
   _onGameMsg(m, fromId) {
+    if (m.v !== NET_PROTOCOL_VERSION && m.t !== "full" && m.t !== "fullSnapshot") return;
+    if (!this.isHost && m.from === this.hostId) this._lastHostMessageAt = Date.now();
     switch (m.t) {
-      case "st": this._onState(m); break;
-      case "sh": this._onRemoteShot(m); break;
-      case "hi": this._onHitConfirm(m); break;
+      case "st":
+        if (!this.isHost && m.from === this.hostId) this._onState(m);
+        break;
+      case "input": if (this.isHost) this._onInput(m, fromId); break;
+      case "shotReq": if (this.isHost) this._onShotRequest(m, fromId); break;
+      case "shotFx":
+        if (!this.isHost && m.from === this.hostId) this._onShotFx(m);
+        break;
+      case "playerDamage":
+        if (!this.isHost && m.from === this.hostId) this._onPlayerDamage(m);
+        break;
+      case "hi":
+        if (!this.isHost && m.from === this.hostId) this._onHitConfirm(m);
+        break;
+      case "respawn":
+        if (!this.isHost && m.from === this.hostId) this._onRespawn(m);
+        break;
+      case "killEvent":
+        if (!this.isHost && m.from === this.hostId) this._onKillEvent(m);
+        break;
       case "hello": this._onHello(m); break;
       case "cfg": this._onCfg(m); break;
+      case "fullSnapshot":
+        if (!this.isHost && m.from === this.hostId) this._onFullSnapshot(m);
+        break;
+      case "snapshot":
+        if (!this.isHost && m.from === this.hostId) this._onSnapshot(m);
+        break;
+      case "playerInfo":
+        if (!this.isHost && m.from === this.hostId) this._onPlayerInfo(m);
+        break;
       case "teams": this._onTeams(m); break;
-      case "kill": this._onKill(m); break;
+      case "kill": if (!this.isHost) this._onKill(m); break;
       case "botState": this._onBotState(m); break;
       case "botHit": this._onBotHit(m); break;
       case "botKill": this._onBotKill(m); break;
@@ -533,7 +1096,24 @@ const NetSys = {
       case "survivalAction":
         if (this.isHost) {
           const sender = this._guests.find(guest => guest.id === fromId);
-          if (sender && sender.pid === m.from) SurvivalSys.handleNetworkAction(m.from, m.action);
+          if (sender && sender.pid === m.from && Number.isSafeInteger(m.seq)
+              && m.seq > (this._actionSeqByPeer[m.from] || 0)) {
+            this._actionSeqByPeer[m.from] = m.seq;
+            const now = Date.now(), last = this._lastActionAt[m.from] || 0;
+            if (now - last >= 100) {
+              this._lastActionAt[m.from] = now;
+              SurvivalSys.handleNetworkAction(m.from, m.action);
+            }
+          }
+        }
+        break;
+      case "vehicleIntent":
+        if (this.isHost) this._onVehicleIntent(m, fromId);
+        break;
+      case "requestSnapshot":
+        if (this.isHost && this._guests.some(g => g.id === fromId && g.pid === m.from)) {
+          this._sendCfg();
+          this._sendFullSnapshot(m.from);
         }
         break;
       case "survivalState":
@@ -542,9 +1122,28 @@ const NetSys = {
       case "vehicle": this._onVehicleState(m); break;
       case "vehicleDamage": this._onVehicleDamage(m); break;
       case "full": if (m.to === this.peerId) this._setStatus("Der Raum ist voll (max. 4 Spieler)."); break;
-      case "bye": if (typeof m.id === "string") this._removePeer(m.id, true); break;
-      case "ping": this._send({ t: "pong", to: m.from, ts: m.ts }); break;
-      case "pong": if (m.to === this.peerId) this.latency = Date.now() - m.ts; break;
+      case "incompatible": if (m.to === this.peerId) this._setStatus("Spielversion inkompatibel – beide Spieler müssen dieselbe Version verwenden."); break;
+      case "bye":
+        if (!this.isHost && m.from === this.hostId) {
+          UISys.toast("Host hat die Sitzung beendet");
+          this.endSession();
+        }
+        break;
+      case "peerLeft":
+        if (!this.isHost && m.from === this.hostId && typeof m.id === "string") this._removePeer(m.id, false);
+        break;
+      case "peerExpired":
+        if (!this.isHost && m.from === this.hostId && typeof m.id === "string") this._removePeer(m.id, true);
+        break;
+      case "ping":
+        if (Number.isFinite(m.ts)) this._send({ t: "pong", to: m.from, ts: m.ts });
+        break;
+      case "pong":
+        if (m.to === this.peerId && Number.isFinite(m.ts)) {
+          this.latency = Math.max(0, Date.now() - m.ts);
+          this._lastPongAt = Date.now();
+        }
+        break;
     }
   },
 
@@ -602,8 +1201,20 @@ const NetSys = {
       Player.damage(amount, fromPos);
       return;
     }
+    if (!this.isHost) return;
+    const actor = this._actors[id];
+    if (!actor || actor.hp <= 0 || !Number.isFinite(amount) || amount <= 0) return;
+    actor.hp = Math.max(0, actor.hp - Math.round(amount));
+    const survival = SurvivalSys.players[id];
+    if (survival) survival.hp = actor.hp;
     const source = fromPos ? [fromPos.x, fromPos.y, fromPos.z] : null;
-    this._send({ t: "enemyDamage", to: id, dmg: amount, source });
+    this._sendToPeer(id, { t: "playerDamage", to: id, hp: actor.hp, dmg: amount,
+      source, respawnIn: actor.hp <= 0 ? 3 : 0 });
+    if (actor.hp <= 0) {
+      actor.respawnTimer = 3;
+      this._finalizeKill(id, actor.lastHitBy && actor.lastHitBy.id,
+        actor.lastHitBy && actor.lastHitBy.wid, actor.lastHitBy && actor.lastHitBy.head);
+    }
   },
 
   _onEnemyDamage(m) {
@@ -615,7 +1226,7 @@ const NetSys = {
   },
 
   sendVehicleState(vehicle) {
-    if (!this.active || !vehicle) return;
+    if (!this.active || !this.isHost || !vehicle) return;
     this._send({
       t: "vehicle", id: vehicle.id, x: vehicle.x, z: vehicle.z, yaw: vehicle.yaw,
       speed: vehicle.speed, hp: vehicle.hp, disabled: vehicle.disabled, driverId: vehicle.driverId,
@@ -627,24 +1238,8 @@ const NetSys = {
     if (!this.active || !Number.isInteger(m.id)) return;
     const vehicle = VehicleSys.vehicles[m.id];
     if (!vehicle) return;
-    if (this.isHost) {
-      if (m.driverId && m.driverId !== m.from) return;
-      if (vehicle.driverId && vehicle.driverId !== m.from && m.driverId !== vehicle.driverId) return;
-      if (!m.driverId && !vehicle.driverId) return;
-      const travelled = Math.hypot(m.x - vehicle.x, m.z - vehicle.z);
-      if (!VehicleSys.applyNetworkState(Object.assign({}, m, {
-        from: m.from, hp: vehicle.hp, disabled: vehicle.disabled,
-        fuel: Math.max(0, vehicle.fuel - travelled * .035), cargo: vehicle.cargo,
-      }))) return;
-      this._send({
-        t: "vehicle", id: vehicle.id, x: vehicle.x, z: vehicle.z, yaw: vehicle.yaw,
-        speed: vehicle.speed, hp: vehicle.hp, disabled: vehicle.disabled, driverId: vehicle.driverId,
-        fuel: vehicle.fuel, cargo: vehicle.cargo,
-      });
-    } else {
-      if (m.from !== this.hostId) return;
-      VehicleSys.applyNetworkState(Object.assign({}, m, { from: m.from }));
-    }
+    if (this.isHost || m.from !== this.hostId) return;
+    VehicleSys.applyNetworkState(Object.assign({}, m, { from: m.from }), true);
   },
 
   broadcastVehicleDamage(vehicle, attacker) {
@@ -681,37 +1276,133 @@ const NetSys = {
 
   _sendHello(re) {
     const me = this.stats[this.peerId] || { k: 0, d: 0 };
-    this._send({ t: "hello", name: this.name, k: me.k, d: me.d, re: !!re });
+    this._send({ t: "hello", name: this.name, k: me.k, d: me.d, re: !!re,
+      pv: NET_PROTOCOL_VERSION, wv: NET_WORLD_VERSION });
   },
   _sendCfg() {
-    this._send({ t: "cfg", map: Game.state.mapId, mode: this.matchMode, seed: this.worldSeed });
+    if (!this.isHost) return;
+    this._send({ t: "cfg", map: Game.state.mapId, mode: this.matchMode, seed: this.worldSeed,
+      pv: NET_PROTOCOL_VERSION, wv: NET_WORLD_VERSION, rules: NET_WORLD_VERSION, simHz: NET_SIM_HZ });
+  },
+
+  _sendFullSnapshot(to) {
+    if (!this.isHost) return;
+    const snapshot = {
+      pv: NET_PROTOCOL_VERSION, wv: NET_WORLD_VERSION, rules: NET_WORLD_VERSION,
+      map: Game.state.mapId, mode: this.matchMode, seed: this.worldSeed,
+      seq: ++this._snapshotSeq, tick: this._serverTick, serverTs: Date.now(),
+      players: [{ id: this.peerId, x: Player.pos.x, y: Player.pos.y, z: Player.pos.z,
+        yaw: Game.state.yaw, pitch: Game.state.pitch, hp: Player.hp, w: WeaponSys.current,
+        ack: 0, sprinting: !!Game.state.sprinting, velY: Player.velY, onGround: Player.onGround }],
+      vehicles: this._vehicleSnapshot(),
+      stats: this.stats,
+      survival: SurvivalSys.networkState(),
+      enemies: this.matchMode === "coop" ? EnemySys.networkState() : null,
+    };
+    for (const id of Object.keys(this._actors)) {
+      const actor = this._actors[id];
+      if (actor.disconnectedAt && id !== to) continue;
+      snapshot.players.push({ id, x: actor.x, y: actor.y, z: actor.z, yaw: actor.yaw,
+        pitch: actor.pitch, hp: actor.hp, w: actor.w, ack: actor.ack,
+        sprinting: actor.sprinting, velY: actor.velY, onGround: actor.onGround });
+    }
+    const message = { t: "fullSnapshot", state: snapshot };
+    if (to) this._sendToPeer(to, message);
+    else this._send(message);
+  },
+
+  _onFullSnapshot(m) {
+    const state = m.state;
+    if (!state || state.pv !== NET_PROTOCOL_VERSION || state.wv !== NET_WORLD_VERSION
+        || state.rules !== NET_WORLD_VERSION || !World.MAPS[state.map]
+        || !Number.isInteger(state.seed) || !Array.isArray(state.players)) {
+      this._setStatus("Vollständiger Spielstand inkompatibel oder fehlerhaft.");
+      return;
+    }
+    this.matchMode = state.mode === "tdm" || state.mode === "coop" ? state.mode : "ffa";
+    this.worldSeed = state.seed >>> 0;
+    if (Game.state.mapId !== state.map || World.generationSeed !== this.worldSeed) {
+      Main.selectMap(state.map, this.worldSeed);
+    }
+    if (state.survival) SurvivalSys.applyNetworkState(state.survival);
+    if (this.matchMode === "coop" && Array.isArray(state.enemies)) EnemySys.applyNetworkState(state.enemies);
+    if (state.stats && typeof state.stats === "object") this._applyStats(state.stats);
+    this._onSnapshot(Object.assign({ from: this.hostId }, {
+      seq: state.seq, tick: state.tick, serverTs: state.serverTs,
+      players: state.players, stats: state.stats, vehicles: state.vehicles,
+    }));
+    this._setStatus("Synchronisiert · Host-Tick " + (state.tick || 0));
+  },
+
+  _onPlayerInfo(m) {
+    if (typeof m.id !== "string" || m.id.length > 32 || !m.player
+        || typeof m.player.name !== "string") return;
+    const existing = this.stats[m.id] || { k: 0, d: 0 };
+    this.stats[m.id] = {
+      name: this._clean(m.player.name),
+      k: Number.isInteger(m.player.k) ? Math.max(0, m.player.k) : existing.k,
+      d: Number.isInteger(m.player.d) ? Math.max(0, m.player.d) : existing.d,
+      team: m.player.team === "red" || m.player.team === "blue" ? m.player.team : null,
+    };
+    const peer = this.peers[m.id];
+    if (peer) this._drawNametag(peer, this.stats[m.id].name);
+    UISys.updateHud();
   },
 
   _onHello(m) {
+    if (m.pv != null && (m.pv !== NET_PROTOCOL_VERSION || m.wv !== NET_WORLD_VERSION)) {
+      if (this.isHost) this._sendToPeer(m.from, { t: "incompatible", to: m.from });
+      return;
+    }
     const known = !!this.stats[m.from];
     const st = this.stats[m.from] || (this.stats[m.from] = { name: "", k: 0, d: 0 });
     st.name = this._clean(m.name);
-    if (this.isHost && SurvivalSys.enabled()) SurvivalSys._ensurePlayer(m.from);
-    if (!known) { st.k = m.k | 0; st.d = m.d | 0; UISys.killFeed(st.name + " ist beigetreten"); }
+    if (this.isHost && SurvivalSys.enabled()) {
+      SurvivalSys._ensurePlayer(m.from);
+    }
+    if (this.isHost) {
+      const actor = this._ensureActor(m.from);
+      delete actor.disconnectedAt;
+      actor.lastInputAt = Date.now();
+    }
+    if (!known) {
+      st.k = 0; st.d = 0;
+      UISys.killFeed(st.name + " ist beigetreten");
+    }
+    if (this.isHost) {
+      this._send({ t: "playerInfo", id: m.from, player: {
+        name: st.name, k: st.k, d: st.d, team: st.team,
+      } });
+    }
     const p = this.peers[m.from];
     if (p) this._drawNametag(p, st.name);
     if (this.isHost && this.matchMode === "tdm") this._assignTeams();
     // Neue Spieler kennen uns noch nicht → einmal antworten (re verhindert Ping-Pong)
-    if (!m.re) { this._sendHello(true); if (this.isHost) this._sendCfg(); }
+    if (!m.re) this._sendHello(true);
+    if (this.isHost) {
+      this._sendCfg();
+      this._sendFullSnapshot(m.from);
+    }
     if (this.isHost && this.matchMode === "tdm") this._sendTeams();
     if (this.isHost && this.matchMode === "coop") {
       this._sendBotState();
       for (const vehicle of VehicleSys.vehicles) this.sendVehicleState(vehicle);
     }
-    if (this.isHost) this._send({ t: "survivalState", state: SurvivalSys.networkState() });
   },
 
   /* Gast übernimmt die Map des Hosts */
   _onCfg(m) {
-    if (this.isHost || !m.map || !World.MAPS[m.map]) return;
+    if (this.isHost) return;
+    if (m.pv !== NET_PROTOCOL_VERSION || m.wv !== NET_WORLD_VERSION || m.rules !== NET_WORLD_VERSION
+        || !Number.isInteger(m.simHz) || m.simHz !== NET_SIM_HZ
+        || !m.map || !World.MAPS[m.map] || !Number.isInteger(m.seed)) {
+      this._setStatus("Host und Gast benötigen dieselbe Protokoll-, Welt- und Regelversion.");
+      this._send({ t: "requestSnapshot" });
+      return;
+    }
     this.hostId = m.from;
     this.matchMode = m.mode === "tdm" || m.mode === "coop" ? m.mode : "ffa";
-    this.worldSeed = Number.isInteger(m.seed) ? m.seed >>> 0 : World.generationSeed;
+    this.worldSeed = m.seed >>> 0;
     if (this.matchMode !== "tdm") {
       for (const id in this.stats) this.stats[id].team = null;
     }
@@ -805,8 +1496,14 @@ const NetSys = {
       }
     }
     if (announce && this.stats[id]) UISys.killFeed(this.stats[id].name + " hat das Spiel verlassen");
-    if (announce) delete this.stats[id];
-    if (this.isHost) SurvivalSys.removePlayer(id);
+    if (announce) {
+      delete this.stats[id];
+      if (this.isHost) {
+        delete this._actors[id];
+        delete this._lastInputSeq[id];
+        SurvivalSys.removePlayer(id);
+      }
+    }
   },
 
   /* Fernschuss: Empfänger validiert per Hitscan (Welt + eigener Körper).
@@ -905,13 +1602,12 @@ const NetSys = {
 
   /* ---------- Respawn (MP statt Game Over) ---------- */
   onLocalDeath() {
-    this._respawnTimer = 3;
     const h = this._lastHitBy;
     this._lastHitBy = null;
-    const msg = { t: "kill", by: h ? h.id : null, wid: h ? h.wid : null, head: !!(h && h.head) };
-    this._send(msg);
-    msg.from = this.peerId;
-    this._onKill(msg);                                     // eigene Bilanz lokal genauso zählen
+    if (this.isHost) {
+      this._finalizeKill(this.peerId, h ? h.id : null, h ? h.wid : null, !!(h && h.head));
+      this._respawnTimer = 3;
+    }
     UISys.toast(h ? "Erledigt von " + this.nameOf(h.id) + " – Respawn in 3 s …" : "Erledigt! Respawn in 3 s …");
   },
 
@@ -921,6 +1617,7 @@ const NetSys = {
     SurvivalSys.onRespawn(this.peerId);
     this._placeFair();
     UISys.updateHud();
+    this._sendSnapshot();
   },
 
   /* Faire Spawns: unter mehreren Kandidaten den mit dem größten Abstand
@@ -1098,5 +1795,8 @@ const NetSys = {
   _setStatus(txt) {
     const el = document.getElementById("netStatus");
     if (el) el.textContent = txt;
+    const reconnect = document.getElementById("btnReconnect");
+    if (reconnect) reconnect.style.display = this.active && !this.isHost && !this.connected && this.code
+      ? "inline-flex" : "none";
   },
 };
