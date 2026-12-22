@@ -885,7 +885,7 @@ const NetSys = {
     actor.protectUntil = Date.now() + 2000;            // 2 s Spawn-Schutz
     SurvivalSys.onRespawn(id);
     this._sendToPeer(id, { t: "respawn", to: id, fseq: this._fastSeq,
-      state: { x: actor.x, y: actor.y, z: actor.z, hp: actor.hp } });
+      state: { x: actor.x, y: actor.y, z: actor.z, yaw: actor.yaw, hp: actor.hp } });
     this._sendSnapshot();
   },
 
@@ -1160,6 +1160,7 @@ const NetSys = {
         || ![m.state.x, m.state.y, m.state.z].every(Number.isFinite)) return;
     this._dropOlderPositions(m);
     this._inputHistory = [];
+    if (Number.isFinite(m.state.yaw)) Game.state.yaw = m.state.yaw;      // Blick zur Kartenmitte
     Player.pos.set(m.state.x, m.state.y, m.state.z);
     Player.hp = 100;
     Player.velY = 0; Player.onGround = true;

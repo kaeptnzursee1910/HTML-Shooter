@@ -563,6 +563,24 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
   check(c && H.World.losBlocked(eye, target), "Gegner findet Deckung ohne Sichtlinie");
 }
 
+// Gestreute Schüsse eines Gasts: Host und Gast müssen dieselbe Richtung rechnen
+{
+  const N = H.NetSys, gid = G2.NetSys.peerId, a = N._actors[gid], V = H.Game.camera.position.constructor;
+  H.Main.selectMap("alps"); H.World.shootTargets = []; H.MatchSys.st = "run"; N._protectUntil = 0; N._hist = []; delete N._rtt[gid];
+  const sp = H.World.MAPS.alps.spawn, y = H.World.heightAt(sp.x, sp.z) + 40;
+  Object.assign(a, { x: sp.x - 30, y, z: sp.z, hp: 100, crouch: false, onGround: true, input: { x: 0, z: 0 } });
+  H.Player.pos.set(sp.x, y, sp.z); H.Game.state.dead = false;
+  const shoot = spread => {
+    H.Player.hp = 100; a.lastShotAt = 0;
+    N._onShotRequest({ from: gid, wid: "smg", seq: a.lastShotSeq + 1, yaw: -Math.PI / 2, pitch: Math.atan2(-.8, 30), sp: spread },
+      N._guests.find(g => g.pid === gid).id);
+    return H.Player.hp < 100;
+  };
+  check(shoot([0, 0]) === true, "Schuss ohne Streuung trifft aus 30 m");
+  check(shoot([4, 0]) === false && shoot([99, 0]) === false, "Gestreuter Schuss (auch überhöht) geht vorbei");
+  H.Player.hp = 100; H.MatchSys.st = "lobby";
+}
+
 // Match: Fraglimit, Ergebnis, Nochmal, Zeitlimit, Koop außen vor
 {
   const M = H.MatchSys, GM = G2.MatchSys, hid = H.NetSys.peerId;

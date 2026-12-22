@@ -63,7 +63,7 @@ const TouchSys = {
       body.lefty #tJump { right: auto; left: 138px; } body.lefty #tReload { right: auto; left: 30px; }
       body.lefty #tWeapon { right: auto; left: 100px; } body.lefty #tAim { right: auto; left: 170px; }
       body.lefty #tUse { right: auto; left: 170px; } body.lefty #tDuck { right: auto; left: 222px; }
-      body.lefty #healthPanel { left: auto; right: 10px; }
+      body.lefty #healthPanel { left: auto; right: 10px; top: 64px; bottom: auto; }
       @media (orientation: portrait) { body.touch #touchRotate { display: flex; } }
     `;
     document.head.appendChild(css);

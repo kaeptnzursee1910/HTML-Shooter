@@ -194,7 +194,7 @@ const UISys = {
   showScreen(name) {
     for (const id of ["overlayStart", "overlayPause", "overlayGameOver", "overlaySettings", "overlayNet", "overlayLobby", "overlayMatch"]) {
       const el = document.getElementById(id);
-      if (el) el.style.display = (id === name) ? "flex" : "none";
+      if (el) { el.style.display = (id === name) ? "flex" : "none"; if (id === name) el.scrollTop = 0; }   // oben beginnen
     }
     this.el.hud.style.display = (name === null && Game.state.started && !Game.state.dead) ? "block" : "none";
   },

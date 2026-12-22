@@ -33,7 +33,10 @@ const DeviceSys = {
     bind("setFps", "showFps", this.applyFps);
     bind("setWeather", "weather", this.applyWeather);
     bind("setTime", "timeOfDay", this.applyWeather);
-    bind("setTouch", "touchMode", () => location.reload());
+    bind("setTouch", "touchMode", () => {                  // nie mitten in einer Partie neu laden
+      if (typeof NetSys === "undefined" || !NetSys.active) location.reload();
+      else UISys.toast("Touch-Steuerung gilt nach dem Neuladen der Seite");
+    });
     bind("setTouchSize", "touchScale", this.applyTouch);
     bind("setLefty", "leftHanded", this.applyTouch);
     bind("setHaptics", "haptics");
