@@ -87,6 +87,7 @@ const Main = {
       if (e.code === "KeyI" && !e.repeat && InvUI.open) { InvUI.close(); return; }
       if (!Game.state.playing) return;
       if (e.code === "KeyI" && !e.repeat && InvUI.show()) return;
+      if (e.code === "KeyZ" && !e.repeat && SurvivalSys.enabled()) { SurvivalSys.requestAction("build:" + InvUI.lastBuild); return; }
       if (e.code === "KeyE" && !e.repeat && typeof VehicleSys !== "undefined") VehicleSys.toggle();
       if (!e.repeat) {
         if (e.code === "KeyF") SurvivalSys.requestAction("loot");

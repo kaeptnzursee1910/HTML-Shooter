@@ -19,7 +19,7 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] A6 Tod: Beutesack am Todesort; Respawn am Bett, sonst zufällig. *Test.*
 - [x] A7 Zombies: hören Schüsse, Ducken leiser; normal/schnell/Koloss; Nachthorden. *Test.*
 - [x] A8 Zustände: Blutung, Beinbruch durch Stürze, Infektion/Immunität; Gegenmittel. *Test.*
-- [ ] A9 Bauen im Raster: Fundament, Wand, Türrahmen, Tür (nur Besitzer), Dach, Bett. *Test.*
+- [x] A9 Bauen im Raster: Fundament, Wand, Türrahmen, Tür (nur Besitzer), Dach, Bett. *Test.*
 - [ ] A10 Tiere, Lagerfeuer/Kochen, Anbau; Erfahrung und Fertigkeiten. *Test.*
 
 ## B. Rundenmodus (nach A3 beginnen)

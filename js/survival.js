@@ -16,7 +16,16 @@ const SURVIVAL_STRUCTURE_DEFS = {
   bench: { width: 2.2, height: .9, depth: 1.2, color: 0x8c6842, slots: 0 },
   storage: { width: 1.25, height: 1.2, depth: 1.25, color: 0x987044, slots: 12 },
   gate: { width: 3.8, height: 2.1, depth: .3, color: 0x656d6a, slots: 0 },
+  /* Rasterbau (4 m). parts: [Breite, Höhe, Tiefe, x, y] relativ zum Bauteil */
+  foundation: { name: "Fundament", width: 4, height: .3, depth: 4, color: 0x8a8578, hp: 300, grid: "cell", cost: { wood: 4, stone: 2 } },
+  housewall: { name: "Hauswand", width: 4, height: 2.7, depth: .22, color: 0x9a7346, hp: 200, grid: "edge", cost: { wood: 4 } },
+  doorframe: { name: "Türrahmen", width: 4, height: 2.7, depth: .22, color: 0x8a6840, hp: 200, grid: "edge", cost: { wood: 4 },
+    parts: [[1.3, 2.7, .22, -1.35, 0], [1.3, 2.7, .22, 1.35, 0], [1.4, .5, .22, 0, 2.2]] },
+  door: { name: "Tür", width: 1.38, height: 2.18, depth: .12, color: 0x6a4424, hp: 150, grid: "edge", cost: { wood: 3, scrap: 2 } },
+  roof: { name: "Dach", width: 4, height: .22, depth: 4, color: 0x6e4a3a, hp: 200, grid: "cell", raise: 2.7, cost: { wood: 4 } },
+  bed: { name: "Bett", width: 1.1, height: .5, depth: 2.1, color: 0x7b3f46, hp: 100, cost: { wood: 3, cloth: 3 } },
 };
+const GRID = 4;
 
 const SurvivalSys = {
   scene: null,
@@ -216,7 +225,7 @@ const SurvivalSys = {
   },
 
   handleAction(id, action) {
-    const item = typeof action === "string" && /^(use|equip|unequip|drop|craft|harvest):([a-zA-Z_0-9]{1,24})$/.exec(action);
+    const item = typeof action === "string" && /^(use|equip|unequip|drop|craft|harvest|build):([a-zA-Z_0-9]{1,24})$/.exec(action);
     if (item) {
       const msg = this.itemAction(id, item[1], item[2]);
       if (!msg) return false;
@@ -230,7 +239,7 @@ const SurvivalSys = {
       return true;
     }
     const allowed = ["loot", "eat", "drink", "bandage", "medkit", "filter", "build",
-      "buildStation", "buildStorage", "buildGate", "toggleGate", "storageStore", "storageTake",
+      "buildStation", "buildStorage", "buildGate", "toggleGate", "door", "storageStore", "storageTake",
       "vehicleStore", "vehicleTake", "vehicleRefuel", "vehicleRepair", "quest"];
     if (!allowed.includes(action)) return false;
     const pos = this._positionFor(id);
@@ -238,6 +247,8 @@ const SurvivalSys = {
     const state = this._ensurePlayer(id);
     let changed = false;
     let message = "";
+    if (action === "loot" && this._nearestStructure(pos, "door") && !this.loot.some(l => l.active && Math.hypot(l.x - pos.x, l.z - pos.z) < 2)
+        && !this.nearestBag(pos)) return this.handleAction(id, "door");
     if (action === "loot") {
       let nearest = null, best = 2.2 * 2.2;
       for (const item of this.loot) {
@@ -323,6 +334,9 @@ const SurvivalSys = {
         state.inventory.wood -= 5; state.inventory.scrap -= 2;
         message = "Tor errichtet"; changed = true;
       }
+    } else if (action === "door" || (action === "toggleGate" && this._nearestStructure(pos, "door"))) {
+      const msg = this.toggleDoor(id);
+      if (msg) { message = msg.replace(/^!/, ""); changed = msg[0] !== "!"; if (!changed && id === this._localId()) UISys.toast(message); }
     } else if (action === "toggleGate") {
       const gate = this._nearestStructure(pos, "gate");
       if (gate) {
@@ -465,28 +479,39 @@ const SurvivalSys = {
   _createStructureModel(record) {
     const def = SURVIVAL_STRUCTURE_DEFS[record.type] || SURVIVAL_STRUCTURE_DEFS.wall;
     record.group = new THREE.Group();
-    record.mesh = new THREE.Mesh(new THREE.BoxGeometry(def.width, def.height, def.depth),
-      new THREE.MeshStandardMaterial({ color: def.color, roughness: .9 }));
-    record.mesh.position.y = def.height / 2;
-    record.mesh.castShadow = true;
-    record.mesh.userData.structure = record;
-    record.group.add(record.mesh);
+    const material = new THREE.MeshStandardMaterial({ color: def.color, roughness: .9 });
+    record.meshes = this._parts(record.type).map(([w, h, d, ox, oy]) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+      mesh.position.set(ox, oy + h / 2, 0);
+      mesh.castShadow = true;
+      mesh.userData.structure = record;
+      record.group.add(mesh);
+      return mesh;
+    });
+    record.mesh = record.meshes[0];
     record.group.position.set(record.x, record.y, record.z);
     record.group.rotation.y = record.yaw;
     this.scene.add(record.group);
-    record.collider = this._structureCollider(record);
+    record.colliders = this._structureColliders(record);
+    record.collider = record.colliders[0];
     World.minimapRects.push(record.minimapRect);
-    this._setStructureOpen(record, record.type === "gate" && record.opened);
+    this._setStructureOpen(record, this._openable(record) && record.opened);
   },
 
-  _structureCollider(record) {
-    const def = SURVIVAL_STRUCTURE_DEFS[record.type] || SURVIVAL_STRUCTURE_DEFS.wall;
+  _parts(type) {
+    const def = SURVIVAL_STRUCTURE_DEFS[type] || SURVIVAL_STRUCTURE_DEFS.wall;
+    return def.parts || [[def.width, def.height, def.depth, 0, 0]];
+  },
+  _openable(record) { return record.type === "gate" || record.type === "door"; },
+
+  _structureColliders(record) {
     const c = Math.abs(Math.cos(record.yaw)), s = Math.abs(Math.sin(record.yaw));
-    const halfX = def.width / 2 * c + def.depth / 2 * s;
-    const halfZ = def.width / 2 * s + def.depth / 2 * c;
-    return { minX: record.x - halfX, maxX: record.x + halfX,
-      minZ: record.z - halfZ, maxZ: record.z + halfZ,
-      minY: record.y, maxY: record.y + def.height };
+    return this._parts(record.type).map(([w, h, d, ox, oy]) => {
+      const x = record.x + Math.cos(record.yaw) * ox, z = record.z - Math.sin(record.yaw) * ox;
+      const halfX = w / 2 * c + d / 2 * s, halfZ = w / 2 * s + d / 2 * c;
+      return { minX: x - halfX, maxX: x + halfX, minZ: z - halfZ, maxZ: z + halfZ,
+        minY: record.y + oy, maxY: record.y + oy + h };
+    });
   },
 
   _setStructureOpen(record, opened) {
@@ -494,16 +519,78 @@ const SurvivalSys = {
       const i = list.indexOf(item);
       if (i >= 0) list.splice(i, 1);
     };
-    remove(World.colliders, record.collider);
-    remove(World.blockers, record.mesh);
-    remove(World.shootTargets, record.mesh);
+    record.colliders.forEach(c => remove(World.colliders, c));
+    record.meshes.forEach(m => { remove(World.blockers, m); remove(World.shootTargets, m); m.visible = !opened; });
     record.opened = opened;
-    record.mesh.visible = !opened;
     if (!opened) {
-      World.colliders.push(record.collider);
-      World.blockers.push(record.mesh);
-      World.shootTargets.push(record.mesh);
+      World.colliders.push(...record.colliders);
+      World.blockers.push(...record.meshes);
+      World.shootTargets.push(...record.meshes);
     }
+  },
+
+  /* ---------- Rasterbau ---------- */
+  /* Wohin käme das Bauteil? Ausgehend vom Punkt vor dem Spieler aufs Raster gerundet. */
+  gridSpot(type, pos, yaw) {
+    const def = SURVIVAL_STRUCTURE_DEFS[type];
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+    const px = pos.x + fx * 2.6, pz = pos.z + fz * 2.6;
+    const cell = v => Math.round(v / GRID) * GRID, edge = v => Math.round((v - GRID / 2) / GRID) * GRID + GRID / 2;
+    let x = px, z = pz, rot = Math.round(yaw / (Math.PI / 2)) * (Math.PI / 2);
+    if (def.grid === "cell") { x = cell(px); z = cell(pz); rot = 0; }
+    else if (def.grid === "edge") {
+      if (Math.abs(fz) >= Math.abs(fx)) { x = cell(px); z = edge(pz); rot = 0; }
+      else { x = edge(px); z = cell(pz); rot = Math.PI / 2; }
+    }
+    const floor = this.structures.find(s => s.type === "foundation" && Math.abs(s.x - x) <= GRID / 2 + .1 && Math.abs(s.z - z) <= GRID / 2 + .1
+      && Math.abs(s.y + .3 - pos.y) < 2.5);
+    let y = floor && type !== "foundation" ? floor.y + .3 : World.heightAt(x, z);
+    if (def.raise) {
+      const wall = this.structures.find(s => (s.type === "housewall" || s.type === "doorframe") && Math.hypot(s.x - x, s.z - z) <= GRID / 2 + .1);
+      if (!wall) return { error: "Ein Dach braucht eine Wand darunter" };
+      y = wall.y + def.raise;
+    }
+    if (type === "door") {
+      const frame = this.structures.find(s => s.type === "doorframe" && Math.hypot(s.x - x, s.z - z) < .5);
+      if (!frame) return { error: "Eine Tür braucht einen Türrahmen" };
+      y = frame.y; rot = frame.yaw;
+    }
+    return { x, y, z, yaw: rot };
+  },
+
+  buildPiece(id, type) {
+    const def = SURVIVAL_STRUCTURE_DEFS[type], state = this._ensurePlayer(id), pos = this._positionFor(id);
+    if (!def || !def.cost || !pos) return "";
+    if (Object.keys(def.cost).some(k => !(state.inventory[k] >= def.cost[k]))) return "!Material fehlt";
+    if (this.structures.length >= 250) return "!Zu viele Bauteile auf der Karte";
+    const yaw = id === this._localId() ? Game.state.yaw : (NetSys._actors[id] ? NetSys._actors[id].yaw : 0);
+    const spot = this.gridSpot(type, pos, yaw);
+    if (spot.error) return "!" + spot.error;
+    if (World.inSafeZone(spot.x, spot.z)) return "!In der sicheren Zone darf nicht gebaut werden";
+    if (this.structures.some(s => s.type === type && Math.hypot(s.x - spot.x, s.z - spot.z) < .5 && Math.abs(s.y - spot.y) < 1)) return "!Hier steht schon eines";
+    const record = { id: type + "-" + id + "-" + (++this._structureCounter) + "-" + Date.now() % 100000, type,
+      x: spot.x, y: spot.y, z: spot.z, yaw: spot.yaw, hp: 100, opened: false, storage: {}, owner: this._ownerKey(id),
+      minimapRect: { x: spot.x, z: spot.z, w: def.width, d: def.depth, c: "#a18a69" } };
+    // Nicht in Häuser, Autos oder Felsen bauen
+    const own = this.structures.reduce((set, s) => (s.colliders.forEach(c => set.add(c)), set), new Set());
+    const blocked = this._structureColliders(record).some(a => World.colliders.some(o => !own.has(o)
+      && a.minX < o.maxX - .3 && a.maxX > o.minX + .3 && a.minZ < o.maxZ - .3 && a.maxZ > o.minZ + .3
+      && a.minY < (o.maxY === undefined ? 1e9 : o.maxY) - .3 && a.maxY > (o.minY === undefined ? -1e9 : o.minY) + .3));
+    if (blocked) return "!Hier ist kein Platz";
+    for (const k in def.cost) state.inventory[k] -= def.cost[k];
+    this._createStructureModel(record);
+    this.structures.push(record);
+    this.scene.updateMatrixWorld(true);
+    this.addXp(state, 5);
+    return def.name + " gebaut";
+  },
+
+  toggleDoor(id) {
+    const pos = this._positionFor(id), door = pos && this._nearestStructure(pos, "door");
+    if (!door) return "";
+    if (door.owner !== this._ownerKey(id)) return "!Diese Tür gehört jemand anderem";
+    this._setStructureOpen(door, !door.opened);
+    return door.opened ? "Tür geöffnet" : "Tür geschlossen";
   },
 
   _nearVehicle(pos) {
@@ -534,22 +621,18 @@ const SurvivalSys = {
   },
 
   _removeStructure(record) {
+    this._setStructureOpen(record, true);
     this.scene.remove(record.group);
     Util.disposeGroup(record.group);
-    const remove = (list, item) => {
-      const i = list.indexOf(item);
-      if (i >= 0) list.splice(i, 1);
-    };
-    remove(World.colliders, record.collider);
-    remove(World.blockers, record.mesh);
-    remove(World.shootTargets, record.mesh);
-    remove(World.minimapRects, record.minimapRect);
+    const n = World.minimapRects.indexOf(record.minimapRect);
+    if (n >= 0) World.minimapRects.splice(n, 1);
   },
 
   damageStructure(record, amount) {
     if (!record || !this.structures.includes(record) || !Number.isFinite(amount) || amount <= 0
         || (NetSys.active && !NetSys.isHost)) return false;
-    record.hp = Math.max(0, record.hp - Math.min(amount, 250));
+    const tough = (SURVIVAL_STRUCTURE_DEFS[record.type] || {}).hp || 100;
+    record.hp = Math.max(0, record.hp - Math.min(amount, 250) * 100 / tough);
     if (record.hp <= 0) {
       this._removeStructure(record);
       this.structures.splice(this.structures.indexOf(record), 1);
@@ -580,7 +663,7 @@ const SurvivalSys = {
       if (existing) {
         existing.hp = Number.isFinite(r.hp) ? Util.clamp(r.hp, 1, 100) : existing.hp;
         if (existing.type !== type) continue;
-        if (existing.type === "gate") this._setStructureOpen(existing, r.opened === true);
+        if (this._openable(existing) && existing.opened !== (r.opened === true)) this._setStructureOpen(existing, r.opened === true);
         if (existing.type === "storage" && r.storage && typeof r.storage === "object") {
           existing.storage = this._sanitizeStorage(r.storage);
         }
@@ -588,7 +671,7 @@ const SurvivalSys = {
         continue;
       }
       const record = { id: r.id, x: r.x, y: r.y, z: r.z, yaw: r.yaw,
-        type, opened: r.opened === true,
+        type, opened: r.opened === true, owner: typeof r.owner === "string" ? r.owner.slice(0, 64) : "host",
         hp: Number.isFinite(r.hp) ? Util.clamp(r.hp, 1, 100) : 100,
         storage: this._sanitizeStorage(r.storage || {}),
         minimapRect: { x: r.x, z: r.z, w: SURVIVAL_STRUCTURE_DEFS[type].width,
@@ -701,7 +784,7 @@ const SurvivalSys = {
       activeLoot: this.loot.filter(item => item.active).map(item => item.id),
       lootRespawn: this.loot.filter(item => !item.active).map(item => ({ id: item.id, seconds: item.respawn })),
       structures: this.structures.map(s => ({ id: s.id, type: s.type, x: s.x, y: s.y, z: s.z,
-        yaw: s.yaw, hp: s.hp, opened: s.opened, storage: s.storage })),
+        yaw: s.yaw, hp: s.hp, opened: s.opened, storage: s.storage, owner: s.owner })),
       dayTime: World.dayTime,
       bags: this.bagState(),
       depleted: this.depletedState(),
@@ -859,7 +942,7 @@ const SurvivalSys = {
           + this.storageSlots(storage) + "/" + SURVIVAL_STRUCTURE_DEFS.storage.slots + " Stapel"
           : gate ? "K: Tor öffnen/schließen"
             : vehicle ? "O: einlagern · P: entnehmen · U: tanken · Y: reparieren"
-          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : "I: Inventar & Crafting";
+          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : this._nearestStructure(pos, "door") ? "F: Tür öffnen/schließen" : "I: Inventar, Crafting & Bauen";
     }
   },
 };

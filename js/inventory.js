@@ -65,6 +65,7 @@ Object.assign(SurvivalSys, {
     const state = this._ensurePlayer(id), pos = this._positionFor(id);
     if (!pos) return "";
     if (verb === "harvest") return this.harvest(id, arg);
+    if (verb === "build") return this.buildPiece(id, arg);
     const local = id === this._localId();
     if (verb === "craft") {
       const r = RECIPES.find(x => x.id === arg);
@@ -330,12 +331,22 @@ const InvUI = {
     else if (Game.renderer.domElement.requestPointerLock) Game.renderer.domElement.requestPointerLock();
   },
 
+  lastBuild: "foundation",
+  build(type) {
+    this.lastBuild = type;
+    this.close();
+    SurvivalSys.requestAction("build:" + type);
+  },
+
   _row(parent, label, buttons) {
     const row = document.createElement("div"); row.className = "invRow";
     const name = document.createElement("span"); name.textContent = label; row.appendChild(name);
     for (const [text, action, off] of buttons) {
       const b = document.createElement("button"); b.textContent = text; b.disabled = !!off;
-      b.addEventListener("click", () => { SurvivalSys.requestAction(action); this._key = ""; this.render(); });
+      b.addEventListener("click", () => {
+        if (typeof action === "function") return action();
+        SurvivalSys.requestAction(action); this._key = ""; this.render();
+      });
       row.appendChild(b);
     }
     parent.appendChild(row);
@@ -368,6 +379,13 @@ const InvUI = {
       this._row(inv, d.name + " × " + n, buttons);
     }
     if (!inv.firstChild) this._row(inv, "Nichts dabei", []);
+    for (const type in SURVIVAL_STRUCTURE_DEFS) {
+      const d = SURVIVAL_STRUCTURE_DEFS[type];
+      if (!d.cost) continue;
+      const needs = Object.keys(d.cost).map(k => ITEM_DEFS[k].name + " " + (state.inventory[k] || 0) + "/" + d.cost[k]).join(", ");
+      const ok = Object.keys(d.cost).every(k => (state.inventory[k] || 0) >= d.cost[k]);
+      this._row(craft, "⌂ " + d.name + " — " + needs, [["Setzen", () => this.build(type), !ok]]);
+    }
     for (const r of RECIPES) {
       const needs = Object.keys(r.needs).map(k => ITEM_DEFS[k].name + " " + (state.inventory[k] || 0) + "/" + r.needs[k]).join(", ");
       const out = Object.keys(r.gives).map(k => ITEM_DEFS[k].name + (r.gives[k] > 1 ? " ×" + r.gives[k] : "")).join(", ");

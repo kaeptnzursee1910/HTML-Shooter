@@ -125,4 +125,46 @@ S.onFall("local", 17); check(q.brokenLeg && G.Player.hp === 80, "Tiefer Sturz: B
 q.inventory.splint = 1; q.inventory.antibiotics = 1; q.inventory.bandage = 1;
 S.requestAction("use:splint"); S.requestAction("use:antibiotics"); S.requestAction("use:bandage");
 check(!q.brokenLeg && q.infection === 0 && !q.bleeding && S.ailmentDamage(q) === 0, "Schiene, Antibiotika und Verband heilen");
+// Rasterbau
+S.reset(); localStorageClear();
+const b = S.localState();
+for (const k in b.inventory) b.inventory[k] = 0;
+Object.assign(b.inventory, { wood: 40, stone: 4, scrap: 4, cloth: 4 });
+// ebene, freie Stelle suchen
+let spot = null;
+for (let r = 40; r < 400 && !spot; r += 8) for (let a = 0; a < 6.3 && !spot; a += .4) {
+  const x = Math.round(Math.cos(a) * r / 4) * 4, z = Math.round(Math.sin(a) * r / 4) * 4;
+  if (!G.World.inSafeZone(x, z) && Math.abs(G.World.heightAt(x, z) - G.World.heightAt(x, z + 4)) < .05
+      && !G.World.colliders.some(c => x + 5 > c.minX && x - 5 < c.maxX && z + 6 > c.minZ && z - 5 < c.maxZ)) spot = { x, z };
+}
+G.Player.pos.set(spot.x, G.World.heightAt(spot.x, spot.z), spot.z + 2.6);
+G.Game.state.yaw = 0; G.Game.state.dead = false;
+check(!S.requestAction("build:roof"), "Dach ohne Wand geht nicht");
+check(!S.requestAction("build:door"), "Tür ohne Rahmen geht nicht");
+check(S.requestAction("build:foundation") && S.structures.length === 1 && S.structures[0].x % 4 === 0 && b.inventory.stone === 2, "Fundament rastet aufs Raster ein");
+check(!S.requestAction("build:foundation"), "Kein zweites Fundament an derselben Stelle");
+G.Player.pos.z = spot.z + 1.2;
+check(S.requestAction("build:doorframe"), "Türrahmen auf der Kante");
+const frame = S.structures.find(s => s.type === "doorframe");
+check(frame.colliders.length === 3 && Math.abs(Math.abs(frame.z - spot.z) - 2) < .01, "Rahmen: zwei Pfosten + Sturz, auf der Zellenkante");
+check(S.requestAction("build:door"), "Tür im Rahmen");
+const door = S.structures.find(s => s.type === "door");
+G.Player.pos.z = door.z + 1.5;
+check(G.World.colliders.includes(door.collider) && S.requestAction("door") && door.opened && !G.World.colliders.includes(door.collider), "Besitzer öffnet die Tür");
+door.owner = "fremd";
+check(!S.requestAction("door") && door.opened, "Fremde Türen bleiben, wie sie sind");
+door.owner = "host";
+check(S.requestAction("build:roof"), "Dach auf der Wand");
+G.Player.pos.set(spot.x + 3, G.World.heightAt(spot.x + 3, spot.z), spot.z);
+G.Game.state.yaw = -Math.PI / 2;
+S.requestAction("build:bed");
+const bed = S.structures.find(s => s.type === "bed");
+check(bed && S.bedOf("local") === bed, "Bett gebaut");
+const count = S.structures.length;
+S.onDeath("local", G.Player.pos); G.Player.pos.set(0, 0, 0); S.reset();
+const bed2 = S.bedOf("local");
+check(S.structures.length === count && bed2 && Math.hypot(G.Player.pos.x - bed2.x, G.Player.pos.z - bed2.z) < 2, "Bauten bleiben gespeichert, Neustart am Bett");
+const wall = S.structures.find(s => s.type === "doorframe");
+S.damageStructure(wall, 100);
+check(wall.hp === 50, "Hausteile halten mehr aus");
 done("ITEMS");
