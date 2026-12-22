@@ -1,5 +1,7 @@
 "use strict";
 
+const touchOn = () => typeof TouchSys !== "undefined" && TouchSys.enabled;
+
 /* Main: Szene/Renderer/Lichter erstellen, Eingaben verarbeiten,
    Spielzustandsmaschine (Start/Pause/Game-Over) und Hauptschleife. */
 
@@ -62,6 +64,7 @@ const Main = {
     SurvivalSys.init(Game.scene);
     SurvivalSys.reset();
 
+    if (typeof TouchSys !== "undefined") TouchSys.init();
     this.bindInput();
     UISys.showScreen("overlayStart");
 
@@ -128,6 +131,7 @@ const Main = {
     });
 
     document.addEventListener("mousedown", e => {
+      if (touchOn()) return;                       // Touch hat eigene Tasten
       if (e.button === 0) {
         this.mouseDown = true;
         // Halbschockler: ein Schuss pro Klick
@@ -140,6 +144,7 @@ const Main = {
       }
     });
     document.addEventListener("mouseup", e => {
+      if (touchOn()) return;
       if (e.button === 0) this.mouseDown = false;
       if (e.button === 2) WeaponSys.zooming = false;
     });
@@ -156,7 +161,7 @@ const Main = {
         Game.state.playing = true;
         this.mouseDown = false;
         UISys.showScreen(null);
-      } else if (!Game.state.dead && Game.state.started) {
+      } else if (!Game.state.dead && Game.state.started && !(typeof MatchSys !== "undefined" && MatchSys.holdsScreen())) {
         Game.state.playing = false;
         this.mouseDown = false;
         WeaponSys.zooming = false;
@@ -172,9 +177,10 @@ const Main = {
       UISys.showScreen("overlayNet");
     });
     document.getElementById("btnHostCreate").addEventListener("click", () => {
-      NetSys.host();
+      NetSys.init();
       const cd = document.getElementById("codeDisplay");
-      if (cd) cd.textContent = NetSys.code || "…";
+      if (cd) cd.textContent = "…";
+      NetSys.host(code => { if (cd) cd.textContent = code; });
     });
     document.getElementById("btnJoin").addEventListener("click", () => {
       NetSys.init();
@@ -185,13 +191,42 @@ const Main = {
     document.getElementById("btnManualHost").addEventListener("click", () => NetSys.manualHost());
     document.getElementById("btnManualAccept").addEventListener("click", () => NetSys.manualAccept());
 
+    // Verbindungsweg + optionaler TURN-Zugang (bleibt nur in diesem Browser gespeichert)
+    const modeSel = document.getElementById("netMode"), tu = document.getElementById("turnUser"), tp = document.getElementById("turnPass");
+    if (modeSel) {
+      modeSel.value = NetSys.getMode();
+      const k = NetSys.getTurnKey(); if (k) { tu.value = k.user; tp.value = k.pass; }
+      modeSel.addEventListener("change", () => NetSys.setMode(modeSel.value));
+      document.getElementById("btnTurnSave").addEventListener("click", () => {
+        NetSys.setTurnKey(tu.value.trim(), tp.value.trim());
+        NetSys._setStatus(tu.value.trim() && tp.value.trim() ? "TURN-Zugang gespeichert." : "TURN-Zugang entfernt.");
+      });
+    }
+
+    document.getElementById("btnNetLogCopy").addEventListener("click", () => {
+      const t = NetSys._log.join("\n");
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => NetSys._setStatus("Protokoll kopiert."), () => {});
+      else { const el = document.getElementById("netLog"); if (el) { el.select(); document.execCommand && document.execCommand("copy"); } }
+    });
     document.getElementById("btnNetBack").addEventListener("click", () => UISys.showScreen("overlayStart"));
+
+    // Warteraum / Rundenende
+    const cfgChange = () => MatchSys.setCfg({
+      mode: document.getElementById("mCfgMode").value,
+      frag: +document.getElementById("mCfgFrag").value,
+      mins: +document.getElementById("mCfgMins").value });
+    for (const id of ["mCfgMode", "mCfgFrag", "mCfgMins"]) document.getElementById(id).addEventListener("change", cfgChange);
+    document.getElementById("btnMatchStart").addEventListener("click", () => MatchSys.startRound());
+    document.getElementById("btnMatchAgain").addEventListener("click", () => MatchSys.startRound());
+    document.getElementById("btnMatchLobby").addEventListener("click", () => MatchSys.backToLobby());
+    document.getElementById("btnLobbyLeave").addEventListener("click", () => MatchSys.leave());
+    document.getElementById("btnMatchLeave").addEventListener("click", () => MatchSys.leave());
 
     // Klick ins Bild → Pointer-Lock (z. B. direkt nach MP-Verbindung, wenn
     // kein Overlay mehr sichtbar ist)
     document.addEventListener("click", () => {
       if (!Game.state.started || Game.state.playing || Game.state.dead) return;
-      for (const id of ["overlayStart", "overlayPause", "overlayGameOver", "overlaySettings", "overlayNet"]) {
+      for (const id of ["overlayStart", "overlayPause", "overlayGameOver", "overlaySettings", "overlayNet", "overlayLobby", "overlayMatch"]) {
         const el = document.getElementById(id);
         if (el && el.style.display === "flex") return;
       }
@@ -266,6 +301,7 @@ const Main = {
   },
 
   lockPointer() {
+    if (touchOn()) { TouchSys.engage(); return; }      // Touch: kein Pointer-Lock
     const p = Game.renderer.domElement.requestPointerLock();
     if (p && p.catch) p.catch(() => {});   // z. B. Browser-Sperre direkt nach Esc
   },
@@ -321,9 +357,11 @@ const Main = {
 
       // Eingabe → Bewegung
       const k = Game.keys;
-      const moveInput = {
-        x: (k["KeyD"] ? 1 : 0) - (k["KeyA"] ? 1 : 0),
-        z: (k["KeyS"] ? 1 : 0) * -1 + (k["KeyW"] ? 1 : 0),
+      const tm = touchOn() ? TouchSys : { mx: 0, mz: 0 };
+      const frozen = typeof MatchSys !== "undefined" && NetSys.active && MatchSys.frozen();   // Countdown: stehen bleiben
+      const moveInput = frozen ? { x: 0, z: 0 } : {
+        x: Util.clamp((k["KeyD"] ? 1 : 0) - (k["KeyA"] ? 1 : 0) + tm.mx, -1, 1),
+        z: Util.clamp((k["KeyS"] ? 1 : 0) * -1 + (k["KeyW"] ? 1 : 0) + tm.mz, -1, 1),
       };
       const driving = typeof VehicleSys !== "undefined" && VehicleSys.update(dt, moveInput, true);
       const moveAmount = driving ? 0 : Player.update(dt, moveInput);
@@ -357,6 +395,7 @@ const Main = {
       EnemySys.update(dt, Game.camera.position);
       if (Game.state.dead) VehicleSys.update(dt, { x: 0, z: 0 }, false);
     }
+    if (typeof TouchSys !== "undefined") TouchSys.update();
 
     // Netzwerk auch im Todeszustand laufen lassen (Respawn-Timer in MP)
     SurvivalSys.update(dt);

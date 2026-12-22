@@ -293,6 +293,7 @@ const EnemySys = {
 
     Effects.spawnBurst(point, headshot ? 0xffcc33 : 0xff5533, headshot ? 12 : 7, 6);
     if (!NetSys.active || source === NetSys.peerId) {
+      UISys.damageNumber(point, dmg, headshot, enemy.hp <= 0);
       UISys.showHitmarker(headshot);
       AudioSys.hitmarker(false);
     }

@@ -333,12 +333,11 @@ src += `
   NetSys.init();
   check(/^[0-9]{4}$/.test(NetSys.genCode()), "Raumcode ist vierstellig");
 
-  // MQTT-Paket-Encoding plus versioniertes DataChannel-Pong (Latenzmessung)
-  const pubFrame = NetSys._encPublish("htmlshooter/mp/1234/sig", JSON.stringify({ t: "noop" }));
-  check(pubFrame[0] === 0x30, "PUBLISH-Paket hat korrekten Header (0x30)");
+  // PeerJS-Konfiguration plus versioniertes DataChannel-Pong (Latenzmessung)
+  check(NetSys._iceServers().some(s => String(s.urls).startsWith("turn:")), "ICE-Liste enthält einen TURN-Rückfall");
   NetSys.latency = 0;
   NetSys._onGameMsg({ t: "pong", from: "testpeer", to: NetSys.peerId,
-    ts: Date.now() - 42, v: 2 });
+    ts: Date.now() - 42, v: 3 });
   check(NetSys.latency >= 35 && NetSys.latency <= 60,
         "Ping/Pong misst Latenz (" + NetSys.latency + " ms)");
 
@@ -353,7 +352,7 @@ src += `
         "manualAccept meldet sich bei ungültigem Code (kein Crash)");
   NetSys.isHost = false;
   NetSys._onCfg({ from: "testhost", map: "stadt", mode: "tdm",
-    seed: World.generationSeed, pv: 2, wv: 1, rules: 1, simHz: 30 });
+    seed: World.generationSeed, pv: 3, wv: 1, rules: 1, simHz: 60 });
   check(NetSys.matchMode === "tdm" && NetSys.hostId === "testhost",
         "Gast übernimmt Teammodus und Host-Kennung aus der Host-Konfiguration");
   NetSys.matchMode = "ffa"; NetSys.hostId = null;

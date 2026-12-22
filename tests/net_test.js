@@ -274,15 +274,14 @@ check(G2.NetSys.nameOf(G.NetSys.peerId) === "Gasti" && G.NetSys.nameOf(G2.NetSys
 check(G2.NetSys.stats[H.NetSys.peerId].k === 1 && G2.NetSys.stats[G.NetSys.peerId].d === 1,
       "Neuer Spieler übernimmt die bisherige Bilanz");
 
-const savedPcs = H.NetSys._pcs, savedPublish = H.NetSys._publish;
-let fullNotice = null;
-H.NetSys._pcs = { guest1: {}, guest2: {}, guest3: {} };
-H.NetSys._publish = message => { fullNotice = message; };
-H.NetSys._onSignal({ t: "join", from: "guest4" });
-check(fullNotice && fullNotice.t === "full" && fullNotice.to === "guest4",
-      "Host weist einen fünften Spieler zuverlässig ab");
-H.NetSys._pcs = savedPcs;
-H.NetSys._publish = savedPublish;
+{
+  const saved = H.NetSys._guests;
+  H.NetSys._guests = saved.concat([{ id: "g3", dc: { readyState: "closed" } }]);
+  let fullNotice = null;
+  H.NetSys._acceptConn({ peer: "guest4", open: true, label: "dc_4", send: s => { fullNotice = JSON.parse(s); }, close() {}, on() {} });
+  check(fullNotice && fullNotice.t === "full" && fullNotice.v > 0, "Host weist einen fünften Spieler zuverlässig ab");
+  H.NetSys._guests = saved;
+}
 
 // Fahrzeuge: Gäste übernehmen den Host-Schadenstand, getrennte Fahrer geben Fahrzeuge frei.
 const openSeed = 0x5eed1234;

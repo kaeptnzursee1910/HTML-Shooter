@@ -1,0 +1,211 @@
+"use strict";
+
+/* TouchSys: Touch-Steuerung für Handy/Tablet.
+   - linke Bildschirmhälfte: schwebender Joystick (Bewegen; bis zum Anschlag = Sprinten)
+   - rechte Hälfte: Wischen = Umsehen
+   - Tasten: Feuer (halten; dabei weiter wischen), Springen, Nachladen, Waffe, Zielen, Pause, Rangliste (MP)
+   Ersetzt den Pointer-Lock (gibt es auf Mobilgeräten nicht). Aktiv bei groben Zeigern
+   (Touchscreen) oder mit ?touch=1 in der URL (?touch=0 schaltet aus). */
+
+const TouchSys = {
+  enabled: false,
+  mx: 0, mz: 0,                      // Joystick: seitlich / vorwärts in [-1, 1]
+  root: null, _shown: false,
+  _joy: null, _look: null, _fire: null,
+  R: 56,                              // Joystick-Radius in px
+  LOOK: .0046,                        // rad pro px (Mausfaktor ist .0022)
+
+  detect() {
+    const q = location.search;
+    if (/[?&]touch=1/.test(q)) return true;
+    if (/[?&]touch=0/.test(q)) return false;
+    return !!(window.matchMedia && matchMedia("(pointer: coarse)").matches) &&
+           (("ontouchstart" in window) || navigator.maxTouchPoints > 0);
+  },
+
+  init() {
+    this.enabled = this.detect();
+    if (!this.enabled) return;
+    document.body.classList.add("touch");
+    const css = document.createElement("style");
+    css.textContent = `
+      #touchUI { position: fixed; inset: 0; z-index: 6; display: none; touch-action: none; -webkit-user-select: none; user-select: none;
+        -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+      #touchUI .zone { position: absolute; top: 0; bottom: 0; touch-action: none; }
+      #tZoneL { left: 0; width: 45%; } #tZoneR { right: 0; width: 55%; }
+      #touchUI .joy { position: absolute; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 50%;
+        border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.08); pointer-events: none; opacity: .45; }
+      #touchUI .joy i { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%;
+        background: rgba(255,255,255,.45); border: 2px solid rgba(255,255,255,.6); }
+      #touchUI .joy.on { opacity: 1; }
+      #touchUI .tb { position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 50%;
+        color: #fff; font: 700 14px/1 system-ui, Arial, sans-serif; letter-spacing: .5px; text-shadow: 0 1px 2px rgba(0,0,0,.8);
+        background: rgba(20,26,36,.55); border: 2px solid rgba(255,255,255,.38); touch-action: none; }
+      #touchUI .tb.down { background: rgba(255,210,77,.55); border-color: #ffd24d; }
+      #tFire { right: max(22px, env(safe-area-inset-right)); bottom: 26px; width: 96px; height: 96px; font-size: 16px; }
+      #tJump { right: 138px; bottom: 34px; width: 68px; height: 68px; }
+      #tReload { right: 30px; bottom: 140px; width: 58px; height: 58px; }
+      #tWeapon { right: 100px; bottom: 112px; width: 58px; height: 58px; }
+      #tAim { right: 170px; bottom: 112px; width: 58px; height: 58px; display: none; }
+      #tPause { right: 16px; top: 12px; width: 44px; height: 44px; font-size: 16px; }
+      #tScore { right: 70px; top: 12px; width: 44px; height: 44px; display: none; }
+      #touchRotate { display: none; position: fixed; inset: 0; z-index: 30; background: rgba(5,7,10,.94); color: #fff;
+        align-items: center; justify-content: center; text-align: center; font: 600 20px system-ui, Arial, sans-serif; padding: 30px; }
+      @media (orientation: portrait) { body.touch #touchRotate { display: flex; } }
+    `;
+    document.head.appendChild(css);
+
+    const mk = (tag, id, cls, txt) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; if (txt) e.textContent = txt; return e; };
+    const root = this.root = mk("div", "touchUI");
+    const zl = mk("div", "tZoneL", "zone"), zr = mk("div", "tZoneR", "zone");
+    root.append(zl, zr);
+    this._joyEl = mk("div", null, "joy"); this._joyEl.appendChild(document.createElement("i"));
+    this._joyEl.style.left = "110px"; this._joyEl.style.bottom = "auto"; this._joyEl.style.top = (innerHeight - 110) + "px";
+    root.appendChild(this._joyEl);
+
+    const btn = (id, label) => { const b = mk("div", id, "tb", label); root.appendChild(b); return b; };
+    this.bFire = btn("tFire", "FEUER"); this.bJump = btn("tJump", "SPRUNG"); this.bReload = btn("tReload", "R");
+    this.bWeapon = btn("tWeapon", "WAFFE"); this.bAim = btn("tAim", "ZOOM");
+    this.bPause = btn("tPause", "II"); this.bScore = btn("tScore", "≡");
+    document.body.appendChild(root);
+    const rot = mk("div", "touchRotate", null, "Bitte das Gerät quer halten");
+    document.body.appendChild(rot);
+
+    this._bindJoystick(zl);
+    this._bindLook(zr);
+    this._bindFire(this.bFire);
+    this._hold(this.bJump, d => { Game.keys.Space = d; });
+    this._tap(this.bReload, () => { if (Game.state.playing) WeaponSys.startReload(); });
+    this._tap(this.bWeapon, () => { if (Game.state.playing) WeaponSys.cycle(1); });
+    this._tap(this.bAim, () => { if (Game.state.playing && WeaponSys.def().zoomFov) WeaponSys.zooming = !WeaponSys.zooming; });
+    this._tap(this.bPause, () => this.pause());
+    this._hold(this.bScore, d => { if (typeof NetSys !== "undefined") NetSys.showScoreboard(d); });
+    window.addEventListener("resize", () => { if (!this._joy) this._joyEl.style.top = (innerHeight - 110) + "px"; });
+    // Beim Abbruch (App-Wechsel) nichts hängen lassen
+    document.addEventListener("visibilitychange", () => { if (document.hidden) this.release(); });
+  },
+
+  /* ---- Eingabe-Helfer ---- */
+  _tap(el, fn) {
+    el.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); el.classList.add("down"); fn(); });
+    const up = e => { e.preventDefault(); el.classList.remove("down"); };
+    el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  },
+  _hold(el, fn) {
+    el.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId); el.classList.add("down"); fn(true); });
+    const up = e => { e.preventDefault(); el.classList.remove("down"); fn(false); };
+    el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  },
+
+  _bindJoystick(zone) {
+    const knob = () => this._joyEl.firstChild;
+    zone.addEventListener("pointerdown", e => {
+      if (this._joy) return;
+      e.preventDefault(); zone.setPointerCapture(e.pointerId);
+      this._joy = { id: e.pointerId, ox: e.clientX, oy: e.clientY };
+      this._joyEl.style.left = e.clientX + "px"; this._joyEl.style.top = e.clientY + "px";
+      this._joyEl.classList.add("on");
+    });
+    zone.addEventListener("pointermove", e => {
+      const j = this._joy; if (!j || e.pointerId !== j.id) return;
+      e.preventDefault();
+      let dx = e.clientX - j.ox, dy = e.clientY - j.oy;
+      const len = Math.hypot(dx, dy);
+      if (len > this.R) { dx *= this.R / len; dy *= this.R / len; }
+      const m = Math.min(1, len / this.R), dz = .14;           // Totzone
+      const mag = m < dz ? 0 : (m - dz) / (1 - dz);
+      this.mx = len > 0 ? dx / len * mag : 0;
+      this.mz = len > 0 ? -dy / len * mag : 0;
+      Game.keys.ShiftLeft = mag > .97 && this.mz > .5;      // bis zum Anschlag nach vorn = Sprint
+      knob().style.transform = "translate(" + dx + "px," + dy + "px)";
+    });
+    const end = e => {
+      const j = this._joy; if (!j || e.pointerId !== j.id) return;
+      this._joy = null; this.mx = this.mz = 0; Game.keys.ShiftLeft = false;
+      knob().style.transform = ""; this._joyEl.classList.remove("on");
+      this._joyEl.style.left = "110px"; this._joyEl.style.top = (innerHeight - 110) + "px";
+    };
+    zone.addEventListener("pointerup", end); zone.addEventListener("pointercancel", end);
+  },
+
+  _look_(dx, dy) {
+    if (!Game.state.playing) return;
+    const zoom = WeaponSys.zooming && WeaponSys.def().zoomFov ? .4 : 1;      // beim Zielen feiner
+    const s = this.LOOK * Game.settings.sens * zoom;
+    Game.state.yaw -= dx * s;
+    Game.state.pitch = Util.clamp(Game.state.pitch - dy * s, -1.5, 1.5);
+  },
+  _bindLook(zone) {
+    zone.addEventListener("pointerdown", e => {
+      if (this._look) return;
+      e.preventDefault(); zone.setPointerCapture(e.pointerId);
+      this._look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    });
+    zone.addEventListener("pointermove", e => {
+      const l = this._look; if (!l || e.pointerId !== l.id) return;
+      e.preventDefault();
+      this._look_(e.clientX - l.x, e.clientY - l.y); l.x = e.clientX; l.y = e.clientY;
+    });
+    const end = e => { if (this._look && e.pointerId === this._look.id) this._look = null; };
+    zone.addEventListener("pointerup", end); zone.addEventListener("pointercancel", end);
+  },
+  _bindFire(el) {
+    el.addEventListener("pointerdown", e => {
+      e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId);
+      this._fire = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      el.classList.add("down");
+      Main.mouseDown = true;
+      if (Game.state.playing && !WeaponSys.def().auto) WeaponSys.fire();     // Halbautomaten: ein Schuss pro Tipp
+    });
+    el.addEventListener("pointermove", e => {                               // Feuer halten + wischen = Zielen
+      const f = this._fire; if (!f || e.pointerId !== f.id) return;
+      e.preventDefault();
+      this._look_(e.clientX - f.x, e.clientY - f.y); f.x = e.clientX; f.y = e.clientY;
+    });
+    const end = e => {
+      if (!this._fire || e.pointerId !== this._fire.id) return;
+      e.preventDefault(); this._fire = null; el.classList.remove("down"); Main.mouseDown = false;
+    };
+    el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+  },
+
+  /* ---- Spielfluss (ersetzt Pointer-Lock) ---- */
+  engage() {
+    if (!Game.state.started || Game.state.dead) return;
+    Game.state.playing = true;
+    Main.mouseDown = false;
+    UISys.showScreen(null);
+    try {                                   // Vollbild + Querformat (nur nach Geste, optional)
+      const de = document.documentElement;
+      if (!document.fullscreenElement && de.requestFullscreen) {
+        const p = de.requestFullscreen(); if (p && p.catch) p.catch(() => {});
+      }
+      if (screen.orientation && screen.orientation.lock) { const p = screen.orientation.lock("landscape"); if (p && p.catch) p.catch(() => {}); }
+    } catch (e) {}
+  },
+  pause() {
+    if (!Game.state.playing || Game.state.dead) return;
+    Game.state.playing = false; Main.mouseDown = false;
+    WeaponSys.zooming = false; UISys.setScope(false);
+    this.release();
+    UISys.showScreen("overlayPause");
+  },
+  release() {                                // alle Eingaben loslassen
+    this.mx = this.mz = 0; this._joy = this._look = this._fire = null;
+    Game.keys.ShiftLeft = false; Game.keys.Space = false; Main.mouseDown = false;
+    if (this._joyEl) { this._joyEl.classList.remove("on"); this._joyEl.firstChild.style.transform = ""; }
+    if (this.root) for (const b of this.root.querySelectorAll(".tb")) b.classList.remove("down");
+  },
+
+  /* Pro Frame: Bedienelemente nur im Spiel zeigen, passend zur Waffe/zum Modus */
+  update() {
+    if (!this.enabled) return;
+    const show = !!(Game.state.playing && !Game.state.dead);
+    if (show !== this._shown) { this._shown = show; this.root.style.display = show ? "block" : "none"; if (!show) this.release(); }
+    if (!show) return;
+    const z = !!WeaponSys.def().zoomFov;
+    if (z !== this._z) { this._z = z; this.bAim.style.display = z ? "flex" : "none"; }
+    const mp = typeof NetSys !== "undefined" && NetSys.active;
+    if (mp !== this._mp) { this._mp = mp; this.bScore.style.display = mp ? "flex" : "none"; }
+  },
+};
