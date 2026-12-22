@@ -991,7 +991,7 @@ const NetSys = {
         }
         Player.velY = replay.velY; Player.onGround = replay.onGround;
         // Blickrichtung gehört dem Gast – nicht vom Host zurücksetzen (sonst ruckelt die Sicht)
-        if (Number.isFinite(state.hp) && state.hp < Player.hp) Player.damage(Player.hp - state.hp, null);
+        if (Number.isFinite(state.hp) && state.hp < Player.hp) Player.damage(Player.hp - state.hp, null, true);
         continue;
       }
       this._setAvatarTarget(state.id, state);
@@ -1150,7 +1150,7 @@ const NetSys = {
     const source = Array.isArray(m.source) && m.source.length === 3 && m.source.every(Number.isFinite)
       ? new THREE.Vector3(m.source[0], m.source[1], m.source[2]) : null;
     if (typeof m.by === "string") this._lastHitBy = { id: m.by, wid: m.wid || "pistol", head: !!m.head };
-    Player.damage(Player.hp - m.hp, source);
+    Player.damage(Player.hp - m.hp, source, true);
     if (SurvivalSys.players[this.peerId]) SurvivalSys.players[this.peerId].hp = Player.hp;
     if (m.respawnIn > 0) this._respawnTimer = Util.clamp(m.respawnIn, 0, 10);
   },
@@ -1280,6 +1280,9 @@ const NetSys = {
           this._sendFullSnapshot(m.from);
         }
         break;
+      case "note":
+        if (!this.isHost && m.from === this.hostId && typeof m.text === "string") UISys.toast(m.text.slice(0, 120));
+        break;
       case "survivalState":
         if (!this.isHost && m.from === this.hostId) SurvivalSys.applyNetworkState(m.state);
         break;
@@ -1369,6 +1372,7 @@ const NetSys = {
     if (!this.isHost) return;
     const actor = this._actors[id];
     if (!actor || actor.hp <= 0 || !Number.isFinite(amount) || amount <= 0) return;
+    if (SurvivalSys.enabled()) amount *= 1 - SurvivalSys.armorOf(SurvivalSys._ensurePlayer(id));
     actor.hp = Math.max(0, actor.hp - Math.round(amount));
     const survival = SurvivalSys.players[id];
     if (survival) survival.hp = actor.hp;
@@ -1492,7 +1496,7 @@ const NetSys = {
         ack: 0, sprinting: !!Game.state.sprinting, velY: Player.velY, onGround: Player.onGround }],
       vehicles: this._vehicleSnapshot(),
       stats: this.stats,
-      survival: SurvivalSys.networkState(),
+      survival: null,                       // Survival-Stand geht je Gast einzeln raus
       enemies: this.matchMode === "coop" ? EnemySys.networkState() : null,
     };
     for (const id of Object.keys(this._actors)) {

@@ -11,8 +11,8 @@ Neue Nachrichtentypen Gast→Host in die Whitelist in `net.js/_wireDataChannel`.
 wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhöhen.
 
 ## A. Survival-Grundlage
-- [ ] A1 Item-System: `ITEM_DEFS` (Kategorie, Gewicht, Stapel, Wirkung), Ausrüstungsplätze (Kopf, Körper, Beine, Rucksack), Speicherformat v2 mit Migration von v1. *Test: items_test – v1-Stand lädt, Rucksack erhöht Kapazität.*
-- [ ] A2 Inventar-/Crafting-Bildschirm (I), auch per Touch; Rezepte zeigen Zutaten, manche brauchen Werkbank. *Test: items_test – Rezept nur mit Zutaten/Werkbank; Browser: öffnen, craften.*
+- [x] A1 Item-System: `ITEM_DEFS` (Kategorie, Gewicht, Stapel, Wirkung), Ausrüstungsplätze (Kopf, Körper, Beine, Rucksack), Speicherformat v2 mit Migration von v1. *Test: items_test – v1-Stand lädt, Rucksack erhöht Kapazität.*
+- [x] A2 Inventar-/Crafting-Bildschirm (I), auch per Touch; Rezepte zeigen Zutaten, manche brauchen Werkbank. *Test: items_test – Rezept nur mit Zutaten/Werkbank; Browser: öffnen, craften.*
 - [ ] A3 Waffen und Munition als Items (Start: Fäuste/Messer, Nachladen aus dem Inventar); Arcade-Modi unverändert. *Test: ohne Munition kein Nachladen.*
 - [ ] A4 Nahkampf und Werkzeuge: Bäume → Holz, Felsen → Stein; Vorkommen wachsen nach. *Test: Axt am Baum liefert Holz.*
 - [ ] A5 Beute je Gebäudetyp (Wohnen, Polizei/Militär, Lebensmittel, Medizin), in Gebäuden. *Test: Loot liegt in Gebäuden, Tabellen unterscheiden sich.*

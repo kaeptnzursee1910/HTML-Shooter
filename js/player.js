@@ -45,9 +45,11 @@ const Player = {
   },
 
   /* Schaden vom Gegner aus (fromPos für Schadensrichtungs-Anzeige) */
-  damage(amount, fromPos) {
+  /* raw: der Wert steht schon fest (vom Host berechnet bzw. Hunger/Durst), Kleidung schützt dann nicht noch einmal */
+  damage(amount, fromPos, raw) {
     // Im Multiplayer schützt das Pausenmenü nicht (sonst unverwundbar per Esc)
     if (Game.state.dead || (!Game.state.playing && Game.state.mode !== "mp")) return;
+    if (!raw && typeof SurvivalSys !== "undefined" && SurvivalSys.enabled()) amount *= 1 - SurvivalSys.armorOf(SurvivalSys.localState());
     amount = Math.round(amount);
     this.hp -= amount;
     AudioSys.hurt();

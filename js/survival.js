@@ -1,26 +1,14 @@
 "use strict";
 
 /* Survival layer for Open World: shared loot, needs, recipes and defenses. */
-const SURVIVAL_ITEMS = {
-  wood: "Holz",
-  scrap: "Metallteile",
-  cloth: "Stoff",
-  berries: "Beeren",
-  water: "Trinkwasser",
-  herbs: "Heilkräuter",
-  cannedFood: "Dosenproviant",
-  fuelCan: "Treibstoffkanister",
-};
+/* Namen aus dem Item-Register (items.js) */
+const SURVIVAL_ITEMS = Object.fromEntries(Object.keys(ITEM_DEFS).map(k => [k, ITEM_DEFS[k].name]));
 
 const SURVIVAL_SOURCES = {
   supplyYard: { name: "Versorgungshof", items: ["scrap", "cloth", "cannedFood", "water", "fuelCan"] },
   depot: { name: "Lagerdepot", items: ["scrap", "cannedFood", "cloth", "water", "fuelCan"] },
   woodland: { name: "Waldsaum", items: ["wood", "berries", "herbs", "water", "cloth"] },
   trail: { name: "Gebirgspfad", items: ["wood", "herbs", "water", "cloth", "cannedFood"] },
-};
-
-const SURVIVAL_ITEM_WEIGHT = {
-  wood: 2, scrap: 2.5, cloth: .5, berries: .25, water: 1.5,   herbs: .3, cannedFood: 1.2, fuelCan: 5,
 };
 
 const SURVIVAL_STRUCTURE_DEFS = {
@@ -64,6 +52,8 @@ const SurvivalSys = {
       hp: 100,
       inventory: { wood: 0, scrap: 0, cloth: 0, berries: 0, water: 0, herbs: 0, cannedFood: 0, fuelCan: 0 },
       quest: null,
+      equip: { head: null, body: null, legs: null, backpack: null },
+      bleeding: false, brokenLeg: false, infection: 0, xp: 0,
       damageTimer: 1,
     };
   },
@@ -86,6 +76,7 @@ const SurvivalSys = {
     for (const structure of this.structures.slice()) this._removeStructure(structure);
     this.structures = [];
     this.players = {};
+    for (const bag of this.bags.slice()) this._removeBag(bag);
     this._syncTimer = 0;
     this._damageTimer = 0;
     this._saveTimer = 0;
@@ -106,7 +97,7 @@ const SurvivalSys = {
       const raw = localStorage.getItem(this._storageKey());
       if (!raw || raw.length > 200000) return;
       const saved = JSON.parse(raw);
-      if (saved && saved.version === 1 && saved.state) {
+      if (saved && (saved.version === 1 || saved.version === 2) && saved.state) {      // v1: nur Rohstoffe, Rest = leer
         const state = saved.state;
         if (state.players && state.players.local) {
           state.players = { [this._localId()]: state.players.local };
@@ -126,12 +117,13 @@ const SurvivalSys = {
       const local = this.localState();
       const savedPlayer = Object.assign({}, local, {
         inventory: Object.assign({}, local.inventory),
+        equip: Object.assign({}, local.equip),
         quest: local.quest && Object.assign({}, local.quest),
         hp: local.hp > 0 ? local.hp : 100,
       });
       state.players = { local: savedPlayer };
       localStorage.setItem(this._storageKey(), JSON.stringify({
-        version: 1,
+        version: 2,
         state,
       }));
     } catch (error) {
@@ -196,23 +188,6 @@ const SurvivalSys = {
     return peer.group.position;
   },
 
-  inventoryUsage(inventory) {
-    let slots = 0, weight = 0;
-    for (const kind of Object.keys(SURVIVAL_ITEM_WEIGHT)) {
-      const count = inventory[kind] || 0;
-      slots += Math.ceil(count / this.STACK_SIZE);
-      weight += count * SURVIVAL_ITEM_WEIGHT[kind];
-    }
-    return { slots, weight };
-  },
-
-  canCarry(inventory, kind, amount) {
-    const next = Object.assign({}, inventory);
-    next[kind] = (next[kind] || 0) + amount;
-    const usage = this.inventoryUsage(next);
-    return usage.slots <= this.INVENTORY_SLOTS && usage.weight <= this.WEIGHT_LIMIT;
-  },
-
   tickStamina(dt, sprinting, moving) {
     if (!this.enabled()) return 100;
     const state = this.localState();
@@ -237,6 +212,19 @@ const SurvivalSys = {
   },
 
   handleAction(id, action) {
+    const item = typeof action === "string" && /^(use|equip|unequip|drop|craft):([a-zA-Z_]{1,24})$/.exec(action);
+    if (item) {
+      const msg = this.itemAction(id, item[1], item[2]);
+      if (!msg) return false;
+      const failed = msg[0] === "!";
+      if (id === this._localId()) UISys.toast(failed ? msg.slice(1) : msg);
+      else if (NetSys.isHost) NetSys._sendToPeer(id, { t: "note", text: failed ? msg.slice(1) : msg });
+      if (failed) return false;
+      this.updateHud();
+      this._broadcastState();
+      this._savePersistentState();
+      return true;
+    }
     const allowed = ["loot", "eat", "drink", "bandage", "medkit", "filter", "build",
       "buildStation", "buildStorage", "buildGate", "toggleGate", "storageStore", "storageTake",
       "vehicleStore", "vehicleTake", "vehicleRefuel", "vehicleRepair", "quest"];
@@ -254,9 +242,16 @@ const SurvivalSys = {
         const d2 = dx * dx + dz * dz;
         if (d2 < best && Math.abs((pos.y || 0) - item.y) < 2.2) { nearest = item; best = d2; }
       }
+      const bag = !nearest && this.nearestBag(pos);
+      if (bag) {
+        const got = this.lootBag(state, bag);
+        if (!got) { if (id === this._localId()) UISys.toast("Inventar voll"); return false; }
+        message = "Eingesammelt: " + got;
+        changed = true;
+      }
       if (nearest) {
         if (!this.canCarry(state.inventory, nearest.kind, nearest.amount)) {
-          if (id === this._localId()) UISys.toast("Inventar voll: maximal 12 Stapel / 30 kg");
+          if (id === this._localId()) UISys.toast("Inventar voll");
           return false;
         }
         nearest.active = false;
@@ -607,7 +602,7 @@ const SurvivalSys = {
 
   _sanitizeStorage(storage) {
     const safe = {};
-    for (const kind of Object.keys(SURVIVAL_ITEM_WEIGHT)) {
+    for (const kind of Object.keys(ITEM_DEFS)) {
       const amount = storage[kind];
       if (Number.isInteger(amount) && amount > 0) safe[kind] = Math.min(amount, 999);
     }
@@ -642,7 +637,7 @@ const SurvivalSys = {
           const damage = state.thirst <= 0 ? 3 : 1;
           state.damageTimer = 1;
           if (id === this._localId()) {
-            Player.damage(damage, null);
+            Player.damage(damage, null, true);
             state.hp = Player.hp;
           } else {
             state.hp = Math.max(0, state.hp - damage);
@@ -683,16 +678,20 @@ const SurvivalSys = {
     else state.stamina = Math.min(100, state.stamina + dt * (moving ? 10 : 18));
   },
 
+  /* Jeder Gast bekommt nur das eigene Inventar */
   _broadcastState() {
-    if (NetSys.active && NetSys.isHost) NetSys._send({ t: "survivalState", state: this.networkState() });
+    if (!NetSys.active || !NetSys.isHost) return;
+    for (const g of NetSys._guests) if (g.pid) NetSys._sendToPeer(g.pid, { t: "survivalState", state: this.networkState(g.pid) });
   },
 
-  networkState() {
+  networkState(forId) {
     const players = {};
     for (const id in this.players) {
+      if (forId && id !== forId) continue;
       const p = this.players[id];
       players[id] = { hunger: p.hunger, thirst: p.thirst, stamina: p.stamina, hp: p.hp,
-        inventory: Object.assign({}, p.inventory), quest: p.quest && Object.assign({}, p.quest) };
+        inventory: Object.assign({}, p.inventory), quest: p.quest && Object.assign({}, p.quest),
+        equip: Object.assign({}, p.equip), bleeding: p.bleeding, brokenLeg: p.brokenLeg, infection: p.infection, xp: p.xp };
     }
     return {
       players,
@@ -701,6 +700,7 @@ const SurvivalSys = {
       structures: this.structures.map(s => ({ id: s.id, type: s.type, x: s.x, y: s.y, z: s.z,
         yaw: s.yaw, hp: s.hp, opened: s.opened, storage: s.storage })),
       dayTime: World.dayTime,
+      bags: this.bagState(),
       vehicles: VehicleSys.vehicles.map(v => ({
         id: v.id, x: v.x, z: v.z, yaw: v.yaw, speed: v.speed, hp: v.hp,
         disabled: v.disabled, driverId: v.driverId, fuel: v.fuel, cargo: v.cargo,
@@ -720,9 +720,17 @@ const SurvivalSys = {
       next.thirst = Util.clamp(p.thirst, 0, 100);
       next.stamina = Number.isFinite(p.stamina) ? Util.clamp(p.stamina, 0, 100) : 100;
       next.hp = Number.isFinite(p.hp) ? Util.clamp(p.hp, 0, 100) : 100;
-      for (const kind of Object.keys(next.inventory)) {
+      for (const kind of Object.keys(ITEM_DEFS)) {
         if (Number.isFinite(p.inventory[kind])) next.inventory[kind] = Util.clamp(Math.floor(p.inventory[kind]), 0, 999);
       }
+      for (const slot in EQUIP_SLOTS) {
+        const item = p.equip && p.equip[slot];
+        if (ITEM_DEFS[item] && ITEM_DEFS[item].equip === slot) next.equip[slot] = item;
+      }
+      next.bleeding = p.bleeding === true;
+      next.brokenLeg = p.brokenLeg === true;
+      next.infection = Util.clamp(+p.infection || 0, 0, 100);
+      next.xp = Util.clamp(Math.floor(+p.xp || 0), 0, 1e6);
       if (p.quest && p.quest.kind === "herbs" && Number.isInteger(p.quest.progress)) {
         next.quest = { kind: "herbs", required: 3, progress: Util.clamp(p.quest.progress, 0, 3) };
       }
@@ -746,6 +754,7 @@ const SurvivalSys = {
       }
     }
     this._syncStructures(snapshot.structures);
+    if (Array.isArray(snapshot.bags)) this.syncBags(snapshot.bags);
     if (Number.isFinite(snapshot.dayTime)) World.dayTime = Util.clamp(snapshot.dayTime, 0, .999999);
     if (Array.isArray(snapshot.vehicles)) {
       for (const saved of snapshot.vehicles.slice(0, VehicleSys.vehicles.length)) {
@@ -816,11 +825,11 @@ const SurvivalSys = {
         ? "Auftrag: Heilkräuter " + state.quest.progress + "/" + state.quest.required
         : World.inSafeZone(Player.pos.x, Player.pos.z) ? "J: Auftrag am Waldlager annehmen/abgeben" : "";
     }
-    if (inventory) inventory.textContent = Object.keys(SURVIVAL_ITEMS)
-      .map(kind => SURVIVAL_ITEMS[kind] + ": " + state.inventory[kind]).join("  ·  ");
-    const usage = this.inventoryUsage(state.inventory);
-    if (inventory) inventory.textContent += "  ·  " + usage.slots + "/" + this.INVENTORY_SLOTS
-      + " Stapel, " + usage.weight.toFixed(1) + "/" + this.WEIGHT_LIMIT + " kg";
+    const usage = this.inventoryUsage(state.inventory), max = this.limits(state);
+    if (inventory) inventory.textContent = Object.keys(SURVIVAL_ITEMS).filter(kind => state.inventory[kind] > 0)
+      .map(kind => SURVIVAL_ITEMS[kind] + ": " + state.inventory[kind]).concat(
+        usage.slots + "/" + max.slots + " Stapel, " + usage.weight.toFixed(1) + "/" + max.weight + " kg").join("  ·  ");
+    InvUI.render();
     if (lootHint) {
       const pos = Player.pos;
       let nearest = null, best = 3.2 * 3.2;
@@ -839,7 +848,7 @@ const SurvivalSys = {
           + this.storageSlots(storage) + "/" + SURVIVAL_STRUCTURE_DEFS.storage.slots + " Stapel"
           : gate ? "K: Tor öffnen/schließen"
             : vehicle ? "O: einlagern · P: entnehmen · U: tanken · Y: reparieren"
-          : "12 Stapel · 30 kg · Stapelgroesse 6";
+          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : "I: Inventar & Crafting";
     }
   },
 };

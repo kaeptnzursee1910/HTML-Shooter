@@ -206,6 +206,13 @@
   #minimapLegend { color: #e6edf5; display: flex; gap: 7px; justify-content: center; font-size: 9px; padding: 3px 2px; background: rgba(16,20,26,.82); }
   #minimapLegend b { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 2px; }
   #streetName { max-width: 170px; font-size: 10px; text-align: center; background: rgba(16,20,26,.82); min-height: 13px; color: #cfd8e3; }
+  #invScreen { display: none; position: fixed; inset: 0; z-index: 12; flex-direction: column; gap: 8px; padding: 12px; background: rgba(8,11,16,.93); color: #eef2f6; font-size: 13px; }
+  .invHeader { display: flex; gap: 14px; align-items: center; } .invHeader span { flex: 1; opacity: .8; }
+  .invCols { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); gap: 14px; overflow: hidden; flex: 1; min-height: 0; }
+  .invCols > div { overflow-y: auto; touch-action: pan-y; min-height: 0; } .invCols h3 { margin: 6px 0; font-size: 13px; letter-spacing: 1px; opacity: .7; }
+  .invRow { display: flex; gap: 6px; align-items: center; padding: 4px 6px; border-bottom: 1px solid rgba(255,255,255,.08); }
+  .invRow span { flex: 1; text-align: left; }
+  #invScreen button { padding: 5px 9px; font-size: 12px; margin: 0; } #invScreen button:disabled { opacity: .35; }
   .settingRow label { text-align: left; opacity: .9; letter-spacing: .5px; }
   .settingRow output { text-align: right; color: #ffd24d; font-weight: 700; }
   input[type=range] { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 3px;
@@ -319,6 +326,14 @@
 
 <div id="damageFlash"></div>
 <div id="scopeOverlay"></div>
+
+<div id="invScreen">
+  <div class="invHeader"><b>Inventar</b><span id="invHead"></span><button id="btnInvClose">Schließen (I)</button></div>
+  <div class="invCols">
+    <div><h3>Ausrüstung</h3><div id="invEquip"></div><h3>Gegenstände</h3><div id="invItems"></div></div>
+    <div><h3>Herstellen</h3><div id="invCraft"></div></div>
+  </div>
+</div>
 
 <!-- ================= Start ================= -->
 <div class="overlay" id="overlayStart">
@@ -529,7 +544,9 @@
 <script src="js/enemies.js"></script>
 <script src="js/vehicles.js"></script>
 <script src="js/player.js"></script>
+<script src="js/items.js"></script>
 <script src="js/survival.js"></script>
+<script src="js/inventory.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/net.js"></script>
 <script src="js/match.js"></script>

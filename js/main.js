@@ -84,7 +84,9 @@ const Main = {
       if (e.code === "Space") e.preventDefault();
       // Rangliste im Multiplayer (gedrückt halten)
       if (e.code === "Tab" && typeof NetSys !== "undefined" && NetSys.active) { e.preventDefault(); NetSys.showScoreboard(true); }
+      if (e.code === "KeyI" && !e.repeat && InvUI.open) { InvUI.close(); return; }
       if (!Game.state.playing) return;
+      if (e.code === "KeyI" && !e.repeat && InvUI.show()) return;
       if (e.code === "KeyE" && !e.repeat && typeof VehicleSys !== "undefined") VehicleSys.toggle();
       if (!e.repeat) {
         if (e.code === "KeyF") SurvivalSys.requestAction("loot");
@@ -163,6 +165,7 @@ const Main = {
         this.mouseDown = false;
         UISys.showScreen(null);
       } else if (!Game.state.dead && Game.state.started && !(typeof MatchSys !== "undefined" && MatchSys.holdsScreen())) {
+        if (InvUI.open) { Game.state.playing = false; this.mouseDown = false; return; }   // Inventar statt Pausenmenü
         Game.state.playing = false;
         this.mouseDown = false;
         WeaponSys.zooming = false;
@@ -172,6 +175,8 @@ const Main = {
     });
 
     // Menüs
+    const invClose = document.getElementById("btnInvClose");
+    if (invClose) invClose.addEventListener("click", () => InvUI.close());
     // Multiplayer-Menü (P2P über vierstelligen Code)
     document.getElementById("btnMulti").addEventListener("click", () => {
       NetSys.init();
@@ -225,7 +230,7 @@ const Main = {
     // Klick ins Bild → Pointer-Lock (z. B. direkt nach MP-Verbindung, wenn
     // kein Overlay mehr sichtbar ist)
     document.addEventListener("click", () => {
-      if (!Game.state.started || Game.state.playing || Game.state.dead) return;
+      if (!Game.state.started || Game.state.playing || Game.state.dead || InvUI.open) return;   // Klicks im Inventar fangen die Maus nicht ein
       for (const id of ["overlayStart", "overlayPause", "overlayGameOver", "overlaySettings", "overlayNet", "overlayLobby", "overlayMatch"]) {
         const el = document.getElementById(id);
         if (el && el.style.display === "flex") return;

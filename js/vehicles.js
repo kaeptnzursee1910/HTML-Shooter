@@ -246,7 +246,7 @@ const VehicleSys = {
       let slots = 0;
       for (const kind of Object.keys(state.cargo)) {
         const amount = state.cargo[kind];
-        if (!SURVIVAL_ITEM_WEIGHT[kind] || !Number.isInteger(amount) || amount <= 0) continue;
+        if (!ITEM_DEFS[kind] || !Number.isInteger(amount) || amount <= 0) continue;
         slots += Math.ceil(amount / 6);
         if (slots > v.cargoSlots) break;
         cargo[kind] = Math.min(amount, 999);
