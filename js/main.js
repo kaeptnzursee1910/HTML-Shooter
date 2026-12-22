@@ -87,6 +87,7 @@ const Main = {
       if (e.code === "KeyI" && !e.repeat && InvUI.open) { InvUI.close(); return; }
       if (e.code === "KeyB" && !e.repeat && RoundSys.buyOpen) { RoundSys.closeBuy(); return; }
       if (RoundSys.buyKey(e.code)) return;
+      if (e.code === "Space" && !e.repeat && RoundSys.cycleSpectate()) return;
       if (!Game.state.playing) return;
       if (RoundSys.enabled() && !e.repeat) {
         if (e.code === "KeyB") { RoundSys.openBuy(); return; }
@@ -145,6 +146,7 @@ const Main = {
     document.addEventListener("mousedown", e => {
       if (touchOn()) return;                       // Touch hat eigene Tasten
       if (e.button === 0) {
+        if (RoundSys.cycleSpectate()) return;             // tot: Zuschauer-Wechsel
         this.mouseDown = true;
         // Halbschockler: ein Schuss pro Klick
         if (Game.state.playing && !WeaponSys.def().auto) WeaponSys.fire();

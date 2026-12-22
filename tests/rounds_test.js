@@ -52,7 +52,7 @@ N.endSession();
 check(!R.enabled() && R.phase === "off" && World.smokes.length === 0, "Sitzung sauber beendet");
 
 // Sprengsatz von Hand
-R.startSolo({ size: 2, skill: 0, win: 4 });
+R.startSolo({ size: 3, skill: 0, win: 4 });
 M.startAt = 0; M.update(.01);
 for (const id in R.bots) R.bots[id].blind = 1e9;
 const botThink = R._botThink; R._botThink = () => {};
@@ -115,6 +115,12 @@ R.hurt(N.peerId, 500, foe, "rifle", null);
 check(Game.state.dead && R.drops.length === 1 && R.drops[0].wid === "rifle" && R.bomb.state === "dropped" && R.me().primary === null, "Tod: Waffe und Sprengsatz bleiben liegen");
 step(4);
 check(Game.state.dead, "Kein Wiedereinstieg in der laufenden Runde");
+const mine = R.teamOf(N.peerId), mates = Object.keys(N.peers).filter(k => R.teamOf(k) === mine);
+for (const k of mates) N.peers[k].hp = 100;
+R._spectate();
+const first = R.specId;
+R.cycleSpectate(); R._spectate();
+check(mates.length > 0 && mates.includes(first) && (mates.length === 1 || R.specId !== first) && R.hint().includes(N.nameOf(R.specId)), "Zuschauen: lebende Mitspieler durchschalten");
 R._botThink = botThink;
 
 // Seitenwechsel

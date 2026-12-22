@@ -184,6 +184,7 @@ const TouchSys = {
   _bindFire(el) {
     el.addEventListener("pointerdown", e => {
       e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId);
+      if (RoundSys.cycleSpectate()) return;                    // tot: Zuschauer-Wechsel
       this._fire = { id: e.pointerId, x: e.clientX, y: e.clientY };
       el.classList.add("down");
       Main.mouseDown = true;

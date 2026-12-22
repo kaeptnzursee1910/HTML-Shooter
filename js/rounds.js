@@ -761,10 +761,22 @@ const RoundSys = {
 
   /* ---------- Anzeige ---------- */
   /* Tot: Sicht eines lebenden Mitspielers übernehmen */
-  _spectate() {
-    if (!Game.state.dead) return;
+  _mates() {
     const mine = this.teamOf(NetSys.peerId);
-    const id = Object.keys(NetSys.peers).find(k => this.teamOf(k) === mine && NetSys.peers[k].hp > 0);
+    return Object.keys(NetSys.peers).filter(k => this.teamOf(k) === mine && NetSys.peers[k].hp > 0).sort();
+  },
+  /* tot: zum nächsten lebenden Mitspieler; false, wenn man selbst noch lebt */
+  cycleSpectate() {
+    if (!this.enabled() || !Game.state.dead) return false;
+    const mates = this._mates();
+    if (mates.length) this.specId = mates[(mates.indexOf(this.specId) + 1) % mates.length];
+    return true;
+  },
+  _spectate() {
+    if (!Game.state.dead) { this.specId = null; return; }
+    const mates = this._mates();
+    if (!mates.includes(this.specId)) this.specId = mates[0] || null;
+    const id = this.specId;
     if (!id) return;
     const g = NetSys.peers[id].group, yaw = g.rotation.y - Math.PI;
     Game.camera.position.set(g.position.x + Math.sin(yaw) * 3, g.position.y + 2.4, g.position.z + Math.cos(yaw) * 3);
@@ -795,6 +807,7 @@ const RoundSys = {
 
   hint() {
     const b = this.bomb, id = NetSys.peerId;
+    if (Game.state.dead && this.specId) return "Du siehst " + NetSys.nameOf(this.specId) + " zu · Klick/Leertaste: weiter";
     if (!b || !this._alive(id)) return "";
     if (b.state === "carried" && b.carrier === id) {
       const p = Player.pos, site = this.sites().find(s => Math.hypot(p.x - s.x, p.z - s.z) < s.r);
