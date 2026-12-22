@@ -239,6 +239,7 @@ fireAtGuest("sniper");
 check(G.Player.hp === 100, "Host verwirft Schüsse, die von Weltgeometrie blockiert werden");
 fireAtGuest("sniper", true);
 check(G.Player.hp <= 0 && G.Game.state.dead, "Gast wird vom Scharfschützen getroffen und stirbt");
+check(/Erledigt von Hosti/.test(G.els.deathWho.textContent) && /Scharfsch/.test(G.els.deathDetail.textContent), "Todesinfo beim Gast: Schütze und Waffe (" + G.els.deathDetail.textContent + ")");
 const me = H.NetSys.stats[H.NetSys.peerId], him = H.NetSys.stats[G.NetSys.peerId];
 check(me.k === 1 && him.d === 1, "Host-Rangliste: 1 Kill / Gast 1 Tod");
 check(G.NetSys.stats[H.NetSys.peerId].k === 1 && G.NetSys.stats[G.NetSys.peerId].d === 1, "Gast-Rangliste stimmt überein");
