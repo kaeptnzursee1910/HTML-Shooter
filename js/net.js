@@ -815,12 +815,13 @@ const NetSys = {
       return;
     }
     const needs = SurvivalSys.players[id];
-    const canSprint = !actor.crouch && input.sprint && input.z > 0 && (!needs || needs.stamina > 0);
+    const hurtLeg = SurvivalSys.enabled() && !!(needs && needs.brokenLeg);
+    const canSprint = !hurtLeg && !actor.crouch && input.sprint && input.z > 0 && (!needs || needs.stamina > 0);
     actor.sprinting = canSprint && length > .1;
     actor.moving = length > .1;
     const needFactor = needs && Math.min(needs.hunger, needs.thirst) < 15 ? .72
       : needs && Math.min(needs.hunger, needs.thirst) < 30 ? .86 : 1;
-    const speed = (canSprint ? 8.6 : actor.crouch ? 2.8 : 5.4) * needFactor;
+    const speed = (canSprint ? 8.6 : actor.crouch ? 2.8 : 5.4) * needFactor * (hurtLeg ? .55 : 1);
     let nx = actor.x + mx * speed * dt, nz = actor.z + mz * speed * dt;
     if (World.slopeBlocks(actor.x, actor.z, nx, nz)) {
       if (!World.slopeBlocks(actor.x, actor.z, nx, actor.z)) nz = actor.z;
@@ -831,13 +832,13 @@ const NetSys = {
     World.resolve(pos, .5, actor.crouch ? 1.2 : 1.75);
     actor.x = pos.x; actor.z = pos.z;
     const ground = World.heightAt(actor.x, actor.z);
-    if (input.jump && actor.onGround && !actor.crouch) { actor.velY = 7.6; actor.onGround = false; }
+    if (input.jump && actor.onGround && !actor.crouch && !hurtLeg) { actor.velY = 7.6; actor.onGround = false; }
     if (!actor.onGround) {
       actor.velY -= 22 * dt;
       actor.y += actor.velY * dt;
       const support = actor.velY <= 0 ? World.supportHeight(actor.x, actor.z, actor.y, .5) : ground;
       const floor = Math.max(ground, support);
-      if (actor.y <= floor) { actor.y = floor; actor.velY = 0; actor.onGround = true; }
+      if (actor.y <= floor) { SurvivalSys.onFall(id, -actor.velY); actor.y = floor; actor.velY = 0; actor.onGround = true; }
     } else {
       actor.y = Math.max(ground, World.supportHeight(actor.x, actor.z, actor.y, .5));
     }
@@ -878,6 +879,8 @@ const NetSys = {
       const c = World.randomSpawnFar(Player.pos.x, Player.pos.z, 8);
       point = { x: c.x, y: World.heightAt(c.x, c.z), z: c.z, yaw: actor.yaw };
     } else point = this._pickSpawn(id);
+    const bed = SurvivalSys.enabled() && SurvivalSys.bedOf(id);
+    if (bed) point = { x: bed.x, y: World.heightAt(bed.x, bed.z + 1.4), z: bed.z + 1.4, yaw: actor.yaw };
     actor.x = point.x; actor.y = point.y; actor.z = point.z; actor.yaw = point.yaw;
     actor.hp = 100; actor.velY = 0; actor.onGround = true; actor.respawnTimer = 0;
     actor.input = Object.assign({}, actor.input, { x: 0, z: 0, sprint: false, jump: false });
@@ -1050,6 +1053,7 @@ const NetSys = {
     const origin = new THREE.Vector3(actor.x, actor.y + Player.EYE - (actor.crouch ? Player.CROUCH_DROP : 0), actor.z);
     const shot = { wid: m.wid, yaw, pitch, f: WeaponSys.spreadFactor(moving, actor.onGround, actor.input && actor.input.sprint, actor.crouch), origin: [origin.x, origin.y, origin.z],
       direction: [direction.x, direction.y, direction.z] };
+    if (SurvivalSys.enabled()) EnemySys.hear(origin, def.melee ? 7 : m.wid === "pistol" ? 55 : 95);
     this._authoritativeShot(m.from, shot);
     this._send({ t: "shotFx", by: m.from, wid: m.wid, o: shot.origin, d: shot.direction });
   },
@@ -1367,15 +1371,15 @@ const NetSys = {
     UISys.updateHud();
   },
 
-  damagePlayer(id, amount, fromPos) {
+  damagePlayer(id, amount, fromPos, raw) {
     if (id === this.peerId) {
-      Player.damage(amount, fromPos);
+      Player.damage(amount, fromPos, raw);
       return;
     }
     if (!this.isHost) return;
     const actor = this._actors[id];
     if (!actor || actor.hp <= 0 || !Number.isFinite(amount) || amount <= 0) return;
-    if (SurvivalSys.enabled()) amount *= 1 - SurvivalSys.armorOf(SurvivalSys._ensurePlayer(id));
+    if (!raw && SurvivalSys.enabled()) amount *= 1 - SurvivalSys.armorOf(SurvivalSys._ensurePlayer(id));
     actor.hp = Math.max(0, actor.hp - Math.round(amount));
     const survival = SurvivalSys.players[id];
     if (survival) survival.hp = actor.hp;
@@ -1383,6 +1387,7 @@ const NetSys = {
     this._sendToPeer(id, { t: "playerDamage", to: id, fseq: this._fastSeq, hp: actor.hp, dmg: amount,
       source, respawnIn: actor.hp <= 0 ? 3 : 0 });
     if (actor.hp <= 0) {
+      SurvivalSys.onDeath(id, actor);
       actor.respawnTimer = 3;
       this._finalizeKill(id, actor.lastHitBy && actor.lastHitBy.id,
         actor.lastHitBy && actor.lastHitBy.wid, actor.lastHitBy && actor.lastHitBy.head);
@@ -1817,6 +1822,7 @@ const NetSys = {
     const h = this._lastHitBy;
     this._lastHitBy = null;
     if (this.isHost) {
+      SurvivalSys.onDeath(this.peerId, Player.pos);
       this._finalizeKill(this.peerId, h ? h.id : null, h ? h.wid : null, !!(h && h.head));
       this._respawnTimer = 3;
     }
@@ -1845,7 +1851,8 @@ const NetSys = {
   /* Faire Spawns: unter mehreren Kandidaten den mit dem größten Abstand
      zu lebenden Mitspielern wählen; Sichtkontakt kostet Punkte. */
   _placeFair() {
-    const p = this._pickSpawn(this.peerId);
+    const bed = SurvivalSys.enabled() && SurvivalSys.bedOf(this.peerId);
+    const p = bed ? { x: bed.x, y: World.heightAt(bed.x, bed.z + 1.4), z: bed.z + 1.4, yaw: Game.state.yaw } : this._pickSpawn(this.peerId);
     Player.pos.set(p.x, p.y, p.z);
     Game.state.yaw = p.yaw;
   },

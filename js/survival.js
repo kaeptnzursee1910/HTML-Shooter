@@ -83,8 +83,10 @@ const SurvivalSys = {
     this._structureCounter = 0;
     this._ensurePlayer(this._localId());
     this._harvestAt = {};
-    if (this.enabled()) { this.createNodes(); this._createLoot(); } else this.createNodesClear();
+    if (this.enabled()) { this.createNodes(); this._createLoot(); this.createBuildingLoot(); } else this.createNodesClear();
+    this._hordeTimer = 45;
     this._loadPersistentState();
+    this.applyRespawn();
     this.updateHud();
   },
 
@@ -166,7 +168,8 @@ const SurvivalSys = {
       wood: 0x9a6b3f, scrap: 0x9da7a8, cloth: 0xc3bca5, berries: 0x8e3545,
       water: 0x4ca9c4, herbs: 0x79a85b, cannedFood: 0xb98945, fuelCan: 0xd17a38,
     };
-    const material = new THREE.MeshStandardMaterial({ color: colors[kind], roughness: .8, metalness: kind === "scrap" ? .55 : 0 });
+    const color = colors[kind] || (ITEM_DEFS[kind] && ITEM_DEFS[kind].color) || 0xaaaaaa;
+    const material = new THREE.MeshStandardMaterial({ color, roughness: .8, metalness: kind === "scrap" ? .55 : 0 });
     const shape = kind === "berries"
       ? new THREE.SphereGeometry(.24, 8, 6)
       : new THREE.BoxGeometry(.48, .42, .38);
@@ -175,7 +178,7 @@ const SurvivalSys = {
     bundle.castShadow = true;
     group.add(bundle);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(.42, .035, 6, 20),
-      new THREE.MeshBasicMaterial({ color: colors[kind], transparent: true, opacity: .8 }));
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .8 }));
     ring.rotation.x = Math.PI / 2;
     group.add(ring);
     return group;
@@ -632,24 +635,22 @@ const SurvivalSys = {
       }
       state.hunger = Math.max(0, state.hunger - dt * .075);
       state.thirst = Math.max(0, state.thirst - dt * .13);
-      if (state.hunger <= 0 || state.thirst <= 0) {
+      const hurt = this.ailmentDamage(state);
+      if (hurt > 0) {
         state.damageTimer -= dt;
         if (state.damageTimer <= 0) {
-          const damage = state.thirst <= 0 ? 3 : 1;
           state.damageTimer = 1;
           if (id === this._localId()) {
-            Player.damage(damage, null, true);
+            Player.damage(hurt, null, true);
             state.hp = Player.hp;
-          } else {
-            state.hp = Math.max(0, state.hp - damage);
-            NetSys.damagePlayer(id, damage, pos);
-          }
+          } else NetSys.damagePlayer(id, hurt, null, true);
         }
       } else {
         state.damageTimer = 1;
       }
     }
 
+    this.updateHordes(dt);
     this.updateNodes(dt);
     for (const item of this.loot) {
       if (item.active) continue;
@@ -693,7 +694,7 @@ const SurvivalSys = {
       const p = this.players[id];
       players[id] = { hunger: p.hunger, thirst: p.thirst, stamina: p.stamina, hp: p.hp,
         inventory: Object.assign({}, p.inventory), quest: p.quest && Object.assign({}, p.quest),
-        equip: Object.assign({}, p.equip), bleeding: p.bleeding, brokenLeg: p.brokenLeg, infection: p.infection, xp: p.xp };
+        equip: Object.assign({}, p.equip), died: !!p.died, bleeding: p.bleeding, brokenLeg: p.brokenLeg, infection: p.infection, xp: p.xp };
     }
     return {
       players,
@@ -730,6 +731,7 @@ const SurvivalSys = {
         const item = p.equip && p.equip[slot];
         if (ITEM_DEFS[item] && ITEM_DEFS[item].equip === slot) next.equip[slot] = item;
       }
+      next.died = p.died === true;
       next.bleeding = p.bleeding === true;
       next.brokenLeg = p.brokenLeg === true;
       next.infection = Util.clamp(+p.infection || 0, 0, 100);
@@ -751,6 +753,7 @@ const SurvivalSys = {
     }
     if (Array.isArray(snapshot.lootRespawn)) {
       for (const entry of snapshot.lootRespawn.slice(0, this.loot.length)) {
+        if (!entry) continue;
         const item = this.loot.find(loot => loot.id === entry.id);
         if (!item || item.active || !Number.isFinite(entry.seconds)) continue;
         item.respawn = Util.clamp(entry.seconds, 0, 120);
@@ -790,6 +793,7 @@ const SurvivalSys = {
 
   onRespawn(id) {
     const state = this._ensurePlayer(id);
+    state.bleeding = false; state.brokenLeg = false; state.infection = 0; state.died = false;
     state.hunger = Math.max(state.hunger, 65);
     state.thirst = Math.max(state.thirst, 65);
     state.hp = 100;
@@ -830,6 +834,9 @@ const SurvivalSys = {
         : World.inSafeZone(Player.pos.x, Player.pos.z) ? "J: Auftrag am Waldlager annehmen/abgeben" : "";
     }
     const usage = this.inventoryUsage(state.inventory), max = this.limits(state);
+    const ailments = document.getElementById("ailments");
+    if (ailments) ailments.textContent = [state.bleeding && "Blutung", state.brokenLeg && "Beinbruch",
+      state.infection > 0 && "Immunität " + Math.ceil(100 - state.infection) + " %"].filter(Boolean).join(" · ");
     if (inventory) inventory.textContent = Object.keys(SURVIVAL_ITEMS).filter(kind => state.inventory[kind] > 0)
       .map(kind => SURVIVAL_ITEMS[kind] + ": " + state.inventory[kind]).concat(
         usage.slots + "/" + max.slots + " Stapel, " + usage.weight.toFixed(1) + "/" + max.weight + " kg").join("  ·  ");

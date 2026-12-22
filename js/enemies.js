@@ -25,6 +25,16 @@ const ENEMY_TYPES = {
     range: 1.7, minDist: .8, accuracy: 1, score: 90, scale: 1, melee: true,
     color: 0x718365, accent: 0x554b42,
   },
+  runner: {
+    name: "Rennender Infizierter", hp: 55, speed: 6.1, dmg: 10, fireRate: .9, burst: 1, burstGap: .1,
+    range: 1.6, minDist: .8, accuracy: 1, score: 110, scale: .9, melee: true,
+    color: 0x9a8f6a, accent: 0x6b3a34,
+  },
+  brute: {
+    name: "Koloss", hp: 480, speed: 2.1, dmg: 30, fireRate: 1.9, burst: 1, burstGap: .1,
+    range: 2.2, minDist: 1, accuracy: 1, score: 300, scale: 1.45, melee: true,
+    color: 0x55604a, accent: 0x33302c,
+  },
 };
 
 const EnemySys = {
@@ -46,6 +56,25 @@ const EnemySys = {
     source.y += 1.1 * enemy.def.scale;
     if (World.losBlocked(source, target.position)) return;
     NetSys.damagePlayer(targetId || NetSys.peerId, enemy.def.dmg, source);
+    SurvivalSys.onZombieHit(targetId && targetId !== NetSys.peerId ? targetId : SurvivalSys._localId(), enemy.typeId);
+  },
+
+  /* Lärm (Schuss, Hieb): Infizierte im Umkreis laufen zur Quelle */
+  hear(pos, radius) {
+    for (const e of this.enemies) {
+      if (e.state !== "alive" || !e.def.melee) continue;
+      if (Math.hypot(e.group.position.x - pos.x, e.group.position.z - pos.z) > radius) continue;
+      e.alerted = true;
+      e.lastSeen = { x: pos.x, z: pos.z };
+      e.searchTimer = 0;
+    }
+  },
+
+  /* Wie weit ein Infizierter das Ziel bemerkt: nachts weiter, geduckt viel kürzer, sprintend weiter */
+  sightRange(target) {
+    const actor = NetSys.active && target.id !== NetSys.peerId && NetSys._actors && NetSys._actors[target.id];
+    const crouch = actor ? actor.crouch : Player.crouching, sprint = actor ? actor.sprinting : Game.state.sprinting;
+    return (20 + (World.nightLevel || 0) * 10) * (crouch ? .4 : sprint ? 1.5 : 1);
   },
 
   /* ---------- Modell: humanoide Roboter aus Primitiven ---------- */
@@ -184,8 +213,11 @@ const EnemySys = {
   pickType() {
     const k = Game.state.kills;
     const r = Math.random();
-    if ((Game.state.mapId === "openworld" || Game.state.mapId === "frontier")
-        && r < .35 + (World.nightLevel || 0) * .3) return "infected";
+    // Survival-Karten: nur Infizierte (normal, schnell, selten ein Koloss)
+    if (Game.state.mapId === "openworld" || Game.state.mapId === "frontier") {
+      const night = World.nightLevel || 0;
+      return r < .04 + night * .06 ? "brute" : r < .22 + night * .2 ? "runner" : "infected";
+    }
     if (k >= 12 && r < .2) return "heavy";
     if (k >= 5 && r < .45) return "scout";
     return "soldier";
@@ -446,10 +478,12 @@ const EnemySys = {
         const eye = new THREE.Vector3(p.x, p.y + 1.6 * T.scale, p.z);
         e.hasLOS = !World.losBlocked(eye, targetPos);
         if (e.hasLOS) {
-          e.lastSeen = { x: targetPos.x, z: targetPos.z };
-          e.searchTimer = 0;
+          if (!T.melee || e.alerted || dist < this.sightRange(target)) {
+            e.lastSeen = { x: targetPos.x, z: targetPos.z };
+            e.searchTimer = 0;
+          }
         }
-        if (!e.alerted && e.hasLOS && dist < T.range * 1.4) {
+        if (!e.alerted && e.hasLOS && dist < (T.melee ? this.sightRange(target) : T.range * 1.4)) {
           e.alerted = true;
           AudioSys.alert();
         }
@@ -477,6 +511,7 @@ const EnemySys = {
       } else if (e.alerted) {
         const sp = T.speed * e.speedVar;
         if (T.melee) {
+          if (e.hasLOS && dist < T.range * 8) e.lastSeen = { x: dx + p.x, z: dz + p.z };
           if (e.hasLOS && dist > T.range * .8) {
             moveX = dirX * sp;
             moveZ = dirZ * sp;
@@ -492,6 +527,7 @@ const EnemySys = {
             const gd = Math.hypot(gx, gz) || 1;
             moveX = gx / gd * sp;
             moveZ = gz / gd * sp;
+            if (gd < 1.5) { e.alerted = false; e.lastSeen = null; }     // Spur verloren
           }
         } else if (e.hasLOS) {
           // Sichtkontakt: Abstand halten und seitlich bewegen statt stehenzubleiben.
@@ -543,7 +579,12 @@ const EnemySys = {
       } else {
         // unwissend: langsam zum Spieler-Geräusch hin tappen (vereinfacht)
         const sp = T.speed * .4;
-        moveX = dirX * sp; moveZ = dirZ * sp;
+        if (T.melee) {                                   // Infizierte streunen ziellos
+          e.roamT = (e.roamT || 0) - dt;
+          if (e.roamT <= 0) { e.roamT = Util.rand(3, 8); e.roamA = Math.random() * Math.PI * 2; }
+          moveX = Math.sin(e.roamA) * sp * .6; moveZ = Math.cos(e.roamA) * sp * .6;
+          e.group.rotation.y = e.roamA;
+        } else { moveX = dirX * sp; moveZ = dirZ * sp; }
       }
 
       // Unstuck: wenn lange blockiert (Felswand), kurz in eine Zufallsrichtung ausweichen

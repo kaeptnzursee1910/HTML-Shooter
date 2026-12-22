@@ -15,10 +15,10 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] A2 Inventar-/Crafting-Bildschirm (I), auch per Touch; Rezepte zeigen Zutaten, manche brauchen Werkbank. *Test: items_test – Rezept nur mit Zutaten/Werkbank; Browser: öffnen, craften.*
 - [x] A3 Waffen und Munition als Items (Start: Fäuste/Messer, Nachladen aus dem Inventar); Arcade-Modi unverändert. *Test: ohne Munition kein Nachladen.*
 - [x] A4 Nahkampf und Werkzeuge: Bäume → Holz, Felsen → Stein; Vorkommen wachsen nach. *Test: Axt am Baum liefert Holz.*
-- [ ] A5 Beute je Gebäudetyp (Wohnen, Polizei/Militär, Lebensmittel, Medizin), in Gebäuden. *Test: Loot liegt in Gebäuden, Tabellen unterscheiden sich.*
-- [ ] A6 Tod: Beutesack am Todesort; Respawn am Bett, sonst zufällig. *Test.*
-- [ ] A7 Zombies: hören Schüsse, Ducken leiser; normal/schnell/Koloss; Nachthorden. *Test.*
-- [ ] A8 Zustände: Blutung, Beinbruch durch Stürze, Infektion/Immunität; Gegenmittel. *Test.*
+- [x] A5 Beute je Gebäudetyp (Wohnen, Polizei/Militär, Lebensmittel, Medizin), in Gebäuden. *Test: Loot liegt in Gebäuden, Tabellen unterscheiden sich.*
+- [x] A6 Tod: Beutesack am Todesort; Respawn am Bett, sonst zufällig. *Test.*
+- [x] A7 Zombies: hören Schüsse, Ducken leiser; normal/schnell/Koloss; Nachthorden. *Test.*
+- [x] A8 Zustände: Blutung, Beinbruch durch Stürze, Infektion/Immunität; Gegenmittel. *Test.*
 - [ ] A9 Bauen im Raster: Fundament, Wand, Türrahmen, Tür (nur Besitzer), Dach, Bett. *Test.*
 - [ ] A10 Tiere, Lagerfeuer/Kochen, Anbau; Erfahrung und Fertigkeiten. *Test.*
 

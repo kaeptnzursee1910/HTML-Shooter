@@ -343,6 +343,8 @@ const Main = {
     }
     Game.state.dead = true;
     Game.state.playing = false;
+    SurvivalSys.onDeath(SurvivalSys._localId(), Player.pos);
+    if (InvUI.open) InvUI.close();
     document.exitPointerLock();
     const isNew = UISys.submitScore(Game.state.score);
     UISys.el.finalStats.innerHTML =

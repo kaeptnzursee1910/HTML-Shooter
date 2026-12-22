@@ -468,6 +468,7 @@ const WeaponSys = {
       return false;
     }
     this.ammo[this.current]--;
+    if (this.survival() && (!NetSys.active || NetSys.isHost)) EnemySys.hear(this.camera.position, this.current === "pistol" ? 55 : 95);
     // Survival: die Patrone verlässt das Inventar (bei Gästen bucht der Host sie beim Prüfen des Schusses ab)
     if (this.survival()) { const inv = SurvivalSys.localState().inventory; inv[AMMO_OF[this.current]] = Math.max(0, this.ammoStock(this.current) - 1); }
     this.cooldown = def.rate;
@@ -590,6 +591,7 @@ const WeaponSys = {
     this.cooldown = def.rate;
     this.swingT = .28;
     AudioSys.swing();
+    if (this.survival() && (!NetSys.active || NetSys.isHost)) EnemySys.hear(this.camera.position, 7);
     const cam = this.camera, dir = new THREE.Vector3();
     cam.getWorldDirection(dir);
     this._ray.set(cam.position, dir);

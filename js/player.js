@@ -92,18 +92,19 @@ const Player = {
     // Ducken (halten); unter Hindernissen bleibt man unten
     this.crouching = !!keys["KeyX"] || (this.crouching && !this.canStand(this.pos));
     this.crouchT += ((this.crouching ? 1 : 0) - this.crouchT) * Math.min(1, dt * 12);
-    const sprintRequested = !this.crouching && (keys["ShiftLeft"] || keys["ShiftRight"]) && moveInput.z > 0;
+    const hurtLeg = typeof SurvivalSys !== "undefined" && SurvivalSys.enabled() && SurvivalSys.localState().brokenLeg;
+    const sprintRequested = !hurtLeg && !this.crouching && (keys["ShiftLeft"] || keys["ShiftRight"]) && moveInput.z > 0;
     const needs = typeof SurvivalSys !== "undefined" && SurvivalSys.enabled() ? SurvivalSys.localState() : null;
     const needFactor = needs && Math.min(needs.hunger, needs.thirst) < 15 ? .72
       : needs && Math.min(needs.hunger, needs.thirst) < 30 ? .86 : 1;
     const sprinting = sprintRequested && (!needs || needs.stamina > (Game.state.sprinting ? 0 : 5));
     if (typeof SurvivalSys !== "undefined") SurvivalSys.tickStamina(dt, sprinting, mlen > .1);
     Game.state.sprinting = sprinting && mlen > .1;
-    const speed = (sprinting ? 8.6 : this.crouching ? 2.8 : 5.4) * needFactor;
+    const speed = (sprinting ? 8.6 : this.crouching ? 2.8 : 5.4) * needFactor * (hurtLeg ? .55 : 1);
     Game.state.sprintKick = Util.lerp(Game.state.sprintKick || 0, sprinting && mlen > .1 ? 5 : 0, Math.min(1, dt * 8));
 
     // Sprung
-    if (keys["Space"] && this.onGround && !this.crouching) {
+    if (keys["Space"] && this.onGround && !this.crouching && !hurtLeg) {
       this.velY = 7.6;
       this.onGround = false;
       AudioSys.jump();
@@ -140,6 +141,7 @@ const Player = {
         this.pos.y = landY;
         this.velY = 0;
         this.onGround = true;
+        if (typeof SurvivalSys !== "undefined" && (!NetSys.active || NetSys.isHost)) SurvivalSys.onFall(SurvivalSys._localId(), impact);
         if (!this.wasAirborne || impact > 5) {
           AudioSys.land();
           this.dipOffset = -Math.min(.16, impact * .014);   // Lande-Dip
