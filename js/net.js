@@ -1077,7 +1077,10 @@ const NetSys = {
     const blockedAt = Math.min(blockers.length ? blockers[0].distance : Infinity,
       World.terrainHit(origin, direction, Math.min(def.range, targetDistance)));   // Hügel schützen auch vor Fernschüssen
     if (targetId && targetDistance < blockedAt) {
-      const damage = Math.round(def.dmg * (head ? 2 : 1));
+      // Schrot: der Host rechnet mit einem Strahl → Anzahl treffender Kugeln aus Streuung und Distanz schätzen
+      const spread = Math.max(1e-3, targetDistance * def.spread);
+      const pellets = def.pellets > 1 ? Math.max(1, Math.round(def.pellets * Math.min(1, .4 / spread) * Math.min(1, .9 / spread))) : 1;
+      const damage = Math.round(def.dmg * pellets * (head ? 2 : 1));
       if (targetId === this.peerId) {
         this._lastHitBy = { id: attacker, wid: shot.wid, head };
         Player.damage(damage, origin);

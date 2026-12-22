@@ -490,6 +490,9 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
   N._rtt[gid] = 100; N._authoritativeShot(gid, shot()); pump();
   check(H.Player.hp < 100, "Mit Lag-Kompensation trifft er die gesehene Position");
   check(N._rewound(me, gid, { x: sp.x + 50, y, z: sp.z }).x === sp.x + 50, "Kein Zurückspulen über einen Respawn hinweg");
+  H.Player.pos.set(sp.x, y, sp.z); H.Player.hp = 100; N._hist = []; delete N._rtt[gid];
+  N._authoritativeShot(gid, { wid: "shotgun", origin: [sp.x - 3, y + .9, sp.z], direction: [1, 0, 0] }); pump();
+  check(H.Player.hp <= 100 - 5 * 11, "Schrotflinte trifft aus 3 m mit mehreren Kugeln (" + (100 - H.Player.hp) + " Schaden)");
   H.World.shootTargets = targets; H.Player.hp = 100; H.MatchSys.st = "lobby";
 }
 
