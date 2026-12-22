@@ -156,4 +156,37 @@ H.RoundSys.hurt(gid, 500, null, "bomb", null); pump(); both(5);
 check(C.Game.state.dead && H.NetSys._actors[gid].hp === 0, "Toter Gast bleibt tot bis zur nächsten Runde");
 H.RoundSys.nextRound(); pump(); both(.6);
 check(!C.Game.state.dead && H.NetSys._actors[gid].hp === 100, "Neue Runde belebt ihn wieder");
+
+// Beitritt und Abbruch mitten in der Runde
+const count = (team) => Object.keys(H.NetSys.stats).filter(id => H.NetSys.stats[id].team === team).length;
+const alive = () => Object.keys(H.NetSys.stats).filter(id => H.RoundSys._alive(id)).length;
+both(8.3);
+check(H.RoundSys.phase === "live", "Runde läuft wieder");
+H.RoundSys.bomb.carrier = gid; H.RoundSys.bomb.state = "carried";
+const gx = H.NetSys._actors[gid].x;
+b1.send = () => {}; H.NetSys._markPeerDisconnected(gid); both(.2);
+check(H.RoundSys.bomb.state === "dropped" && Math.abs(H.RoundSys.bomb.x - gx) < 1, "Abbruch: Sprengsatz liegt dort, wo der Gast stand");
+const L = makeInstance("Spaet");
+const a2 = { readyState: "open", send, close() {} }, b2 = { readyState: "open", send, close() {} };
+a2.peer = b2; b2.peer = a2;
+L.NetSys.init(); L.NetSys.isHost = false;
+const before2 = alive();
+H.NetSys._wireDataChannel(a2, "guest2"); L.NetSys._wireDataChannel(b2, "host"); a2.onopen(); b2.onopen(); pump();
+const lid = L.NetSys.peerId;
+both(.2); for (const X of [L]) { X.NetSys.update(.05); X.RoundSys.update(.05); } pump();
+check(H.NetSys._actors[lid].hp === 0 && L.Game.state.dead && alive() === before2, "Später Beitritt: bis zur nächsten Runde tot, niemand verschwindet");
+H.RoundSys.nextRound(); pump(); both(.6); L.NetSys.update(.05); pump();
+const connected = id => !(H.NetSys._actors[id] && H.NetSys._actors[id].disconnectedAt);
+check(["red", "blue"].every(t => Object.keys(H.NetSys.stats).filter(id => H.NetSys.stats[id].team === t && connected(id)).length === 3), "Nächste Runde: wieder 3 gegen 3");
+check(H.NetSys._actors[lid].hp === 100 && !L.Game.state.dead, "Neuzugang spielt mit");
+
+// Solo-Pause und Rückkehr zur gewählten Karte
+G.Main.selectMap("stadt");
+R.startSolo({ size: 2, skill: 1, win: 4 }); R.startSolo({ size: 2, skill: 1, win: 4 });
+G.UISys.showScreen("overlayPause");
+check(G.Main.soloPaused(), "Pausenmenü hält die Solo-Partie an");
+G.UISys.showScreen(null);
+check(!G.Main.soloPaused(), "Weiter beendet die Pause");
+N.endSession();
+check(Game.state.mapId === "stadt", "Nach der Partie wieder auf der gewählten Karte");
 done("ROUNDS");

@@ -296,9 +296,15 @@ const Main = {
     });
   },
 
+  soloPaused() {
+    return NetSys.active && NetSys.isHost && !NetSys.code
+      && (UISys.screen === "overlayPause" || UISys.screen === "overlaySettings");
+  },
+
   /* Spielfeld wechseln: Welt neu aufbauen, Systeme zurücksetzen */
   selectMap(id, seed) {
     if (!World.MAPS[id]) return;
+    if (!/^(tdm|rounds)_/.test(id)) this._homeMap = id;   // Modus-Arenen merken wir uns nicht
     let mapSeed = Number.isInteger(seed) ? seed >>> 0 : null;
     if (mapSeed === null && (id === "openworld" || id === "frontier")) {
       try {
@@ -436,8 +442,12 @@ const Main = {
 
     // Netzwerk auch im Todeszustand laufen lassen (Respawn-Timer in MP)
     SurvivalSys.update(dt);
-    NetSys.update(dt);
-    RoundSys.update(dt);
+    if (this.soloPaused()) {                            // Solo gegen Bots: Pause hält die Uhren an
+      MatchSys.startAt += dt * 1000; MatchSys.endAt += dt * 1000;
+    } else {
+      NetSys.update(dt);
+      RoundSys.update(dt);
+    }
 
     Effects.update(dt);
     if (typeof DeviceSys !== "undefined") DeviceSys.frame(dt);

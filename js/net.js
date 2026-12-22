@@ -634,6 +634,8 @@ const NetSys = {
     this.showScoreboard(false);
     this._closeTransport();
     this.connected = false; this.isHost = false; this.code = null;
+    // zurück von der Modus-Arena auf die zuletzt gewählte Karte
+    if (/^(tdm|rounds)_/.test(Game.state.mapId) && typeof Main !== "undefined") Main.selectMap(Main._homeMap || "stadt");
   },
 
   /* ---------- Zustand senden (15 Hz, aus Main.frame) ---------- */
@@ -1607,6 +1609,7 @@ const NetSys = {
       const actor = this._ensureActor(m.from);
       delete actor.disconnectedAt;
       actor.lastInputAt = Date.now();
+      if (!known) RoundSys.onJoin(m.from);               // mitten in der Partie dazugekommen
     }
     if (!known) {
       st.k = 0; st.d = 0;
@@ -1627,6 +1630,7 @@ const NetSys = {
       this._sendFullSnapshot(m.from);
       if (typeof MatchSys !== "undefined") MatchSys.broadcast();
       this._sendPickupState();
+      RoundSys.afterJoin(m.from);
     }
     if (this.isHost && this.isTeamMode()) this._sendTeams();
     if (this.isHost && this.matchMode === "coop") {
@@ -1945,7 +1949,7 @@ const NetSys = {
     const eye = new THREE.Vector3(), foeEye = new THREE.Vector3();
     for (let i = 0; i < 80; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const distance = Math.random() * 18;
+      const distance = Math.random() * (this.matchMode === "rounds" ? 9 : 18);   // Runden: hinter der Schutzwand
       candidate.set(anchor.x + Math.cos(angle) * distance, 0, anchor.z + Math.sin(angle) * distance);
       const bounds = map.navHalf || { x: World.HALF - 6, z: World.HALF - 6 };
       if (Math.abs(candidate.x) > bounds.x - 2 || Math.abs(candidate.z) > bounds.z - 2) continue;

@@ -96,6 +96,58 @@ const RoundSys = {
     }
     NetSys._sendTeams();
   },
+  _addBot(team) {
+    let n = 1;
+    while (n <= BOT_NAMES.length && NetSys.stats["bot-" + n]) n++;
+    if (n > BOT_NAMES.length) return;
+    const id = "bot-" + n;
+    NetSys.stats[id] = { name: "[Bot] " + BOT_NAMES[n - 1], k: 0, d: 0, team };
+    this.bots[id] = { think: 0, target: null, seen: 0, path: [], goal: null, shot: 0, blind: 0, offset: Math.random() * 6.28 };
+    NetSys._ensureActor(id);
+  },
+  /* Vor jeder Runde: Bots füllen Lücken auf und machen Menschen Platz */
+  _balanceBots() {
+    let changed = false;
+    for (const team of ["red", "blue"]) {
+      const members = Object.keys(NetSys.stats).filter(id => this.teamOf(id) === team
+        && !(NetSys._actors[id] && NetSys._actors[id].disconnectedAt));
+      const bots = members.filter(id => this.bots[id]);
+      for (let n = members.length; n > this.cfg.size && bots.length; n--) { const id = bots.pop(); this._removeBot(id); delete this.bots[id]; changed = true; }
+      for (let n = members.length; n < this.cfg.size; n++) { this._addBot(team); changed = true; }
+    }
+    if (changed) NetSys._sendTeams();
+  },
+
+  /* Host: Neuzugang während der Partie bekommt ein Team und ersetzt einen Bot */
+  _running() { return this.host() && this.enabled() && this.phase !== "off" && MatchSys.st === "run"; },
+  onJoin(id) {
+    if (!this._running()) return;
+    const count = (team, humansOnly) => Object.keys(NetSys.stats)
+      .filter(k => k !== id && this.teamOf(k) === team && !(humansOnly && this.bots[k])).length;
+    const team = count("red", true) <= count("blue", true) ? "red" : "blue";
+    NetSys.stats[id].team = team;
+    const late = this.phase !== "freeze";
+    if (count(team) >= this.cfg.size) {
+      // Läuft die Runde schon, weicht nur ein toter Bot; sonst gleicht die nächste Runde aus
+      const bot = Object.keys(this.bots).find(k => this.teamOf(k) === team && (!late || !this._alive(k)));
+      if (bot) {
+        this._removeBot(bot); delete this.bots[bot];
+        if (this.bomb && this.bomb.carrier === bot) this.bomb.carrier = id;
+      }
+    }
+    const actor = NetSys._actors[id];
+    if (late) actor.hp = 0;
+    else NetSys._respawnActor(id, actor);
+  },
+  /* nach dem Voll-Snapshot: Toten den Tod mitteilen, Stand senden */
+  afterJoin(id) {
+    if (!this._running()) return;
+    const actor = NetSys._actors[id];
+    if (actor && actor.hp <= 0) {
+      NetSys._sendToPeer(id, { t: "playerDamage", to: id, fseq: NetSys._fastSeq, hp: 0, dmg: 100, source: null, by: null, wid: null, head: false, respawnIn: 0 });
+    }
+    this._sendState(id);
+  },
   _removeBot(id) {
     delete NetSys.stats[id]; delete NetSys._actors[id];
     const p = NetSys.peers[id];
@@ -112,6 +164,7 @@ const RoundSys = {
       UISys.killFeed("Seitenwechsel");
     }
     this.round++;
+    if (this.round > 1) this._balanceBots();
     this.phase = "freeze"; this.left = ROUND_TIME.freeze;
     for (const id in NetSys.stats) this._data(id);
     NetSys.resetRound(true);                                  // alle leben wieder, an ihren Startpunkten
@@ -456,7 +509,11 @@ const RoundSys = {
         && Math.hypot(this._pos(k).x - b.x, this._pos(k).z - b.z) < 1.6);
       if (id) { b.state = "carried"; b.carrier = id; b.progress = 0; }
     } else if (b.state === "carried" && b.carrier) {
-      if (!this._alive(b.carrier)) { b.carrier = null; b.state = "dropped"; return; }
+      if (!this._alive(b.carrier)) {
+        const at = this._pos(b.carrier) || this.spawnFor(this.attackers());
+        Object.assign(b, { state: "dropped", carrier: null, x: at.x, z: at.z, progress: 0 });
+        return;
+      }
       const p = this._pos(b.carrier), site = this.sites().findIndex(s => Math.hypot(p.x - s.x, p.z - s.z) < s.r);
       if (site >= 0 && this._using(b.carrier)) {
         b.by = b.carrier;

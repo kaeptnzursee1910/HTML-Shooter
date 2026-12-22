@@ -194,6 +194,7 @@ const UISys = {
 
   /* ---------- Screens ---------- */
   showScreen(name) {
+    this.screen = name;
     for (const id of ["overlayStart", "overlayPause", "overlayGameOver", "overlaySettings", "overlayNet", "overlayLobby", "overlayMatch"]) {
       const el = document.getElementById(id);
       if (el) { el.style.display = (id === name) ? "flex" : "none"; if (id === name) el.scrollTop = 0; }   // oben beginnen
