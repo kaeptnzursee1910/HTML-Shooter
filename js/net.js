@@ -580,6 +580,11 @@ const NetSys = {
     if (typeof VehicleSys !== "undefined") VehicleSys.loadMap();
     UISys.showScreen(null);
     UISys.toast(this.isHost ? "MP-Sitzung gestartet (Host)" : "MP-Sitzung verbunden");
+    if (typeof MatchSys !== "undefined") {
+      MatchSys.reset();
+      if (this.isHost && this.matchMode !== "coop") MatchSys.enterLobby();   // Gäste folgen der „match“-Nachricht
+      if (MatchSys.st !== "none") return;
+    }
     // Pointer-Lock versuchen; falls der Browser ohne Geste ablehnt, lockt ein
     // Klick ins Bild nach (Handler in main.js)
     if (typeof Main !== "undefined") Main.lockPointer();
@@ -587,6 +592,8 @@ const NetSys = {
 
   endSession() {
     if (this.isHost && this.active) this._send({ t: "bye", id: this.peerId });
+    if (typeof MatchSys !== "undefined") MatchSys.reset();
+    this._protectUntil = 0;
     this.active = false;
     Game.state.mode = "single";
     for (const id in this.peers) { Game.scene.remove(this.peers[id].group); Util.disposeGroup(this.peers[id].group); }
@@ -601,7 +608,25 @@ const NetSys = {
   },
 
   /* ---------- Zustand senden (15 Hz, aus Main.frame) ---------- */
+  /* Lobby, Countdown, Ergebnis: niemand bewegt sich oder nimmt Schaden */
+  _frozen() { return typeof MatchSys !== "undefined" && MatchSys.frozen(); },
+  _protected(id) {
+    const until = id === this.peerId ? this._protectUntil : (this._actors[id] && this._actors[id].protectUntil);
+    return Date.now() < (until || 0);
+  },
+
+  /* Host: neue Runde – Bilanz, Leben und Positionen aller Spieler zurücksetzen */
+  resetRound() {
+    if (!this.isHost) return;
+    for (const id in this.stats) { this.stats[id].k = 0; this.stats[id].d = 0; }
+    this._lastHitBy = null; this._respawnTimer = 0;
+    Player.reset();
+    this.respawn();
+    for (const id of Object.keys(this._actors)) if (!this._actors[id].disconnectedAt) this._respawnActor(id, this._actors[id]);
+  },
+
   update(dt) {
+    if (typeof MatchSys !== "undefined") MatchSys.update(dt);
     if (!this.active || !this.connected) return;
 
     if (this.isHost) {
@@ -683,6 +708,8 @@ const NetSys = {
     const tm = typeof TouchSys !== "undefined" && TouchSys.enabled ? TouchSys : { mx: 0, mz: 0 };   // Joystick (Sprint/Sprung laufen über Game.keys)
     const x = Util.clamp((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + tm.mx, -1, 1);
     const z = Util.clamp((keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + tm.mz, -1, 1);
+    if (this._frozen()) return { x: 0, z: 0, yaw: Game.state.yaw, pitch: Game.state.pitch, sprint: false, jump: false,
+      vehicle: null, throttle: 0, steer: 0, w: WeaponSys.current };
     return {
       x, z,
       yaw: Game.state.yaw, pitch: Game.state.pitch,
@@ -815,6 +842,7 @@ const NetSys = {
       if (Date.now() - actor.lastInputAt > 1000) {
         actor.input = Object.assign({}, actor.input, { x: 0, z: 0, sprint: false, jump: false, throttle: 0, steer: 0 });
       }
+      if (this._frozen()) actor.input = Object.assign({}, actor.input, { x: 0, z: 0, sprint: false, jump: false, throttle: 0, steer: 0 });
       this._stepActor(actor, actor.input, dt, id);
       actor.hp = SurvivalSys.players[id] ? SurvivalSys.players[id].hp : actor.hp;
       actor.w = actor.input.w;
@@ -828,6 +856,7 @@ const NetSys = {
     actor.hp = 100; actor.velY = 0; actor.onGround = true; actor.respawnTimer = 0;
     actor.input = Object.assign({}, actor.input, { x: 0, z: 0, sprint: false, jump: false });
     actor.lastHitBy = null;
+    actor.protectUntil = Date.now() + 2000;            // 2 s Spawn-Schutz
     SurvivalSys.onRespawn(id);
     this._sendToPeer(id, { t: "respawn", to: id,
       state: { x: actor.x, y: actor.y, z: actor.z, hp: actor.hp } });
@@ -972,11 +1001,13 @@ const NetSys = {
     const origin = new THREE.Vector3(...shot.origin);
     const direction = new THREE.Vector3(...shot.direction).normalize();
     const def = WEAPON_DEFS[shot.wid];
-    if (direction.lengthSq() < .5) return;
+    if (direction.lengthSq() < .5 || this._frozen()) return;
+    if (attacker === this.peerId) this._protectUntil = 0;
+    else if (this._actors[attacker]) this._actors[attacker].protectUntil = 0;
 
     let targetId = null, target = null, targetDistance = def.range, head = false;
     for (const id of Object.keys(this._actors)) {
-      if (id === attacker || this._sameTeam(attacker, id)) continue;
+      if (id === attacker || this._sameTeam(attacker, id) || this._protected(id)) continue;
       const actor = this._actors[id];
       if (actor.hp <= 0) continue;
       const distance = this._rayActor(origin, direction, actor);
@@ -988,7 +1019,7 @@ const NetSys = {
     }
 
     const hostActor = { x: Player.pos.x, y: Player.pos.y, z: Player.pos.z, hp: Player.hp };
-    if (attacker !== this.peerId && !this._sameTeam(attacker, this.peerId) && Player.hp > 0) {
+    if (attacker !== this.peerId && !this._sameTeam(attacker, this.peerId) && !this._protected(this.peerId) && Player.hp > 0) {
       const distance = this._rayActor(origin, direction, hostActor);
       if (distance !== null && distance < targetDistance) {
         targetId = this.peerId; target = hostActor; targetDistance = distance;
@@ -1127,6 +1158,7 @@ const NetSys = {
         if (!this.isHost && m.from === this.hostId) this._onKillEvent(m);
         break;
       case "hello": this._onHello(m); break;
+      case "match": if (!this.isHost && m.from === this.hostId && typeof MatchSys !== "undefined") MatchSys.onMsg(m); break;
       case "cfg": this._onCfg(m); break;
       case "fullSnapshot":
         if (!this.isHost && m.from === this.hostId) this._onFullSnapshot(m);
@@ -1433,6 +1465,7 @@ const NetSys = {
     if (this.isHost) {
       this._sendCfg();
       this._sendFullSnapshot(m.from);
+      if (typeof MatchSys !== "undefined") MatchSys.broadcast();
     }
     if (this.isHost && this.matchMode === "tdm") this._sendTeams();
     if (this.isHost && this.matchMode === "coop") {
@@ -1530,6 +1563,7 @@ const NetSys = {
       }
     }
     const wname = (WEAPON_DEFS[m.wid] || {}).name || "";
+    if (typeof MatchSys !== "undefined") MatchSys.onKill();
     UISys.killFeed(by ? this.nameOf(by) + "  ▸  " + this.nameOf(victim) + "  (" + wname + (m.head ? ", Kopfschuss" : "") + ")"
                       : this.nameOf(victim) + " ist verunglückt");
     UISys.updateHud();
@@ -1566,8 +1600,8 @@ const NetSys = {
     const d = new THREE.Vector3(m.d[0], m.d[1], m.d[2]).normalize();
     if (d.lengthSq() < .5) return;
     this._shotVisuals(m.from, m.wid, o, d);
-    if (!Game.state.started) return;
-    if (this._sameTeam(m.from, this.peerId)) return;
+    if (!Game.state.started || this._frozen()) return;
+    if (this._sameTeam(m.from, this.peerId) || this._protected(this.peerId)) return;
 
     // The host validates hits on authoritative bots, even while its own player is dead.
     if (this.isHost && this.matchMode === "coop") {
@@ -1671,6 +1705,7 @@ const NetSys = {
     Game.state.dead = false;
     SurvivalSys.onRespawn(this.peerId);
     this._placeFair();
+    this._protectUntil = Date.now() + 2000;
     UISys.updateHud();
     this._sendSnapshot();
   },

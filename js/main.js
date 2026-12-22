@@ -212,10 +212,9 @@ const Main = {
 
     // Warteraum / Rundenende
     const cfgChange = () => MatchSys.setCfg({
-      mode: document.getElementById("mCfgMode").value,
       frag: +document.getElementById("mCfgFrag").value,
       mins: +document.getElementById("mCfgMins").value });
-    for (const id of ["mCfgMode", "mCfgFrag", "mCfgMins"]) document.getElementById(id).addEventListener("change", cfgChange);
+    for (const id of ["mCfgFrag", "mCfgMins"]) document.getElementById(id).addEventListener("change", cfgChange);
     document.getElementById("btnMatchStart").addEventListener("click", () => MatchSys.startRound());
     document.getElementById("btnMatchAgain").addEventListener("click", () => MatchSys.startRound());
     document.getElementById("btnMatchLobby").addEventListener("click", () => MatchSys.backToLobby());

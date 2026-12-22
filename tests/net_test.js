@@ -32,7 +32,7 @@ function makeEl(id) {
 
 const files = ["vendor/three.min.js", "js/core.js", "js/audio.js", "js/effects.js",
   "js/world.js", "js/weapons.js", "js/enemies.js", "js/vehicles.js", "js/player.js",
-  "js/survival.js", "js/ui.js", "js/net.js"];
+  "js/survival.js", "js/ui.js", "js/net.js", "js/match.js"];
 let src = files.map(f => fs.readFileSync(f, "utf8")).join("\n;\n");
 src += `
 ;THREE.WebGLRenderer = function () { this.domElement = __makeEl("canvas"); this.shadowMap = {}; };
@@ -42,7 +42,7 @@ THREE.WebGLRenderer.prototype.render = function(){};
 `;
 src += "\n;\n" + fs.readFileSync("js/main.js", "utf8");
 // top-level const sind nicht am Kontext-Objekt → explizit exportieren
-src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
+src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, MatchSys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
 const script = new vm.Script(src, { filename: "game-bundle.js" });
 
 function makeInstance(name) {
@@ -136,6 +136,18 @@ dcH.onopen(); dcG.onopen();
 pump();
 
 check(G.Game.state.mapId === "alps", "Map-Sync: Gast lädt die Host-Karte (alps)");
+
+// Warteraum → Countdown → Lauf
+check(H.MatchSys.st === "lobby" && G.MatchSys.st === "lobby", "Beide starten im Warteraum");
+H.MatchSys.setCfg({ frag: 50, mins: 10 }); pump();
+check(G.MatchSys.cfg.frag === 50, "Gast erhält die Host-Einstellungen");
+G.MatchSys.startRound();
+check(G.MatchSys.st === "lobby", "Gast darf die Runde nicht starten");
+H.MatchSys.startRound(); pump();
+check(H.MatchSys.st === "count" && G.MatchSys.st === "count" && G.WeaponSys.canFire() === false, "Countdown bei beiden, kein Schießen");
+for (const X of [H, G]) { X.MatchSys.startAt = Date.now() - 10; X.MatchSys.update(.01); }
+check(H.MatchSys.st === "run" && G.MatchSys.st === "run", "Runde läuft nach dem Countdown");
+H.NetSys._protectUntil = 0; for (const id in H.NetSys._actors) H.NetSys._actors[id].protectUntil = 0;
 check(Number.isInteger(H.World.generationSeed) && G.World.generationSeed === H.World.generationSeed,
       "Host und Gast übernehmen denselben Welt-Seed");
 check(G.NetSys._lastSnapshotSeq > 0 && H.NetSys._actors[G.NetSys.peerId],
@@ -245,7 +257,9 @@ check(Math.hypot(G.Player.pos.x - H.Player.pos.x, G.Player.pos.z - H.Player.pos.
       "Respawn mit Abstand zum Gegner (" + Math.hypot(G.Player.pos.x - H.Player.pos.x, G.Player.pos.z - H.Player.pos.z).toFixed(0) + " m)");
 check(avH.group.visible, "Avatar des Gasts nach Respawn wieder sichtbar");
 
-// Pause schützt nicht
+// Pause schützt nicht (der 2-s-Spawn-Schutz ist hier vorbei)
+check(H.NetSys._protected(G.NetSys.peerId) || H.NetSys._actors[G.NetSys.peerId].protectUntil > 0, "Respawn gibt kurzen Schutz");
+H.NetSys._actors[G.NetSys.peerId].protectUntil = 0;
 G.Player.pos.set(sp.x, G.World.heightAt(sp.x, sp.z), sp.z);
 Object.assign(H.NetSys._actors[G.NetSys.peerId], { x: G.Player.pos.x, y: G.Player.pos.y, z: G.Player.pos.z });
 G.Main.frame();
@@ -442,6 +456,21 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
   const inp = G.NetSys._captureInput();
   check(inp.x === .5 && inp.z === 1 && inp.throttle === 1 && inp.steer === -.5, "Joystick steht in der Eingabe an den Host");
   G.TouchSysStub.enabled = false;
+}
+
+// Match: Fraglimit, Ergebnis, Nochmal, Zeitlimit, Koop außen vor
+{
+  const M = H.MatchSys, GM = G2.MatchSys, hid = H.NetSys.peerId;
+  M.st = "run"; M.cfg.frag = 3; M.endAt = Date.now() + 60000;
+  H.NetSys.stats[hid].k = 3; M.onKill(); pump();
+  check(M.st === "end" && GM.st === "end" && GM.reason === "frag" && GM.results[0].id === hid, "Fraglimit beendet die Runde bei allen („" + GM.winner + "“)");
+  GM.startRound(); check(GM.st === "end", "Gast kann „Nochmal“ nicht auslösen");
+  M.startRound(); pump();
+  check(M.st === "count" && GM.st === "count" && H.NetSys.stats[hid].k === 0, "„Nochmal“ startet den Countdown und setzt die Kills zurück");
+  M.st = "run"; M.endAt = Date.now() - 1; M.update(.01); pump();
+  check(M.st === "end" && GM.reason === "time", "Zeitlimit beendet die Runde");
+  M.backToLobby(); pump();
+  check(GM.st === "lobby", "Zurück in den Warteraum (auch beim Gast)");
 }
 
 console.log(failures === 0 ? "NET_OK" : "NET_FAIL (" + failures + ")");
