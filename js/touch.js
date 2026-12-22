@@ -47,6 +47,7 @@ const TouchSys = {
       #tReload { right: 30px; bottom: 140px; width: 58px; height: 58px; }
       #tWeapon { right: 100px; bottom: 112px; width: 58px; height: 58px; }
       #tAim { right: 170px; bottom: 112px; width: 58px; height: 58px; display: none; }
+      #tDuck { right: 222px; bottom: 34px; width: 58px; height: 58px; font-size: 10px; }
       #tPause { right: 16px; top: 12px; width: 44px; height: 44px; font-size: 16px; }
       #tUse { right: 170px; bottom: 180px; width: 58px; height: 58px; display: none; }
       #tScore { right: 70px; top: 12px; width: 44px; height: 44px; display: none; }
@@ -67,7 +68,7 @@ const TouchSys = {
     const btn = (id, label) => { const b = mk("div", id, "tb", label); root.appendChild(b); return b; };
     this.bFire = btn("tFire", "FEUER"); this.bJump = btn("tJump", "SPRUNG"); this.bReload = btn("tReload", "R");
     this.bWeapon = btn("tWeapon", "WAFFE"); this.bAim = btn("tAim", "ZOOM"); this.bUse = btn("tUse", "AUTO");
-    this.bPause = btn("tPause", "II"); this.bScore = btn("tScore", "≡");
+    this.bDuck = btn("tDuck", "DUCKEN"); this.bPause = btn("tPause", "II"); this.bScore = btn("tScore", "≡");
     document.body.appendChild(root);
     const rot = mk("div", "touchRotate", null, "Bitte das Gerät quer halten");
     document.body.appendChild(rot);
@@ -76,6 +77,7 @@ const TouchSys = {
     this._bindLook(zr);
     this._bindFire(this.bFire);
     this._hold(this.bJump, d => { Game.keys.Space = d; });
+    this._tap(this.bDuck, () => { Game.keys.KeyX = !Game.keys.KeyX; this.bDuck.style.background = Game.keys.KeyX ? "rgba(255,210,77,.55)" : ""; });
     this._tap(this.bReload, () => { if (Game.state.playing) WeaponSys.startReload(); });
     this._tap(this.bWeapon, () => { if (Game.state.playing) WeaponSys.cycle(1); });
     this._tap(this.bAim, () => { if (Game.state.playing && WeaponSys.def().zoomFov) WeaponSys.zooming = !WeaponSys.zooming; });
@@ -194,7 +196,8 @@ const TouchSys = {
   },
   release() {                                // alle Eingaben loslassen
     this.mx = this.mz = 0; this._joy = this._look = this._fire = null;
-    Game.keys.ShiftLeft = false; Game.keys.Space = false; Main.mouseDown = false;
+    Game.keys.ShiftLeft = false; Game.keys.Space = false; Game.keys.KeyX = false; Main.mouseDown = false;
+    if (this.bDuck) this.bDuck.style.background = "";
     if (this._joyEl) { this._joyEl.classList.remove("on"); this._joyEl.firstChild.style.transform = ""; }
     if (this.root) for (const b of this.root.querySelectorAll(".tb")) b.classList.remove("down");
   },

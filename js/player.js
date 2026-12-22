@@ -5,6 +5,14 @@
 
 const Player = {
   EYE: 1.7,
+  CROUCH_DROP: .55,          // so viel tiefer liegen die Augen geduckt
+  crouching: false, crouchT: 0,
+
+  /* Aufrichten nur, wenn nichts direkt über dem Kopf ist */
+  canStand(pos) {
+    return !World.colliders.some(o => o.minY !== undefined && o.minY < pos.y + 1.75 && o.maxY > pos.y + 1.2
+      && Math.hypot(pos.x - Util.clamp(pos.x, o.minX, o.maxX), pos.z - Util.clamp(pos.z, o.minZ, o.maxZ)) < .45);
+  },
   pos: null,            // Fußposition (authoritativ)
   velY: 0, onGround: true,
   hp: 100,
@@ -21,7 +29,7 @@ const Player = {
 
   reset() {
     this.hp = 100;
-    this.velY = 0;
+    this.velY = 0; this.crouching = false; this.crouchT = 0; this.dipOffset = 0;
     this.onGround = true;
     this.dipOffset = 0;
     this.rollSmooth = 0;
@@ -78,18 +86,21 @@ const Player = {
     const mlen = Math.hypot(mx, mz);
     if (mlen > 1) { mx /= mlen; mz /= mlen; }
 
-    const sprintRequested = (keys["ShiftLeft"] || keys["ShiftRight"]) && moveInput.z > 0;
+    // Ducken (halten); unter Hindernissen bleibt man unten
+    this.crouching = !!keys["KeyX"] || (this.crouching && !this.canStand(this.pos));
+    this.crouchT += ((this.crouching ? 1 : 0) - this.crouchT) * Math.min(1, dt * 12);
+    const sprintRequested = !this.crouching && (keys["ShiftLeft"] || keys["ShiftRight"]) && moveInput.z > 0;
     const needs = typeof SurvivalSys !== "undefined" && SurvivalSys.enabled() ? SurvivalSys.localState() : null;
     const needFactor = needs && Math.min(needs.hunger, needs.thirst) < 15 ? .72
       : needs && Math.min(needs.hunger, needs.thirst) < 30 ? .86 : 1;
     const sprinting = sprintRequested && (!needs || needs.stamina > (Game.state.sprinting ? 0 : 5));
     if (typeof SurvivalSys !== "undefined") SurvivalSys.tickStamina(dt, sprinting, mlen > .1);
     Game.state.sprinting = sprinting && mlen > .1;
-    const speed = (sprinting ? 8.6 : 5.4) * needFactor;
+    const speed = (sprinting ? 8.6 : this.crouching ? 2.8 : 5.4) * needFactor;
     Game.state.sprintKick = Util.lerp(Game.state.sprintKick || 0, sprinting && mlen > .1 ? 5 : 0, Math.min(1, dt * 8));
 
     // Sprung
-    if (keys["Space"] && this.onGround) {
+    if (keys["Space"] && this.onGround && !this.crouching) {
       this.velY = 7.6;
       this.onGround = false;
       AudioSys.jump();
@@ -107,7 +118,7 @@ const Player = {
     }
     this.pos.x = nx;
     this.pos.z = nz;
-    World.resolve(this.pos, .5);
+    World.resolve(this.pos, .5, this.crouching ? 1.2 : 1.75);
 
     /* Vertikal (Sprung/Schwerkraft): Der Boden folgt dem Gelände (Hügel);
        in Gebäuden auf Treppen, Böden und Balkonen trägt supportHeight()
@@ -139,6 +150,8 @@ const Player = {
         this.onGround = false;                     // Kante verlassen → free Fall
         this.velY = 0;
       } else {
+        const rise = targetY - this.pos.y;         // Stufe: Kamera weich nachziehen statt springen
+        if (rise > .08 && rise <= .4) this.dipOffset -= rise;
         this.pos.y = targetY;                      // Hügel hinunter-/hinauflaufen, Treppen steigen
       }
     }
@@ -146,7 +159,7 @@ const Player = {
 
     // Fußschritte (Distanz-basiert)
     const movedDist = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
-    if (this.onGround && movedDist > .001) {
+    if (this.onGround && movedDist > .001 && !this.crouching) {   // geduckt: lautlos
       this.stepDist += movedDist;
       const stride = sprinting ? 2.6 : 2.0;
       if (this.stepDist >= stride) {
@@ -164,7 +177,7 @@ const Player = {
     Game.camera.rotation.z = this.rollSmooth;
 
     // Kamera auf Standpunkt setzen (Höhe + Dip; Shake addiert Main später)
-    Game.camera.position.set(this.pos.x, this.EYE + this.pos.y + this.dipOffset, this.pos.z);
+    Game.camera.position.set(this.pos.x, this.EYE - this.CROUCH_DROP * this.crouchT + this.pos.y + this.dipOffset, this.pos.z);
 
     return mlen;   // Bewegungsmenge für Waffen-Wackeln
   },

@@ -26,9 +26,10 @@ const WeaponSys = {
   move: 0, shotIndex: 0, lastShotTime: 0, ejectTimer: 0,
 
   /* Laufen, Sprinten und Springen vergrößern die Streuung */
-  spreadFactor(move, onGround, sprint) {
+  spreadFactor(move, onGround, sprint, crouch) {
     const m = Math.min(1, move || 0);
-    return Math.min(SPREAD_MAX, 1 + .6 * m + (sprint && m > .1 ? .6 : 0) + (onGround === false ? 1.8 : 0));
+    const f = 1 + .6 * m + (sprint && m > .1 ? .6 : 0) + (onGround === false ? 1.8 : 0);
+    return Math.min(SPREAD_MAX, f * (crouch ? .7 : 1));       // geduckt zielt man ruhiger
   },
   camera: null, scene: null,
   gunGroup: null, models: {}, muzzle: null, flashLight: null, flashMesh: null,
@@ -437,7 +438,7 @@ const WeaponSys = {
     cam.getWorldDirection(baseDir);
     const right = new THREE.Vector3().crossVectors(baseDir, cam.up).normalize();
     const up = new THREE.Vector3().crossVectors(right, baseDir).normalize();
-    const factor = this.spreadFactor(this.move, Player.onGround, Game.state.sprinting);
+    const factor = this.spreadFactor(this.move, Player.onGround, Game.state.sprinting, Player.crouching);
     let aimed = baseDir, sp = null;                  // so wird der Schuss auch an den Host gemeldet
 
     for (let p = 0; p < def.pellets; p++) {
@@ -767,7 +768,7 @@ const WeaponSys = {
     const model = this.models[this.current];
     this._animateReload(model, this.reloading ? Util.clamp(1 - this.reloadTimer / def.reload, 0, 1) : 0);
     // Fadenkreuz öffnet sich mit der Streuung
-    const gap = Math.round((this.spreadFactor(this.move, Player.onGround, Game.state.sprinting) - 1) * 6);
+    const gap = Math.round((this.spreadFactor(this.move, Player.onGround, Game.state.sprinting, Player.crouching) - 1) * 6);
     if (gap !== this._gap) {
       this._gap = gap;
       const cross = document.getElementById("crosshair");

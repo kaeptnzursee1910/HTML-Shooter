@@ -537,6 +537,20 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
   check(b && A.isIndoor({ x: b.cx, z: b.cz }) && !A.isIndoor({ x: b.cx + b.w, z: b.cz }), "Innenraum erkannt");
 }
 
+// Ducken: kleineres Ziel, langsamer, beim Gast auch auf dem Host
+{
+  const N = H.NetSys, a = N._actors[G2.NetSys.peerId], V = H.Game.camera.position.constructor;
+  const o = new V(a.x - 5, a.y + 1.6, a.z), d = new V(1, 0, 0);
+  a.crouch = false; const standing = N._rayActor(o, d, a);
+  a.crouch = true; const ducked = N._rayActor(o, d, a);
+  check(standing !== null && ducked === null, "Schuss in Kopfhöhe geht über Geduckte hinweg");
+  G2.Player.crouching = true; G2.NetSys._sendInput(); pump(); N._stepActor(a, a.input, 1 / 60, G2.NetSys.peerId);
+  check(a.crouch === true, "Host übernimmt das Ducken des Gasts");
+  G2.Player.crouching = false; G2.NetSys._sendInput(); pump(); N._stepActor(a, a.input, 1 / 60, G2.NetSys.peerId);
+  check(a.crouch === false, "… und das Aufstehen");
+  check(H.WeaponSys.spreadFactor(0, true, false, true) < 1, "Geduckt ist die Streuung kleiner");
+}
+
 // Match: Fraglimit, Ergebnis, Nochmal, Zeitlimit, Koop außen vor
 {
   const M = H.MatchSys, GM = G2.MatchSys, hid = H.NetSys.peerId;
