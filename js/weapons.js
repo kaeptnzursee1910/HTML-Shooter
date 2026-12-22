@@ -414,6 +414,7 @@ const WeaponSys = {
     this.cooldown = def.rate;
     this.recoil = Math.min(2.5, this.recoil + def.recoilKick);
     AudioSys.shoot(this.current);
+    if (typeof DeviceSys !== "undefined") DeviceSys.buzz(def.auto ? 8 : 18);
     Effects.shake(def.shakeAmt);
 
     // Automatisch nachladen, sobald das Magazin leer ist (kein R nötig)

@@ -210,6 +210,8 @@ const EnemySys = {
       walkPhase: Math.random() * Math.PI * 2, moving: false,
       flashTimer: 0, speedVar: Util.rand(.9, 1.1),
       stuckTime: 0, wanderT: 0, wanderA: 0,
+      coverPoint: null, coverT: 0, coverCd: Util.rand(1, 3), lastHp: T.hp,
+      flank: (Math.random() < .5 ? -1 : 1) * Util.rand(.35, .9),
     };
     parts.root.userData.enemy = enemy;
     this.scene.add(parts.root);
@@ -349,6 +351,26 @@ const EnemySys = {
     if (hit) NetSys.damagePlayer(targetId || NetSys.peerId, T.dmg * Util.rand(.85, 1.15), enemy.group.position);
   },
 
+  /* Punkt in der Nähe suchen, von dem aus das Ziel nicht zu sehen ist */
+  findCover(enemy, targetPos) {
+    const p = enemy.group.position, eye = new THREE.Vector3();
+    let best = null, bestD = Infinity;
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2 + Math.random() * .4, r = Util.rand(3, 12);
+      const x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
+      if (r >= bestD || World.slopeBlocks(p.x, p.z, x, z)) continue;
+      const free = { x, y: World.heightAt(x, z), z };
+      World.resolve(free, .5);
+      if (Math.hypot(free.x - x, free.z - z) > .6) continue;          // steht in einer Wand
+      eye.set(x, free.y + 1.2 * enemy.def.scale, z);
+      if (World.losBlocked(eye, targetPos)) { best = { x, z }; bestD = r; }
+    }
+    return best;
+  },
+
+  /* Skill wächst mit den Abschüssen: schnellere Feuerfolge */
+  skill() { return Util.clamp(Game.state.kills / 30, 0, 1); },
+
   _steerAround(enemy, pos, moveX, moveZ, dt, goalX, goalZ) {
     const speed = Math.hypot(moveX, moveZ);
     if (speed < .01) return { x: pos.x, z: pos.z };
@@ -436,8 +458,23 @@ const EnemySys = {
       // Blick zum Spieler
       e.group.rotation.y = Math.atan2(dirX, dirZ);
 
+      // Getroffen? Dann Deckung suchen (Nahkämpfer stürmen weiter)
+      e.coverCd -= dt;
+      const hurt = e.hp < e.lastHp;
+      e.lastHp = e.hp;
+      if (hurt && !T.melee && !e.coverPoint && e.coverCd <= 0) {
+        e.coverCd = 6;
+        e.coverPoint = this.findCover(e, targetPos);
+        e.coverT = 3.5;
+      }
+
       let moveX = 0, moveZ = 0;
-      if (e.alerted) {
+      if (e.coverPoint) {
+        const gx = e.coverPoint.x - p.x, gz = e.coverPoint.z - p.z, gd = Math.hypot(gx, gz);
+        e.coverT -= dt;
+        if (gd > .8) { const v = T.speed * 1.2 * e.speedVar; moveX = gx / gd * v; moveZ = gz / gd * v; }
+        if (e.coverT <= 0) e.coverPoint = null;
+      } else if (e.alerted) {
         const sp = T.speed * e.speedVar;
         if (T.melee) {
           if (e.hasLOS && dist > T.range * .8) {
@@ -466,13 +503,16 @@ const EnemySys = {
           e.strafeTimer -= dt;
           if (e.strafeTimer <= 0) { e.strafeDir *= -1; e.strafeTimer = Util.rand(1.2, 2.8); }
           const strafeX = -dirZ * e.strafeDir, strafeZ = dirX * e.strafeDir;
-          moveX = (dirX * radial + strafeX * .7) * sp;
-          moveZ = (dirZ * radial + strafeZ * .7) * sp;
+          // beim Vorrücken im Bogen: jeder Gegner kommt von einer anderen Seite
+          const bend = radial > 0 && dist > 14 ? e.flank : 0;
+          const ax = dirX * Math.cos(bend) - dirZ * Math.sin(bend), az = dirX * Math.sin(bend) + dirZ * Math.cos(bend);
+          moveX = (ax * radial + strafeX * .7) * sp;
+          moveZ = (az * radial + strafeZ * .7) * sp;
 
           e.fireCd -= dt;
           if (dist < T.range && e.fireCd <= 0 && e.burstLeft <= 0) {
             e.burstLeft = T.burst;
-            e.fireCd = T.fireRate + Util.rand(-.2, .4);
+            e.fireCd = (T.fireRate + Util.rand(-.2, .4)) * (1 - .3 * this.skill());
           }
           if (e.burstLeft > 0) {
             e.burstTimer -= dt;

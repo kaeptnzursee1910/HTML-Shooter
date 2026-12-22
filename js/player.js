@@ -51,6 +51,7 @@ const Player = {
     amount = Math.round(amount);
     this.hp -= amount;
     AudioSys.hurt();
+    if (typeof DeviceSys !== "undefined") DeviceSys.buzz(60);
     Effects.shake(.3 + Math.min(.4, amount / 40));
 
     // Winkel des Angreifers relativ zum Blickfeld (0 = vorne)

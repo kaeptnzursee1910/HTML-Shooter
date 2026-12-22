@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>HTML Shooter</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#0b0f16">
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; background: #05070a;
@@ -195,6 +199,14 @@
   .settingsBox { background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1);
     border-radius: 12px; padding: 26px 34px; display: flex; flex-direction: column; gap: 20px; min-width: 420px; }
   .settingRow { display: grid; grid-template-columns: 170px 1fr 60px; align-items: center; gap: 14px; font-size: 15px; }
+  #overlaySettings { overflow-y: auto; justify-content: safe center; padding: 20px 0; }
+  .settingsBox { flex-shrink: 0; }
+  .settingRow select { padding: 6px; border-radius: 6px; background: #151b26; color: #fff; border: 1px solid rgba(255,255,255,.2); }
+  .settingRow input[type=checkbox] { width: 20px; height: 20px; justify-self: start; }
+  #fps { display: none; position: fixed; left: 50%; bottom: 2px; transform: translateX(-50%); font: 700 11px monospace; color: #9fe870; z-index: 5; pointer-events: none; }
+  #minimapLegend { color: #e6edf5; display: flex; gap: 7px; justify-content: center; font-size: 9px; padding: 3px 2px; background: rgba(16,20,26,.82); }
+  #minimapLegend b { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 2px; }
+  #streetName { max-width: 170px; font-size: 10px; text-align: center; background: rgba(16,20,26,.82); min-height: 13px; color: #cfd8e3; }
   .settingRow label { text-align: left; opacity: .9; letter-spacing: .5px; }
   .settingRow output { text-align: right; color: #ffd24d; font-weight: 700; }
   input[type=range] { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 3px;
@@ -261,7 +273,11 @@
 
 <!-- ================= HUD ================= -->
 <div id="hud">
-  <div id="minimapWrap"><canvas id="minimapCanvas" width="170" height="170"></canvas></div>
+  <div id="minimapWrap"><canvas id="minimapCanvas" width="170" height="170"></canvas>
+    <div id="streetName"></div>
+    <div id="minimapLegend"><span><b style="background:#ffc94d"></b>Waffe</span><span><b style="background:#8fd66a"></b>Munition</span><span><b style="background:#ff6b6b"></b>Leben</span><span><b style="background:#4db8ff"></b>Team</span></div>
+  </div>
+  <div id="fps"></div>
 
   <div id="crosshair"><i class="n"></i><i class="s"></i><i class="w"></i><i class="e"></i></div>
   <div id="hitmarker"><span></span><span></span><span></span><span></span></div>
@@ -486,6 +502,19 @@
       <input type="range" id="setAmbient" min="0" max="1" step="0.05">
       <output id="setAmbientValue">100%</output>
     </div>
+    <div class="settingRow"><label for="setQuality">Grafik</label>
+      <select id="setQuality"><option value="low">Niedrig (schnell)</option><option value="medium">Mittel</option><option value="high">Hoch</option></select></div>
+    <div class="settingRow"><label for="setFps">FPS anzeigen</label><input type="checkbox" id="setFps"></div>
+    <div class="settingRow"><label for="setWeather">Wetter</label>
+      <select id="setWeather"><option value="clear">Klar</option><option value="fog">Nebel</option><option value="rain">Regen</option></select></div>
+    <div class="settingRow"><label for="setTime">Tageszeit</label>
+      <select id="setTime"><option value="map">Wie Karte</option><option value="morning">Morgen</option><option value="evening">Abend</option><option value="night">Nacht</option></select></div>
+    <div class="settingRow"><label for="setTouch">Touch-Steuerung</label>
+      <select id="setTouch"><option value="auto">Automatisch</option><option value="on">An</option><option value="off">Aus</option></select></div>
+    <div class="settingRow"><label for="setTouchSize">Tastengröße</label><input type="range" id="setTouchSize" min="0.7" max="1.4" step="0.1"></div>
+    <div class="settingRow"><label for="setLefty">Linkshänder</label><input type="checkbox" id="setLefty"></div>
+    <div class="settingRow"><label for="setHaptics">Vibration</label><input type="checkbox" id="setHaptics"></div>
+    <button id="btnFullscreen" class="secondary">Vollbild umschalten</button>
   </div>
   <button id="btnSettingsBack" class="secondary">Zurück</button>
 </div>
@@ -506,6 +535,7 @@
 <script src="js/net.js"></script>
 <script src="js/match.js"></script>
 <script src="js/touch.js"></script>
+<script src="js/device.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>

@@ -42,7 +42,7 @@ THREE.WebGLRenderer.prototype.render = function(){};
 `;
 src += "\n;\n" + fs.readFileSync("js/main.js", "utf8");
 // top-level const sind nicht am Kontext-Objekt → explizit exportieren
-src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, MatchSys, Effects, AudioSys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
+src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, MatchSys, Effects, AudioSys, EnemySys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
 const script = new vm.Script(src, { filename: "game-bundle.js" });
 
 function makeInstance(name) {
@@ -549,6 +549,18 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
   G2.Player.crouching = false; G2.NetSys._sendInput(); pump(); N._stepActor(a, a.input, 1 / 60, G2.NetSys.peerId);
   check(a.crouch === false, "… und das Aufstehen");
   check(H.WeaponSys.spreadFactor(0, true, false, true) < 1, "Geduckt ist die Streuung kleiner");
+}
+
+// Gegner-KI: Deckung liegt außer Sicht
+{
+  H.Main.selectMap("stadt");
+  const b = H.World.buildings[0], at = { x: b.cx - b.w / 2 - 3, z: b.cz };
+  const bot = { group: { position: { x: at.x, y: H.World.heightAt(at.x, at.z), z: at.z } }, def: { scale: 1 } };
+  const target = new (H.Game.camera.position.constructor)(at.x - 25, H.World.heightAt(at.x, at.z) + 1.7, at.z);
+  let c = null;
+  for (let i = 0; i < 20 && !c; i++) c = H.EnemySys.findCover(bot, target);
+  const eye = c && target.clone().set(c.x, H.World.heightAt(c.x, c.z) + 1.2, c.z);
+  check(c && H.World.losBlocked(eye, target), "Gegner findet Deckung ohne Sichtlinie");
 }
 
 // Match: Fraglimit, Ergebnis, Nochmal, Zeitlimit, Koop außen vor

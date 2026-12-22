@@ -61,6 +61,7 @@ const Main = {
     Player.init();
     VehicleSys.init(Game.scene);
     UISys.init();
+    if (typeof DeviceSys !== "undefined") DeviceSys.init();
     SurvivalSys.init(Game.scene);
     SurvivalSys.reset();
 
@@ -402,6 +403,7 @@ const Main = {
     NetSys.update(dt);
 
     Effects.update(dt);
+    if (typeof DeviceSys !== "undefined") DeviceSys.frame(dt);
     World.updateEnv(dt, Game.camera);   // Wasser, Wolken, Himmel folgt Kamera
 
     // Sonne + Schattenkamera folgen dem Spieler → Schatten überall auf der Karte

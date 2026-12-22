@@ -1,5 +1,8 @@
 "use strict";
 
+const STREET_NAMES = ["Hauptstraße", "Bahnhofstraße", "Gartenweg", "Ringstraße", "Mühlenweg", "Lindenallee",
+  "Schulstraße", "Bergstraße", "Hafenstraße", "Kirchgasse", "Waldweg", "Marktstraße"];
+
 /* UI: HUD (Leben, Munition, Waffe, Punkte), Minimap, Kill-Feed, Toasts,
    Treffermarker, Schadensrichtungs-Anzeige, Zielfernrohr-Overlay, Menüs,
    Einstellungen und Highscore (localStorage mit Fallback). */
@@ -197,6 +200,12 @@ const UISys = {
   },
 
   /* ---------- Minimap ---------- */
+  onRoad(r, p) {
+    const dx = r.x2 - r.x1, dz = r.z2 - r.z1, len = dx * dx + dz * dz || 1;
+    const t = Util.clamp(((p.x - r.x1) * dx + (p.z - r.z1) * dz) / len, 0, 1);
+    return Math.hypot(p.x - r.x1 - dx * t, p.z - r.z1 - dz * t) <= r.w / 2 + 1;
+  },
+
   minimapUpdate(playerPos, yaw) {
     const ctx = this.minimapCtx;
     const S = this.el.minimap.width;          // Canvas ist quadratisch
@@ -208,6 +217,20 @@ const UISys = {
     ctx.clearRect(0, 0, S, S);
     ctx.fillStyle = "rgba(16,20,26,.82)";
     ctx.fillRect(0, 0, S, S);
+
+    // Straßen (mit Namen der Straße, auf der man steht)
+    ctx.strokeStyle = "#3a414d";
+    let street = "";
+    World._roads.forEach((r, i) => {
+      ctx.lineWidth = Math.max(2, r.w * scale);
+      ctx.beginPath(); ctx.moveTo(px(r.x1), pz(r.z1)); ctx.lineTo(px(r.x2), pz(r.z2)); ctx.stroke();
+      if (!street && this.onRoad(r, playerPos)) street = STREET_NAMES[i % STREET_NAMES.length];
+    });
+    if (street !== this._street) {
+      this._street = street;
+      const label = document.getElementById("streetName");
+      if (label) label.textContent = street;
+    }
 
     // Gebäude/Strukturen
     for (const r of World.minimapRects) {
@@ -242,6 +265,16 @@ const UISys = {
       ctx.beginPath();
       ctx.arc(x, y, e.typeId === "heavy" ? 4 : 3, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // Mitspieler im eigenen Team (Gegner werden nicht verraten)
+    if (typeof NetSys !== "undefined" && NetSys.active) {
+      ctx.fillStyle = "#4db8ff";
+      for (const id in NetSys.peers) {
+        const p = NetSys.peers[id];
+        if (p.hp <= 0 || !NetSys._sameTeam(NetSys.peerId, id) && NetSys.matchMode !== "coop") continue;
+        ctx.beginPath(); ctx.arc(px(p.group.position.x), pz(p.group.position.z), 3.4, 0, Math.PI * 2); ctx.fill();
+      }
     }
 
     // Spieler (Dreieck in Blickrichtung)

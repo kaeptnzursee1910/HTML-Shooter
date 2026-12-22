@@ -95,6 +95,15 @@ Für einen echten Mehrgeräte-Test die statische App über HTTPS bereitstellen u
 - **Touch (Handy/Tablet, quer):** Joystick links, Wischen zum Umsehen, Tasten für Feuer, Sprung, Nachladen, Waffe, Zoom und Ein-/Aussteigen. Survival-Aktionen (Sammeln, Bauen, Craften) gibt es noch nur per Tastatur. `?touch=1` / `?touch=0` erzwingt bzw. deaktiviert.
 - **Treffer-Rückmeldung:** Schadenszahlen, Funken/Blut und Todesinfo mit Schütze und Waffe.
 
+### Waffen, Bewegung, Klang, Geräte
+- **Waffen:** Rückstoß mit festem Muster, mehr Streuung beim Laufen/Springen (Fadenkreuz öffnet sich), Hülsen, Nachladeanimation.
+- **Bewegung:** `X` halten zum Ducken (leise, ruhiger, kleineres Ziel); Stufen ohne Kamerasprung.
+- **Klang:** Schüsse und Schritte räumlich, Hall in Gebäuden, Regler für Effekte und Umgebung.
+- **Einstellungen:** Grafikstufe, FPS-Anzeige, Wetter und Tageszeit (nur Optik, je Gerät; in Survival läuft die Tageszeit von selbst), Touch an/aus, Tastengröße, Linkshänder, Vibration, Vollbild.
+- **Karte:** Legende, Straßennamen, Mitspieler im Team.
+- **Gegner:** suchen nach Treffern Deckung, rücken von verschiedenen Seiten vor, feuern mit steigender Abschusszahl schneller.
+- **Als App:** Über HTTPS oder `localhost` installierbar (PWA), offline spielbar; der Bildschirm bleibt beim Spielen an.
+
 ## Projektstruktur
 
 ```
@@ -112,6 +121,8 @@ js/survival.js      – Open-World-Beute, Inventar, Bedürfnisse, Crafting, Schu
 js/ui.js            – HUD, Menüs, Einstellungen
 js/match.js         – Warteraum, Runden, Endbildschirm
 js/touch.js         – Touch-Steuerung
+js/device.js        – Grafikstufe, Wetter, Vibration, Wake-Lock, PWA
+sw.js, manifest.webmanifest, icons/ – Installation und Offline-Betrieb
 js/net.js           – Multiplayer P2P, autoritative Simulation und Protokollversionierung
 js/main.js          – Setup, Eingaben, Hauptschleife
 tests/smoke_test.js – Headless-Test (node tests/smoke_test.js)

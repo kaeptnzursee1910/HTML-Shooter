@@ -1738,6 +1738,7 @@ const World = {
   _envTime: 0,
   dayTime: .25,
   nightLevel: 0,
+  timeOverride: null,
   skyGroup: null,
 
   /* Himmel: Shader-Kuppel mit Farbverlauf (Zenit → Horizont = Nebelfarbe),
@@ -1896,8 +1897,9 @@ const World = {
       this.dayTime = (this.dayTime + dt / 240) % 1;
     }
     const survivalMap = SurvivalSys.enabled();
-    const daylight = survivalMap
-      ? Util.clamp((Math.sin(this.dayTime * Math.PI * 2) + .08) / 1.08, 0, 1)
+    const shown = survivalMap ? this.dayTime : this.timeOverride;   // Karten ohne Tageslauf: Wunsch-Tageszeit
+    const daylight = typeof shown === "number"
+      ? Util.clamp((Math.sin(shown * Math.PI * 2) + .08) / 1.08, 0, 1)
       : 1;
     this.nightLevel = 1 - daylight;
     if (Game.sun) Game.sun.intensity = .38 + daylight * 1.72;

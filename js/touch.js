@@ -19,6 +19,10 @@ const TouchSys = {
     const q = location.search;
     if (/[?&]touch=1/.test(q)) return true;
     if (/[?&]touch=0/.test(q)) return false;
+    let mode = "auto";                       // Einstellung im Menü
+    try { mode = (JSON.parse(localStorage.getItem("htmlshooter_settings") || "{}") || {}).touchMode || "auto"; } catch (e) {}
+    if (mode === "on") return true;
+    if (mode === "off") return false;
     return !!(window.matchMedia && matchMedia("(pointer: coarse)").matches) &&
            (("ontouchstart" in window) || navigator.maxTouchPoints > 0);
   },
@@ -53,6 +57,13 @@ const TouchSys = {
       #tScore { right: 70px; top: 12px; width: 44px; height: 44px; display: none; }
       #touchRotate { display: none; position: fixed; inset: 0; z-index: 30; background: rgba(5,7,10,.94); color: #fff;
         align-items: center; justify-content: center; text-align: center; font: 600 20px system-ui, Arial, sans-serif; padding: 30px; }
+      #touchUI .tb { transform: scale(var(--tscale, 1)); }
+      body.lefty #tZoneL { left: auto; right: 0; } body.lefty #tZoneR { right: auto; left: 0; }
+      body.lefty #tFire { right: auto; left: max(22px, env(safe-area-inset-left)); }
+      body.lefty #tJump { right: auto; left: 138px; } body.lefty #tReload { right: auto; left: 30px; }
+      body.lefty #tWeapon { right: auto; left: 100px; } body.lefty #tAim { right: auto; left: 170px; }
+      body.lefty #tUse { right: auto; left: 170px; } body.lefty #tDuck { right: auto; left: 222px; }
+      body.lefty #healthPanel { left: auto; right: 10px; }
       @media (orientation: portrait) { body.touch #touchRotate { display: flex; } }
     `;
     document.head.appendChild(css);
@@ -62,7 +73,7 @@ const TouchSys = {
     const zl = mk("div", "tZoneL", "zone"), zr = mk("div", "tZoneR", "zone");
     root.append(zl, zr);
     this._joyEl = mk("div", null, "joy"); this._joyEl.appendChild(document.createElement("i"));
-    this._joyEl.style.left = "110px"; this._joyEl.style.bottom = "auto"; this._joyEl.style.top = (innerHeight - 110) + "px";
+    this.placeJoystick();
     root.appendChild(this._joyEl);
 
     const btn = (id, label) => { const b = mk("div", id, "tb", label); root.appendChild(b); return b; };
@@ -84,9 +95,16 @@ const TouchSys = {
     this._tap(this.bUse, () => { if (Game.state.playing && typeof VehicleSys !== "undefined") VehicleSys.toggle(); });   // ein-/aussteigen (Taste E)
     this._tap(this.bPause, () => this.pause());
     this._hold(this.bScore, d => { if (typeof NetSys !== "undefined") NetSys.showScoreboard(d); });
-    window.addEventListener("resize", () => { if (!this._joy) this._joyEl.style.top = (innerHeight - 110) + "px"; });
+    window.addEventListener("resize", () => { if (!this._joy) this.placeJoystick(); });
     // Beim Abbruch (App-Wechsel) nichts hängen lassen
     document.addEventListener("visibilitychange", () => { if (document.hidden) this.release(); });
+  },
+
+  placeJoystick() {
+    if (!this._joyEl) return;
+    const lefty = typeof Game !== "undefined" && Game.settings.leftHanded;
+    this._joyEl.style.left = (lefty ? innerWidth - 110 : 110) + "px";
+    this._joyEl.style.top = (innerHeight - 110) + "px";
   },
 
   /* ---- Eingabe-Helfer ---- */
@@ -127,7 +145,7 @@ const TouchSys = {
       const j = this._joy; if (!j || e.pointerId !== j.id) return;
       this._joy = null; this.mx = this.mz = 0; Game.keys.ShiftLeft = false;
       knob().style.transform = ""; this._joyEl.classList.remove("on");
-      this._joyEl.style.left = "110px"; this._joyEl.style.top = (innerHeight - 110) + "px";
+      this.placeJoystick();
     };
     zone.addEventListener("pointerup", end); zone.addEventListener("pointercancel", end);
   },
