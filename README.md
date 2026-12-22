@@ -162,6 +162,8 @@ node tests/door_test.js    # Prüft, dass alle Gebäude begehbar sind (DOOR_OK)
 node tests/tower_test.js  # Prüft Treppen und Etagen der Downtown-Türme (TOWER_OK)
 node tests/peer_test.js   # Prüft den PeerJS-Transport mit simuliertem PeerJS (PEER_OK)
 node tests/net_test.js    # Prüft Autorität, Sequenzen, Join, Lag/Verlust und Reconnect (NET_OK)
+node tests/items_test.js   # Survival: Inventar, Crafting, Beute, Zombies, Bauen, Tiere (ITEMS_OK)
+node tests/rounds_test.js  # Einsatz: Kaufen, Bots, Granaten, Sprengsatz, Gast (ROUNDS_OK)
 ```
 
 Die Tests laden das Spiel headless (DOM-Stubs), bauen die Welt und simulieren Gameplay: Laufen, alle Waffen feuern/nachladen, Gegner-KI, Pickups, Abschüsse, Tod + Neustart, Geländehöhe (Spawn/Grundstücke flach, Hügel vorhanden, Spieler/Gegner folgen der Höhe) sowie Kugel-Blockade (Wand/Decke/Dach stoppen, Geschossübergang geschlossen, Balkontür frei). Survival-Regressionen prüfen Beute, Inventar, Rezepte und Bedürfnis-Schaden. Der Netztest prüft hostautoritatives Schießen, Loot, Bauen und Fahrzeuge, Protokoll-/Seed-Handshake, Snapshot-Korrektur, simulierte Verzögerung/Paketverluste, Heartbeat, Disconnect, Rejoin und Ablauf der Rejoin-Frist. Der Paketverlust ist ein simulierter Anwendungsnachrichten-Verlust und kein Modell des tatsächlichen Browser-/Netzwerkverhaltens.

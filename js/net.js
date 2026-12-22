@@ -1131,6 +1131,7 @@ const NetSys = {
           dmg: damage, source: shot.origin, by: attacker, wid: shot.wid, head, respawnIn: target.hp <= 0 && this.matchMode !== "rounds" ? 3 : 0 });
         if (previousHp > 0 && target.hp <= 0) {
           target.respawnTimer = 3;
+          SurvivalSys.onDeath(targetId, target);             // Survival: Nachlass bleibt liegen
           this._finalizeKill(targetId, attacker, shot.wid, head);
         }
       }

@@ -596,5 +596,23 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
   check(GM.st === "lobby", "Zurück in den Warteraum (auch beim Gast)");
 }
 
+/* Survival: ein erschossener Gast hinterlässt seinen Beutesack */
+{
+  const hid = H.NetSys.peerId, gid = G.NetSys.peerId, S = H.SurvivalSys;
+  H.MatchSys.reset(); H.NetSys.matchMode = "ffa";
+  H.Main.selectMap("openworld"); H.NetSys.matchMode = "ffa";
+  H.NetSys._ensureActor(gid);
+  const actor = H.NetSys._actors[gid];
+  delete actor.disconnectedAt;
+  H.NetSys.stats[gid] = H.NetSys.stats[gid] || { name: "Gasti", k: 0, d: 0 };
+  H.Player.pos.set(0, H.World.heightAt(0, 0), 0);
+  Object.assign(actor, { x: 6, y: H.World.heightAt(6, 0), z: 0, hp: 1, protectUntil: 0, crouch: false });
+  const st = S._ensurePlayer(gid); st.hp = 1; st.inventory.wood = 3;
+  const bags = S.bags.length;
+  fireAtGuest("sniper", true);
+  check(actor.hp === 0 && S.bags.length === bags + 1 && S.bags[S.bags.length - 1].items.wood === 3
+    && st.inventory.wood === 0, "Survival: erschossener Gast lässt seinen Beutesack liegen");
+}
+
 console.log(failures === 0 ? "NET_OK" : "NET_FAIL (" + failures + ")");
 process.exit(failures === 0 ? 0 : 1);
