@@ -42,7 +42,7 @@ THREE.WebGLRenderer.prototype.render = function(){};
 `;
 src += "\n;\n" + fs.readFileSync("js/main.js", "utf8");
 // top-level const sind nicht am Kontext-Objekt → explizit exportieren
-src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, MatchSys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
+src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, MatchSys, Effects, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
 const script = new vm.Script(src, { filename: "game-bundle.js" });
 
 function makeInstance(name) {
@@ -504,6 +504,27 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
   G2.NetSys._onRespawn({ t: "respawn", to: gid, fseq: seq, state: { x: 20, y: 0, z: 30, hp: 100 } });
   G2.NetSys._onPositions(stale);
   check(!G2.Game.state.dead && G2.Player.hp === 100 && G2.Player.pos.x === 20, "Altes Paket nach Respawn wird verworfen");
+}
+
+// Waffen: Streuung, Rückstoß, Nachladen, Hülsen, Blickrichtung
+{
+  const W = H.WeaponSys;
+  check(W.spreadFactor(0, true) === 1 && W.spreadFactor(1, true) > 1 && W.spreadFactor(1, false) > W.spreadFactor(1, true, true), "Streuung: stehen < laufen < springen");
+  W.switchTo("pistol"); W.shotIndex = 0; H.Game.state.pitch = 0;
+  W._kick(W.def()); W._kick(W.def());
+  check(H.Game.state.pitch > .015 && W.shotIndex === 2, "Rückstoß hebt den Blick");
+  W.lastShotTime -= 5000; W._kick(W.def());
+  check(W.shotIndex === 1, "Muster beginnt nach Feuerpause neu");
+  const model = W.models.pistol, mag = model.userData.mag[0], hand = model.userData.leftHand;
+  W._animateReload(model, .42);
+  check(mag.position.y < mag.userData.base.y - .2 && hand.position.distanceTo(hand.userData.base) > .05, "Nachladen: Magazin raus, Hand geht mit");
+  W._animateReload(model, 0);
+  check(mag.visible && mag.position.distanceTo(mag.userData.base) < 1e-9 && hand.position.distanceTo(hand.userData.base) < 1e-9, "Abbruch stellt die Ruhelage her");
+  for (let i = 0; i < 100; i++) H.Effects.ejectShell(model.position, model.position, false);
+  check(H.Effects.shells.length === 30, "Hülsen kommen aus festem Vorrat");
+  G2.Game.state.yaw = 1.234; const yaw = G2.Game.state.yaw;
+  G2.NetSys._applyPlayers([{ id: G2.NetSys.peerId, x: G2.Player.pos.x, y: G2.Player.pos.y, z: G2.Player.pos.z, yaw: 0, pitch: 0, hp: G2.Player.hp }]);
+  check(G2.Game.state.yaw === yaw, "Snapshot dreht die Sicht des Gasts nicht zurück");
 }
 
 // Match: Fraglimit, Ergebnis, Nochmal, Zeitlimit, Koop außen vor

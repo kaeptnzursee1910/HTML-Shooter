@@ -12,7 +12,24 @@ const WEAPON_DEFS = {
   sniper:  { name: "Scharfschütze", dmg: 130, rate: .7,   mag: 5,  reload: 2.6, spread: .0015, range: 500, auto: false, pellets: 1, reserveMax: 40,       recoilKick: 1.5, shakeAmt: .2, zoomFov: 20 },
 };
 
+/* Rückstoß: up = Blick hebt sich je Schuss (rad), side = festes Seitenmuster (erlernbar) */
+const RECOIL = {
+  pistol:  { up: .009, side: [0, .2, -.2] },
+  smg:     { up: .006, side: [0, .3, .5, -.2, -.6, -.4, .3, .6] },
+  rifle:   { up: .009, side: [0, .1, .3, .5, .5, .2, -.2, -.5, -.6, -.3] },
+  shotgun: { up: .035, side: [.2, -.2] },
+  sniper:  { up: .05,  side: [.15, -.15] },
+};
+const SPREAD_MAX = 4;                       // größter Streuungsfaktor (auch Obergrenze beim Host)
+
 const WeaponSys = {
+  move: 0, shotIndex: 0, lastShotTime: 0, ejectTimer: 0,
+
+  /* Laufen, Sprinten und Springen vergrößern die Streuung */
+  spreadFactor(move, onGround, sprint) {
+    const m = Math.min(1, move || 0);
+    return Math.min(SPREAD_MAX, 1 + .6 * m + (sprint && m > .1 ? .6 : 0) + (onGround === false ? 1.8 : 0));
+  },
   camera: null, scene: null,
   gunGroup: null, models: {}, muzzle: null, flashLight: null, flashMesh: null,
   owned: {}, current: "pistol", ammo: {}, reserve: {},
@@ -166,6 +183,7 @@ const WeaponSys = {
 
       hand.position.set(x, y, z);
       g.add(hand);
+      if (mirror) g.userData.leftHand = hand;
     };
 
     let muzzleZ = -.45;
@@ -184,7 +202,8 @@ const WeaponSys = {
         box(.012, .035, .012, 0, -.055, -.075, greyMetal);       // Abzug
         const grip = box(.054, .15, .085, 0, -.135, .015, darkPoly);
         grip.rotation.x = .22;                                    // Griffwinkel
-        box(.06, .022, .1, 0, -.215, .045, greyMetal);           // Magazinsockel
+        const pBase = box(.06, .022, .1, 0, -.215, .045, greyMetal); // Magazinsockel
+        g.userData.mag = [pBase];
         muzzleZ = -.37;
         addHand(0, -.13, .03, -.13, false);                      // rechte Hand am Griff
         addHand(-.01, -.16, .09, null, true);                    // linke Hand stützt
@@ -201,7 +220,8 @@ const WeaponSys = {
         tube(.027, .06, 0, .01, -.63, greyMetal);                // Mündungsbremse
         const smgMag = box(.048, .2, .075, 0, -.14, -.16, gunmetal);
         smgMag.rotation.x = .1;                                   // leicht schräg
-        box(.054, .02, .08, 0, -.245, -.145, greyMetal);         // Magazinsockel
+        const smgBase = box(.054, .02, .08, 0, -.245, -.145, greyMetal); // Magazinsockel
+        g.userData.mag = [smgMag, smgBase];
         const smgGrip = box(.05, .13, .07, 0, -.11, .02, darkPoly);
         smgGrip.rotation.x = .3;
         box(.06, .085, .18, 0, -.01, .16, darkPoly);             // Kolben
@@ -226,6 +246,7 @@ const WeaponSys = {
         rMag1.rotation.x = .12;
         const rMag2 = box(.044, .1, .08, 0, -.235, -.115, gunmetal);
         rMag2.rotation.x = .3;                                    // gebogener Magazinschacht
+        g.userData.mag = [rMag1, rMag2];
         const rGrip = box(.05, .13, .07, 0, -.12, .03, darkPoly);
         rGrip.rotation.x = .35;
         tube(.024, .16, 0, .02, .16, greyMetal);                 // Pufferrohr
@@ -270,6 +291,7 @@ const WeaponSys = {
         box(.024, .05, .05, 0, .055, -.3, greyMetal);            // Ringhalterung vorne
         const snMag = box(.046, .11, .09, 0, -.1, -.12, gunmetal);
         snMag.rotation.x = .08;
+        g.userData.mag = [snMag];
         const snGrip = box(.05, .13, .07, 0, -.11, .04, darkPoly);
         snGrip.rotation.x = .3;
         tube(.026, .2, 0, .0, .18, greyMetal);                   // Kolbenrohr
@@ -288,6 +310,9 @@ const WeaponSys = {
     muzzle.position.set(0, id === "pistol" ? .045 : id === "shotgun" ? .035 : .015, muzzleZ);
     g.add(muzzle);
     g.userData.muzzle = muzzle;
+    const port = { pistol: [.04, .06, -.02], smg: [.05, .012, -.12], rifle: [.045, .045, -.1], shotgun: [.05, .012, -.06], sniper: [.045, .012, -.1] }[id];
+    const eject = new THREE.Object3D(); eject.position.set(...port); g.add(eject); g.userData.eject = eject;
+    for (const part of (g.userData.mag || []).concat(g.userData.leftHand || [])) part.userData.base = part.position.clone();
 
     // Position wie im Referenzbild: unten rechts, leicht nach innen gedreht
     g.position.set(.25, -.205, -.5);
@@ -305,6 +330,7 @@ const WeaponSys = {
       this.reserve[id] = id === "pistol" ? Infinity : 0;
     }
     this.reloading = false; this.cooldown = 0; this.recoil = 0; this.switchAnim = 0;
+    this.shotIndex = 0; this.lastShotTime = 0; this.ejectTimer = 0;
     this.zooming = false;
     this.curFov = this.camera.fov;
     for (const id of Object.keys(this.models)) this.models[id].visible = (id === "pistol");
@@ -319,6 +345,7 @@ const WeaponSys = {
     if (!this.owned[id] || id === this.current || this.switchAnim > 0) return;
     this.models[this.current].visible = false;
     this.current = id;
+    this.shotIndex = 0; this.ejectTimer = 0;
     this.models[id].visible = true;
     this.reloading = false;
     document.getElementById("reloadHint").textContent = "";
@@ -410,12 +437,16 @@ const WeaponSys = {
     cam.getWorldDirection(baseDir);
     const right = new THREE.Vector3().crossVectors(baseDir, cam.up).normalize();
     const up = new THREE.Vector3().crossVectors(right, baseDir).normalize();
+    const factor = this.spreadFactor(this.move, Player.onGround, Game.state.sprinting);
+    let aimed = baseDir, sp = null;                  // so wird der Schuss auch an den Host gemeldet
 
     for (let p = 0; p < def.pellets; p++) {
+      const sx = (Math.random() * 2 - 1) * factor, sy = (Math.random() * 2 - 1) * factor;
       const dir = baseDir.clone()
-        .addScaledVector(right, (Math.random() * 2 - 1) * def.spread)
-        .addScaledVector(up, (Math.random() * 2 - 1) * def.spread)
+        .addScaledVector(right, sx * def.spread)
+        .addScaledVector(up, sy * def.spread)
         .normalize();
+      if (def.pellets === 1) { aimed = dir; sp = [sx, sy]; }
 
       // 1) Gegner prüfen (Treffer sind nach Distanz sortiert → erster Gegentreffer zählt)
       let bestEnemy = null, bestDist = Infinity, bestPoint = null, bestHead = false;
@@ -481,13 +512,58 @@ const WeaponSys = {
 
     // MP-Modus: Schuss an alle Peers melden (Empfänger validieren per Hitscan)
     if (typeof NetSys !== "undefined" && NetSys.active) {
-      const dir = new THREE.Vector3();
-      this.camera.getWorldDirection(dir);
-      NetSys.notifyShot(this.current, this.camera.position.clone(), dir);
+      NetSys.notifyShot(this.current, this.camera.position.clone(), aimed.clone(), sp, factor);
     }
+
+    this._kick(def);
+    // Hülse: bei Pumpgun und Scharfschützengewehr erst beim Durchladen
+    if (this.current === "shotgun" || this.current === "sniper") this.ejectTimer = .4;
+    else this._ejectShell();
 
     UISys.updateWeaponHud();
     return true;
+  },
+
+  /* Rückstoß verzieht den Blick nach Muster; nach einer Feuerpause beginnt es von vorn */
+  _kick(def) {
+    const now = performance.now(), r = RECOIL[this.current];
+    if (now - this.lastShotTime > def.rate * 2500) this.shotIndex = 0;
+    this.lastShotTime = now;
+    const touch = typeof touchOn === "function" && touchOn();
+    const up = r.up * (1 + Math.min(this.shotIndex, 5) * .08) * (touch ? .5 : 1);   // Touch: schwerer auszugleichen
+    Game.state.pitch = Util.clamp(Game.state.pitch + up, -1.5, 1.5);
+    Game.state.yaw += r.side[this.shotIndex % r.side.length] * up;
+    this.shotIndex++;
+  },
+
+  _ejectShell() {
+    const port = this.models[this.current].userData.eject;
+    if (!port || (this.zooming && this.def().zoomFov)) return;
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    Effects.ejectShell(port.getWorldPosition(new THREE.Vector3()), right, this.current === "shotgun");
+  },
+
+  /* Magazin raus, neues rein, linke Hand geht mit. p = 0 stellt die Ruhelage her. */
+  _animateReload(model, p) {
+    const ease = (a, b) => { const t = Util.clamp((p - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+    const out = ease(.12, .35) - ease(.5, .75);
+    const mag = model.userData.mag || [], hand = model.userData.leftHand;
+    for (const part of mag) {
+      part.position.copy(part.userData.base); part.position.y -= out * .28;
+      part.visible = out < .97;
+    }
+    if (!hand) return;
+    const base = hand.userData.base;
+    let reach, tx, ty, tz;
+    if (mag.length) {
+      reach = ease(0, .12) - ease(.8, 1);
+      const m = mag[0].position;
+      tx = m.x - .02; ty = m.y - .06; tz = m.z + .03;
+    } else {                                       // Schrotflinte: Patronen nachschieben
+      reach = p > 0 && p < 1 ? .5 - .5 * Math.cos(p * Math.PI * 8) : 0;
+      tx = -.02; ty = -.09; tz = -.08;
+    }
+    hand.position.set(base.x + (tx - base.x) * reach, base.y + (ty - base.y) * reach, base.z + (tz - base.z) * reach);
   },
 
   /* ---------- Pickups ---------- */
@@ -636,6 +712,8 @@ const WeaponSys = {
 
     if (this.cooldown > 0) this.cooldown -= dt;
     if (this.switchAnim > 0) this.switchAnim -= dt;
+    this.move = moveAmount || 0;
+    if (this.ejectTimer > 0 && (this.ejectTimer -= dt) <= 0) this._ejectShell();
 
     // Nachladen
     if (this.reloading) {
@@ -687,6 +765,14 @@ const WeaponSys = {
     const breatheX = Math.sin(t * 1.1 + 1.3) * .002;
 
     const model = this.models[this.current];
+    this._animateReload(model, this.reloading ? Util.clamp(1 - this.reloadTimer / def.reload, 0, 1) : 0);
+    // Fadenkreuz öffnet sich mit der Streuung
+    const gap = Math.round((this.spreadFactor(this.move, Player.onGround, Game.state.sprinting) - 1) * 6);
+    if (gap !== this._gap) {
+      this._gap = gap;
+      const cross = document.getElementById("crosshair");
+      if (cross && cross.style && cross.style.setProperty) cross.style.setProperty("--gap", gap + "px");
+    }
     // Beim Zoom (Zielfernrohr) wird das Viewmodel ausgeblendet – nur das
     // Scope-Overlay ist zu sehen, wie bei regulären Scharfschützen-Waffen
     const scoped = this.zooming && !!def.zoomFov;

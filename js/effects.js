@@ -31,6 +31,25 @@ const Effects = {
     }
   },
 
+  /* ---------- Patronenhülsen (fester Vorrat, keine neuen Objekte im Dauerfeuer) ---------- */
+  shells: [], _shellNext: 0, _shellGeo: null, _shellMats: null,
+  ejectShell(pos, right, red) {
+    if (!this._shellGeo) {
+      this._shellGeo = new THREE.BoxGeometry(.012, .012, .034);
+      this._shellMats = [new THREE.MeshBasicMaterial({ color: 0xd2a24c }), new THREE.MeshBasicMaterial({ color: 0xc0392b })];
+    }
+    let s = this.shells[this._shellNext];
+    if (!s) {
+      s = { mesh: new THREE.Mesh(this._shellGeo, this._shellMats[0]), vel: new THREE.Vector3(), life: 0 };
+      this.shells[this._shellNext] = s; this.scene.add(s.mesh);
+    }
+    this._shellNext = (this._shellNext + 1) % 30;
+    s.mesh.material = this._shellMats[red ? 1 : 0];
+    s.mesh.position.copy(pos); s.mesh.visible = true; s.life = .7;
+    s.vel.copy(right).multiplyScalar(1.3 + Math.random() * .5);
+    s.vel.y += 1.1 + Math.random() * .4;
+  },
+
   /* ---------- Tracer (dünn leuchtender Strahl von A nach B) ---------- */
   tracer(from, to, color) {
     const dir = new THREE.Vector3().subVectors(to, from);
@@ -85,6 +104,14 @@ const Effects = {
       return true;
     });
 
+    for (const s of this.shells) {
+      if (s.life <= 0) continue;
+      s.life -= dt; s.vel.y -= 9 * dt;
+      s.mesh.position.addScaledVector(s.vel, dt);
+      s.mesh.rotation.x += dt * 14; s.mesh.rotation.y += dt * 9;
+      if (s.life <= 0) s.mesh.visible = false;
+    }
+
     // Tracer ausblenden
     for (const t of this.tracers) {
       t.life -= dt;
@@ -129,7 +156,9 @@ const Effects = {
     for (const p of this.particles) this.scene.remove(p.mesh);
     for (const t of this.tracers) this.scene.remove(t.mesh);
     for (const d of this.decals) this.scene.remove(d.mesh);
+    for (const s of this.shells) this.scene.remove(s.mesh);
     this.particles = []; this.tracers = []; this.decals = [];
+    this.shells = []; this._shellNext = 0;
     this.trauma = 0;
   },
 };

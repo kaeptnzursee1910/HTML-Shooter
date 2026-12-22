@@ -988,7 +988,7 @@ const NetSys = {
           Player.pos.z += (replay.z - Player.pos.z) * .65;
         }
         Player.velY = replay.velY; Player.onGround = replay.onGround;
-        Game.state.yaw = replay.yaw; Game.state.pitch = replay.pitch;
+        // Blickrichtung gehört dem Gast – nicht vom Host zurücksetzen (sonst ruckelt die Sicht)
         if (Number.isFinite(state.hp) && state.hp < Player.hp) Player.damage(Player.hp - state.hp, null);
         continue;
       }
@@ -1007,16 +1007,16 @@ const NetSys = {
   },
 
   /* ---------- Schuss melden: Client sendet nur Absicht, kein Trefferziel ---------- */
-  notifyShot(wid, origin, dir) {
+  notifyShot(wid, origin, dir, sp, factor) {
     if (!this.active || !this.connected) return;
     const shot = { wid, yaw: Game.state.yaw, pitch: Game.state.pitch, seq: ++this._shotSeq };
     if (this.isHost) {
-      this._authoritativeShot(this.peerId, Object.assign({}, shot, {
+      this._authoritativeShot(this.peerId, Object.assign({}, shot, { f: factor,
         origin: [origin.x, origin.y, origin.z], direction: [dir.x, dir.y, dir.z],
       }));
       this._send({ t: "shotFx", by: this.peerId, wid, o: [origin.x, origin.y, origin.z], d: [dir.x, dir.y, dir.z] });
     } else {
-      this._send(Object.assign({ t: "shotReq" }, shot));
+      this._send(Object.assign({ t: "shotReq" }, shot, sp ? { sp } : null));
     }
   },
 
@@ -1034,8 +1034,16 @@ const NetSys = {
     const pitch = Util.clamp(m.pitch, -1.5, 1.5);
     const cp = Math.cos(pitch);
     const direction = new THREE.Vector3(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
+    // Streuung würfelt der Schütze (damit Leuchtspur und Treffer übereinstimmen), der Host begrenzt sie
+    if (Array.isArray(m.sp) && m.sp.length === 2 && m.sp.every(Number.isFinite)) {
+      const right = new THREE.Vector3().crossVectors(direction, new THREE.Vector3(0, 1, 0)).normalize();
+      const up = new THREE.Vector3().crossVectors(right, direction).normalize();
+      direction.addScaledVector(right, Util.clamp(m.sp[0], -SPREAD_MAX, SPREAD_MAX) * def.spread)
+        .addScaledVector(up, Util.clamp(m.sp[1], -SPREAD_MAX, SPREAD_MAX) * def.spread).normalize();
+    }
+    const moving = actor.input ? Math.hypot(actor.input.x || 0, actor.input.z || 0) : 0;
     const origin = new THREE.Vector3(actor.x, actor.y + Player.EYE, actor.z);
-    const shot = { wid: m.wid, yaw, pitch, origin: [origin.x, origin.y, origin.z],
+    const shot = { wid: m.wid, yaw, pitch, f: WeaponSys.spreadFactor(moving, actor.onGround, actor.input && actor.input.sprint), origin: [origin.x, origin.y, origin.z],
       direction: [direction.x, direction.y, direction.z] };
     this._authoritativeShot(m.from, shot);
     this._send({ t: "shotFx", by: m.from, wid: m.wid, o: shot.origin, d: shot.direction });
@@ -1078,7 +1086,7 @@ const NetSys = {
       World.terrainHit(origin, direction, Math.min(def.range, targetDistance)));   // Hügel schützen auch vor Fernschüssen
     if (targetId && targetDistance < blockedAt) {
       // Schrot: der Host rechnet mit einem Strahl → Anzahl treffender Kugeln aus Streuung und Distanz schätzen
-      const spread = Math.max(1e-3, targetDistance * def.spread);
+      const spread = Math.max(1e-3, targetDistance * def.spread * (shot.f || 1));
       const pellets = def.pellets > 1 ? Math.max(1, Math.round(def.pellets * Math.min(1, .4 / spread) * Math.min(1, .9 / spread))) : 1;
       const damage = Math.round(def.dmg * pellets * (head ? 2 : 1));
       if (targetId === this.peerId) {

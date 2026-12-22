@@ -35,10 +35,10 @@
   /* Fadenkreuz */
   #crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
   #crosshair i { position: absolute; background: rgba(255,255,255,.9); box-shadow: 0 0 3px rgba(0,0,0,.7); }
-  #crosshair .n { left: -1px; top: -13px; width: 2px; height: 8px; }
-  #crosshair .s { left: -1px; top: 5px;   width: 2px; height: 8px; }
-  #crosshair .w { top: -1px; left: -13px; height: 2px; width: 8px; }
-  #crosshair .e { top: -1px; left: 5px;   height: 2px; width: 8px; }
+  #crosshair .n { left: -1px; top: calc(-13px - var(--gap, 0px)); width: 2px; height: 8px; }
+  #crosshair .s { left: -1px; top: calc(5px + var(--gap, 0px)); width: 2px; height: 8px; }
+  #crosshair .w { top: -1px; left: calc(-13px - var(--gap, 0px)); height: 2px; width: 8px; }
+  #crosshair .e { top: -1px; left: calc(5px + var(--gap, 0px)); height: 2px; width: 8px; }
   #crosshair::after { content: ""; position: absolute; left: -1.5px; top: -1.5px; width: 3px; height: 3px;
     border-radius: 50%; background: rgba(255,255,255,.95); }
 
