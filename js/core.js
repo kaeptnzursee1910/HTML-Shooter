@@ -12,7 +12,7 @@ const Game = {
     mode: "single",          // 'single' | 'mp' (P2P)
     mapId: "stadt",          // aktives Spielfeld (World.MAPS)
   },
-  settings: { sens: 1.0, fov: 75, volume: 0.8 },
+  settings: { sens: 1.0, fov: 75, volume: 0.8, sfxVolume: 1, ambientVolume: 1 },
 };
 
 /* Gemeinsame Hilfsfunktionen */

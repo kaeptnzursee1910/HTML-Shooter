@@ -42,7 +42,7 @@ THREE.WebGLRenderer.prototype.render = function(){};
 `;
 src += "\n;\n" + fs.readFileSync("js/main.js", "utf8");
 // top-level const sind nicht am Kontext-Objekt → explizit exportieren
-src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, MatchSys, Effects, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
+src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, MatchSys, Effects, AudioSys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
 const script = new vm.Script(src, { filename: "game-bundle.js" });
 
 function makeInstance(name) {
@@ -525,6 +525,16 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
   G2.Game.state.yaw = 1.234; const yaw = G2.Game.state.yaw;
   G2.NetSys._applyPlayers([{ id: G2.NetSys.peerId, x: G2.Player.pos.x, y: G2.Player.pos.y, z: G2.Player.pos.z, yaw: 0, pitch: 0, hp: G2.Player.hp }]);
   check(G2.Game.state.yaw === yaw, "Snapshot dreht die Sicht des Gasts nicht zurück");
+}
+
+// Klang: Richtung, Entfernung, Innenraum
+{
+  const A = H.AudioSys, me = { x: 0, z: 0 };                  // Blick nach -z, +x ist rechts
+  const near = A.spatialParams({ x: 5, z: 0 }, me, 0), far = A.spatialParams({ x: -60, z: 0 }, me, 0);
+  check(near.pan > .9 && far.pan < -.9 && near.gain > far.gain && near.cutoff > far.cutoff, "Räumlicher Klang: Seite, Lautstärke, Dumpfheit");
+  check(A.spatialParams({ x: 500, z: 0 }, me, 0) === null, "Außer Hörweite: stumm");
+  const b = H.World.buildings[0];
+  check(b && A.isIndoor({ x: b.cx, z: b.cz }) && !A.isIndoor({ x: b.cx + b.w, z: b.cz }), "Innenraum erkannt");
 }
 
 // Match: Fraglimit, Ergebnis, Nochmal, Zeitlimit, Koop außen vor

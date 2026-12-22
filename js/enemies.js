@@ -345,18 +345,8 @@ const EnemySys = {
     const obstruction = this._shotRay.intersectObjects(World.shootTargets, false)[0];
     if (obstruction) target = obstruction.point;
     Effects.tracer(muzzle, target, 0xff7744);
-    AudioSys.enemyShoot(this.panFor(enemy, camPos));
+    AudioSys.spatial(enemy.group.position, () => AudioSys.enemyShoot(), 180);
     if (hit) NetSys.damagePlayer(targetId || NetSys.peerId, T.dmg * Util.rand(.85, 1.15), enemy.group.position);
-  },
-
-  panFor(enemy, camPos) {
-    const dx = enemy.group.position.x - camPos.x;
-    const dz = enemy.group.position.z - camPos.z;
-    const yaw = Game.state.yaw;
-    // Winkel des Gegners relativ zum Blickfeld → Stereo-Panorama
-    const rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
-    const len = Math.hypot(dx, dz) || 1;
-    return Util.clamp((dx * rightX + dz * rightZ) / len, -1, 1) * .8;
   },
 
   _steerAround(enemy, pos, moveX, moveZ, dt, goalX, goalZ) {
@@ -558,6 +548,9 @@ const EnemySys = {
     const ph = e.walkPhase;
 
     if (e.state === "dying") return;
+
+    const step = Math.floor(ph / Math.PI);                 // ein Schritt je halbem Laufzyklus
+    if (e.moving && step !== e.lastStep) { e.lastStep = step; AudioSys.spatial(e.group.position, () => AudioSys.otherStep(), 35); }
 
     // Beine schwingen, Knie beugen beim Zurückschwung
     parts.legL.hip.rotation.x = Math.sin(ph) * amp;

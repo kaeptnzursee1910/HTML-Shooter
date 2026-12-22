@@ -3,6 +3,7 @@
 /* Synthetische Audio-USING WebAudio – keine externen Dateien, läuft offline. */
 const AudioSys = {
   ctx: null, master: null, noiseBuf: null, ambientSrc: null,
+  sfx: null, ambient: null, wet: null, _dest: null, _indoor: false,
 
   init() {
     if (this.ctx) return;
@@ -12,12 +13,70 @@ const AudioSys = {
     this.master = this.ctx.createGain();
     this.master.gain.value = Game.settings.volume;
     this.master.connect(this.ctx.destination);
+    this.sfx = this.ctx.createGain(); this.sfx.connect(this.master);
+    this.ambient = this.ctx.createGain(); this.ambient.connect(this.master);
+    this.applyMix();
 
     // Rausch-Buffer für Schüsse, Schritte, Wind
     const len = this.ctx.sampleRate * 1;
     this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const data = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+
+    // Hall für Innenräume: kurze, abklingende Rausch-Impulsantwort
+    if (this.ctx.createConvolver) {
+      const n = Math.floor(this.ctx.sampleRate * .7), ir = this.ctx.createBuffer(2, n, this.ctx.sampleRate);
+      for (let c = 0; c < 2; c++) {
+        const d = ir.getChannelData(c);
+        for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3);
+      }
+      const conv = this.ctx.createConvolver(); conv.buffer = ir;
+      this.wet = this.ctx.createGain(); this.wet.gain.value = 0;
+      this.sfx.connect(conv); conv.connect(this.wet); this.wet.connect(this.master);
+    }
+  },
+
+  applyMix() {
+    const pick = v => Number.isFinite(v) ? v : 1;
+    if (this.sfx) this.sfx.gain.value = pick(Game.settings.sfxVolume);
+    if (this.ambient) this.ambient.gain.value = pick(Game.settings.ambientVolume);
+  },
+
+  /* Pro Frame: steht der Spieler in einem Gebäude, hallt es */
+  setListener(pos) {
+    const indoor = typeof World !== "undefined" && this.isIndoor(pos);
+    if (indoor === this._indoor) return;
+    this._indoor = indoor;
+    if (this.wet) this.wet.gain.setTargetAtTime(indoor ? .45 : 0, this.ctx.currentTime, .15);
+  },
+  isIndoor(pos) {
+    return World.buildings.some(b => Math.abs(pos.x - b.cx) < b.w / 2 && Math.abs(pos.z - b.cz) < b.d / 2);
+  },
+
+  /* Lautstärke, Stereo-Seite und Dumpfheit einer Schallquelle aus Sicht des Hörers */
+  spatialParams(pos, listener, yaw, range) {
+    const vx = pos.x - listener.x, vz = pos.z - listener.z, dist = Math.hypot(vx, vz);
+    if (dist > (range || 150)) return null;
+    return {
+      gain: 1 / (1 + dist / 14),
+      pan: Util.clamp((vx * Math.cos(yaw) - vz * Math.sin(yaw)) / Math.max(1, dist), -1, 1),
+      cutoff: 14000 / (1 + dist / 20),
+    };
+  },
+
+  /* Alles, was „play“ erzeugt, klingt von der Position „pos“ her */
+  spatial(pos, play, range) {
+    if (!this.ctx) return;
+    const s = this.spatialParams(pos, Game.camera.position, Game.state.yaw, range);
+    if (!s) return;
+    const g = this.ctx.createGain(); g.gain.value = s.gain;
+    const f = this.ctx.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = s.cutoff;
+    g.connect(f);
+    if (this.ctx.createStereoPanner) {
+      const p = this.ctx.createStereoPanner(); p.pan.value = s.pan; f.connect(p); p.connect(this.sfx);
+    } else f.connect(this.sfx);
+    this._dest = g;
+    try { play(); } finally { this._dest = null; }
   },
 
   setVolume(v) {
@@ -34,11 +93,11 @@ const AudioSys = {
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(vol, this.ctx.currentTime);
     g.gain.exponentialRampToValueAtTime(.001, this.ctx.currentTime + dur);
-    src.connect(filt).connect(g).connect(this.master);
+    src.connect(filt).connect(g).connect(this._dest || this.sfx);
     src.start(); src.stop(this.ctx.currentTime + dur);
   },
 
-  _tone(freq, dur, type, vol, slideTo, pan) {
+  _tone(freq, dur, type, vol, slideTo) {
     if (!this.ctx) return;
     const o = this.ctx.createOscillator(), g = this.ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(freq, this.ctx.currentTime);
@@ -46,13 +105,7 @@ const AudioSys = {
     g.gain.setValueAtTime(vol, this.ctx.currentTime);
     g.gain.exponentialRampToValueAtTime(.001, this.ctx.currentTime + dur);
     o.connect(g);
-    if (pan) {
-      const p = this.ctx.createStereoPanner();
-      p.pan.value = Util.clamp(pan, -1, 1);
-      g.connect(p).connect(this.master);
-    } else {
-      g.connect(this.master);
-    }
+    g.connect(this._dest || this.sfx);
     o.start(); o.stop(this.ctx.currentTime + dur);
   },
 
@@ -67,7 +120,8 @@ const AudioSys = {
     }
   },
 
-  enemyShoot(pan) { this._noise(.1, .22, 1200, 1); this._tone(380, .09, "sawtooth", .14, 70, pan); },
+  enemyShoot()    { this._noise(.1, .3, 1800, 1); this._tone(380, .09, "sawtooth", .18, 70); },
+  otherStep()     { this._noise(.07, .35, 500, 1.4); },   // Schritte anderer: lauter, dafür mit Entfernung
   reload()        { this._tone(500, .05, "square", .12); setTimeout(() => this._tone(850, .06, "square", .12), 220); },
   reloadDone()    { this._tone(1100, .05, "square", .1); },
   hitmarker(kill) { this._tone(kill ? 1400 : 1900, .05, "square", kill ? .2 : .13, kill ? 700 : undefined); },
@@ -85,7 +139,7 @@ const AudioSys = {
     const filt = this.ctx.createBiquadFilter();
     filt.type = "lowpass"; filt.frequency.value = 240;
     const g = this.ctx.createGain(); g.gain.value = .05;
-    src.connect(filt).connect(g).connect(this.master);
+    src.connect(filt).connect(g).connect(this.ambient);
     src.start();
     this.ambientSrc = src;
   },

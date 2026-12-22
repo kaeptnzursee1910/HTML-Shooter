@@ -369,6 +369,7 @@ const Main = {
       // Waffen (Auto-Feuer bei gedrücktem Klick)
       if (this.mouseDown && WeaponSys.def().auto) WeaponSys.fire();
       WeaponSys.update(dt, Player.pos, moveAmount);
+      AudioSys.setListener(Player.pos);
 
       // Singleplayer-Bots; kooperative Bots werden host-seitig unten simuliert.
       if (Game.state.mode !== "mp") EnemySys.update(dt, Game.camera.position);

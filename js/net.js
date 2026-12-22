@@ -1782,13 +1782,7 @@ const NetSys = {
     Effects.tracer(start, end, wid === "sniper" ? 0xaad4ff : 0xffd27a);
     if (tT < Infinity) Effects.spawnBurst(end, 0x8a7a5a, 5, 4);
     else if (hit) Effects.spawnBurst(hit.point, 0xcfc6b0, 4, 3);
-    const cam = Game.camera.position, dist = cam.distanceTo(o);
-    if (dist < 140) {
-      const yaw = Game.state.yaw;
-      const vx = o.x - cam.x, vz = o.z - cam.z;
-      const side = (vx * Math.cos(yaw) - vz * Math.sin(yaw)) / Math.max(1, Math.hypot(vx, vz));
-      AudioSys.enemyShoot(Util.clamp(side, -1, 1));
-    }
+    AudioSys.spatial(o, () => AudioSys.shoot(WEAPON_DEFS[wid] ? wid : "pistol"), 220);
   },
 
   _onHitConfirm(m) {
@@ -1935,6 +1929,13 @@ const NetSys = {
     while (dy > Math.PI) dy -= 2 * Math.PI;
     while (dy < -Math.PI) dy += 2 * Math.PI;
     g.rotation.y += dy * k;
+
+    // Schritte hörbar: alle 2,2 m (Sprünge durch Respawn zählen nicht)
+    const moved = Math.hypot(g.position.x - ox, g.position.z - oz);
+    if (p.hp > 0 && moved < 1.5) {
+      p.stepDist = (p.stepDist || 0) + moved;
+      if (p.stepDist >= 2.2) { p.stepDist = 0; AudioSys.spatial(g.position, () => AudioSys.otherStep(), 45); }
+    }
 
     if (p.hp <= 0) {                                      // tot: umkippen, dann ausblenden
       p.deadT = (p.deadT || 0) + dt;

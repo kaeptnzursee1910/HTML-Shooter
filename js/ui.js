@@ -40,12 +40,15 @@ const UISys = {
         Game.settings[key] = parseFloat(slider.value);
         if (label) label.textContent = fmt ? fmt(Game.settings[key]) : slider.value;
         if (key === "volume") AudioSys.setVolume(Game.settings.volume);
+        if (key === "sfxVolume" || key === "ambientVolume") AudioSys.applyMix();
         this.saveSettings();
       });
     };
     bindSlider("setSens", "sens", v => Math.round(v * 100) + "%");
     bindSlider("setFov", "fov", v => Math.round(v) + "°");
     bindSlider("setVolume", "volume", v => Math.round(v * 100) + "%");
+    bindSlider("setSfx", "sfxVolume", v => Math.round(v * 100) + "%");
+    bindSlider("setAmbient", "ambientVolume", v => Math.round(v * 100) + "%");
 
     this.updateHud();
     this.updateWeaponHud();
