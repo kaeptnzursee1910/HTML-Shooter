@@ -344,7 +344,7 @@ const NetSys = {
       return;
     }
     // Beitritt läuft über open: erst dann ist klar, ob noch Platz ist
-    if (this._guests.length + 1 >= NET_MAX_PLAYERS) {
+    if (this._guests.length >= NET_MAX_PLAYERS * 2) {      // harte Grenze gegen Verbindungsflut
       const reject = () => {
         try { conn.send(JSON.stringify({ t: "full", from: "host", max: NET_MAX_PLAYERS, v: NET_PROTOCOL_VERSION })); } catch (e) {}
         setTimeout(() => { try { conn.close(); } catch (e) {} }, 400);
@@ -418,6 +418,7 @@ const NetSys = {
       sc.onclose = () => { if (dc.state === sc) dc.state = null; };
     };
     dc.onopen = () => {
+      this.logNet((this.isHost ? "Gast " + guestId : "Host") + " verbunden");
       this.connected = true;
       if (this.isHost) this._guests.push(guest);
       this._setStatus(this.isHost ? "Verbunden – Spiel läuft!" : "Mit Host verbunden – Spiel läuft!");
@@ -426,6 +427,7 @@ const NetSys = {
       if (this.isHost) this._sendCfg();
     };
     dc.onclose = () => {
+      this.logNet((this.isHost ? "Gast " + (guest.pid || guestId) : "Host") + " getrennt");
       if (this.isHost) {
         if (guest.replaced) return;             // durch neue Verbindung desselben Spielers ersetzt
         this._guests = this._guests.filter(g => g !== guest);
@@ -458,6 +460,14 @@ const NetSys = {
           guest.pid = m.from;
           for (const o of this._guests.slice()) if (o !== guest && o.pid === m.from) {   // hängende Altverbindung ersetzen
             o.replaced = true; this._guests = this._guests.filter(g => g !== o); try { o.dc.close(); } catch (e) {}
+          }
+          if (this._guests.filter(o => o !== guest && o.pid).length >= NET_MAX_PLAYERS - 1) {
+            guest.replaced = true; this._guests = this._guests.filter(g => g !== guest);
+            this.connected = this._guests.length > 0;
+            this.logNet("Raum voll – " + m.from + " abgewiesen");
+            try { guest.dc.send(JSON.stringify({ t: "full", from: this.peerId, max: NET_MAX_PLAYERS, v: NET_PROTOCOL_VERSION })); } catch (e) {}
+            setTimeout(() => { try { guest.dc.close(); } catch (e) {} }, 400);
+            return;
           }
           this._lastSeenAt = this._lastSeenAt || {};
           this._lastSeenAt[guest.pid] = Date.now();
@@ -861,14 +871,18 @@ const NetSys = {
   },
 
   _respawnActor(id, actor) {
-    const point = this._pickSpawn(id);
+    let point;
+    if (this.matchMode === "coop") {                   // Koop: beim Team bleiben
+      const c = World.randomSpawnFar(Player.pos.x, Player.pos.z, 8);
+      point = { x: c.x, y: World.heightAt(c.x, c.z), z: c.z, yaw: actor.yaw };
+    } else point = this._pickSpawn(id);
     actor.x = point.x; actor.y = point.y; actor.z = point.z; actor.yaw = point.yaw;
     actor.hp = 100; actor.velY = 0; actor.onGround = true; actor.respawnTimer = 0;
     actor.input = Object.assign({}, actor.input, { x: 0, z: 0, sprint: false, jump: false });
     actor.lastHitBy = null;
     actor.protectUntil = Date.now() + 2000;            // 2 s Spawn-Schutz
     SurvivalSys.onRespawn(id);
-    this._sendToPeer(id, { t: "respawn", to: id,
+    this._sendToPeer(id, { t: "respawn", to: id, fseq: this._fastSeq,
       state: { x: actor.x, y: actor.y, z: actor.z, hp: actor.hp } });
     this._sendSnapshot();
   },
@@ -1074,7 +1088,7 @@ const NetSys = {
         target.lastHitBy = { id: attacker, wid: shot.wid, head };
         const survival = SurvivalSys.players[targetId];
         if (survival) survival.hp = target.hp;
-        this._sendToPeer(targetId, { t: "playerDamage", to: targetId, hp: target.hp,
+        this._sendToPeer(targetId, { t: "playerDamage", to: targetId, fseq: this._fastSeq, hp: target.hp,
           dmg: damage, source: shot.origin, by: attacker, wid: shot.wid, head, respawnIn: target.hp <= 0 ? 3 : 0 });
         if (previousHp > 0 && target.hp <= 0) {
           target.respawnTimer = 3;
@@ -1112,8 +1126,13 @@ const NetSys = {
     this._sendSnapshot();
   },
 
+  /* Positionspakete, die vor diesem Ereignis abgeschickt wurden, sind überholt (eigener Kanal) */
+  _dropOlderPositions(m) { if (Number.isInteger(m.fseq) && m.fseq > this._lastFastSeq) this._lastFastSeq = m.fseq; },
+
   _onPlayerDamage(m) {
-    if (m.to !== this.peerId || !Number.isFinite(m.hp) || m.hp < 0 || m.hp > Player.hp) return;
+    if (m.to !== this.peerId) return;
+    this._dropOlderPositions(m);
+    if (!Number.isFinite(m.hp) || m.hp < 0 || m.hp > Player.hp) return;
     const source = Array.isArray(m.source) && m.source.length === 3 && m.source.every(Number.isFinite)
       ? new THREE.Vector3(m.source[0], m.source[1], m.source[2]) : null;
     if (typeof m.by === "string") this._lastHitBy = { id: m.by, wid: m.wid || "pistol", head: !!m.head };
@@ -1125,6 +1144,8 @@ const NetSys = {
   _onRespawn(m) {
     if (this.isHost || m.to !== this.peerId || !m.state
         || ![m.state.x, m.state.y, m.state.z].every(Number.isFinite)) return;
+    this._dropOlderPositions(m);
+    this._inputHistory = [];
     Player.pos.set(m.state.x, m.state.y, m.state.z);
     Player.hp = 100;
     Player.velY = 0; Player.onGround = true;
@@ -1138,6 +1159,8 @@ const NetSys = {
   _onKillEvent(m) {
     if (!m.event || typeof m.event.victim !== "string") return;
     this._onKill({ from: m.event.victim, by: m.event.by, wid: m.event.wid, head: !!m.event.head });
+    // Todesinfo aus dem zuverlässigen Ereignis, egal welches Paket uns zuerst „getötet“ hat
+    if (m.event.victim === this.peerId) this._showDeathInfo(typeof m.event.by === "string" ? { id: m.event.by, wid: m.event.wid, head: !!m.event.head } : null);
   },
 
   _onShotFx(m) {
@@ -1195,6 +1218,7 @@ const NetSys = {
       case "hello": this._onHello(m); break;
       case "pkreq": if (this.isHost) this._grantPickup(m.i | 0, m.from); break;
       case "pk": if (!this.isHost && m.from === this.hostId) {
+        this._dropOlderPositions(m);
         const p = WeaponSys.pickups[m.i | 0]; if (p && p.active) WeaponSys.takePickup(p, m.by === this.peerId);
       } break;
       case "pks": if (!this.isHost && m.from === this.hostId && Array.isArray(m.a)) for (const e of m.a.slice(0, 200)) {
@@ -1334,7 +1358,7 @@ const NetSys = {
     const survival = SurvivalSys.players[id];
     if (survival) survival.hp = actor.hp;
     const source = fromPos ? [fromPos.x, fromPos.y, fromPos.z] : null;
-    this._sendToPeer(id, { t: "playerDamage", to: id, hp: actor.hp, dmg: amount,
+    this._sendToPeer(id, { t: "playerDamage", to: id, fseq: this._fastSeq, hp: actor.hp, dmg: amount,
       source, respawnIn: actor.hp <= 0 ? 3 : 0 });
     if (actor.hp <= 0) {
       actor.respawnTimer = 3;
@@ -1422,7 +1446,7 @@ const NetSys = {
     }
     WeaponSys.takePickup(p, who === this.peerId);
     if (who === this.peerId && p.kind === "health" && SurvivalSys.players[who]) SurvivalSys.players[who].hp = Player.hp;
-    this._send({ t: "pk", i, by: who });
+    this._send({ t: "pk", i, by: who, fseq: this._fastSeq });
     return true;
   },
   _sendPickupState() {                                        // für Neuankömmlinge: bereits genommene Pickups
@@ -1730,9 +1754,9 @@ const NetSys = {
       dmg = def.dmg * n;
     }
     // Treffer bestätigen → Schütze bekommt Score/Hitmarker
-    this._send({ t: "hi", to: m.from, dmg, head: headHit });
     this._lastHitBy = { id: m.from, wid: m.wid, head: headHit };
     Player.damage(dmg, o);
+    this._send({ t: "hi", to: m.from, dmg, head: headHit, victim: this.peerId, hp: Player.hp });
   },
 
   /* Tracer + Mündungsfeuer + Schussgeräusch für fremde Schüsse */
@@ -1778,11 +1802,15 @@ const NetSys = {
       this._finalizeKill(this.peerId, h ? h.id : null, h ? h.wid : null, !!(h && h.head));
       this._respawnTimer = 3;
     }
+    this._deathLeft = 3;
+    this._showDeathInfo(h);
+  },
+
+  _showDeathInfo(h) {
     const wn = h && (WEAPON_DEFS[h.wid] || {}).name;
     this._deathTxt = h ? (wn ? "mit " + wn : "") + (h.head ? " · Kopfschuss" : "") : "";
-    this._deathLeft = 3;
     UISys.showDeath(h ? "Erledigt von " + this.nameOf(h.id) : "Erledigt!",
-      (this._deathTxt ? this._deathTxt + " · " : "") + "Respawn in 3 s");
+      (this._deathTxt ? this._deathTxt + " · " : "") + "Respawn in " + Math.max(1, Math.ceil(this._deathLeft || 3)) + " s");
   },
 
   respawn() {
@@ -1986,7 +2014,17 @@ const NetSys = {
   },
 
   /* ---------- Status-Text (UI-Anbindung) ---------- */
+  _log: [],
+  logNet(txt) {
+    const d = new Date(), z = n => (n < 10 ? "0" : "") + n;
+    this._log.push("[" + z(d.getHours()) + ":" + z(d.getMinutes()) + ":" + z(d.getSeconds()) + "] " + txt);
+    if (this._log.length > 300) this._log.splice(0, this._log.length - 300);
+    const el = typeof document !== "undefined" && document.getElementById("netLog");
+    if (el) { el.value = this._log.join("\n"); el.scrollTop = el.scrollHeight; }
+  },
+
   _setStatus(txt) {
+    this.logNet(txt);
     const el = document.getElementById("netStatus");
     if (el) el.textContent = txt;
     const reconnect = document.getElementById("btnReconnect");

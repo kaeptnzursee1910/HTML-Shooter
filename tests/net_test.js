@@ -291,10 +291,12 @@ check(G2.NetSys.stats[H.NetSys.peerId].k === 1 && G2.NetSys.stats[G.NetSys.peerI
 
 {
   const saved = H.NetSys._guests;
-  H.NetSys._guests = saved.concat([{ id: "g3", dc: { readyState: "closed" } }]);
+  H.NetSys._guests = saved.concat([{ pid: "g3", dc: { readyState: "closed" } }]);
   let fullNotice = null;
-  H.NetSys._acceptConn({ peer: "guest4", open: true, label: "dc_4", send: s => { fullNotice = JSON.parse(s); }, close() {}, on() {} });
-  check(fullNotice && fullNotice.t === "full" && fullNotice.v > 0, "Host weist einen fünften Spieler zuverlässig ab");
+  const dc = { readyState: "open", send: x => { const m = JSON.parse(x); if (m.t === "full") fullNotice = m; }, close() {} };
+  H.NetSys._wireDataChannel(dc, "guest4"); dc.onopen();
+  dc.onmessage({ data: JSON.stringify({ t: "hello", from: "gast4", name: "Vier", v: 3 }) });
+  check(fullNotice && !H.NetSys.stats.gast4, "Host weist einen fünften Spieler zuverlässig ab");
   H.NetSys._guests = saved;
 }
 
@@ -489,6 +491,16 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
   check(H.Player.hp < 100, "Mit Lag-Kompensation trifft er die gesehene Position");
   check(N._rewound(me, gid, { x: sp.x + 50, y, z: sp.z }).x === sp.x + 50, "Kein Zurückspulen über einen Respawn hinweg");
   H.World.shootTargets = targets; H.Player.hp = 100; H.MatchSys.st = "lobby";
+}
+
+// Verspätete Positionspakete dürfen Respawn und Heilung nicht rückgängig machen
+{
+  const gid = G2.NetSys.peerId, seq = H.NetSys._fastSeq + 1;
+  H.NetSys._fastSeq = seq;                                   // „alt“: vor dem Respawn abgeschickt, noch unterwegs
+  const stale = { t: "snap", seq, players: [{ id: gid, x: 1, y: 0, z: 1, yaw: 0, pitch: 0, hp: 0, w: "pistol" }] };
+  G2.NetSys._onRespawn({ t: "respawn", to: gid, fseq: seq, state: { x: 20, y: 0, z: 30, hp: 100 } });
+  G2.NetSys._onPositions(stale);
+  check(!G2.Game.state.dead && G2.Player.hp === 100 && G2.Player.pos.x === 20, "Altes Paket nach Respawn wird verworfen");
 }
 
 // Match: Fraglimit, Ergebnis, Nochmal, Zeitlimit, Koop außen vor

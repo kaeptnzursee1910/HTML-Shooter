@@ -141,6 +141,13 @@ async function until(f, ms = 2000) { const t = Date.now(); while (!f() && Date.n
   check(await until(() => G2.connected && H._guests.filter(g => g.pid === id2).length === 1 && H._guests.length === 3, 3000),
         "Danach wieder genau eine Verbindung mit derselben Kennung");
 
+  // Netz weg, Host merkt es noch nicht: Rückkehrer darf trotz „vollem“ Raum wieder rein
+  const G0 = guests[0], id0 = G0.peerId, old = G0._dc.conn;
+  old.other.open = false; old.open = false;                   // Abbruch kommt beim Host nie an
+  G0.active = true; G0.log.game.length = 0; G0.reconnect();
+  check(await until(() => G0.connected && H._guests.filter(g => g.pid === id0).length === 1 && H._guests.length === 3, 3000) &&
+        !G0.log.game.some(m => m.t === "full"), "Wiederverbinden in vollem Raum ersetzt die hängende Verbindung");
+
   // Verbindungsabbruch eines Gasts
   const lost = guests[1].peerId;
   guests[1]._dc.conn.close();
