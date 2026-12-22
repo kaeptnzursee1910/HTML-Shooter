@@ -680,15 +680,17 @@ const NetSys = {
 
   _captureInput() {
     const keys = Game.keys || {};
+    const tm = typeof TouchSys !== "undefined" && TouchSys.enabled ? TouchSys : { mx: 0, mz: 0 };   // Joystick (Sprint/Sprung laufen über Game.keys)
+    const x = Util.clamp((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + tm.mx, -1, 1);
+    const z = Util.clamp((keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0) + tm.mz, -1, 1);
     return {
-      x: (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0),
-      z: (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0),
+      x, z,
       yaw: Game.state.yaw, pitch: Game.state.pitch,
       sprint: !!(keys.ShiftLeft || keys.ShiftRight),
       jump: !!keys.Space,
       vehicle: VehicleSys.driving ? VehicleSys.driving.id : null,
-      throttle: (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0),
-      steer: (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0),
+      throttle: z,
+      steer: -x,
       w: WeaponSys.current,
     };
   },
@@ -995,7 +997,8 @@ const NetSys = {
     }
     this._ray.set(origin, direction); this._ray.far = Math.min(def.range, targetDistance);
     const blockers = this._ray.intersectObjects(World.shootTargets, false);
-    const blockedAt = blockers.length ? blockers[0].distance : Infinity;
+    const blockedAt = Math.min(blockers.length ? blockers[0].distance : Infinity,
+      World.terrainHit(origin, direction, Math.min(def.range, targetDistance)));   // Hügel schützen auch vor Fernschüssen
     if (targetId && targetDistance < blockedAt) {
       const damage = Math.round(def.dmg * (head ? 2 : 1));
       if (targetId === this.peerId) {
@@ -1597,6 +1600,8 @@ const NetSys = {
       }
     }
 
+    if (World.terrainHit(o, d, playerDistance + 2) < playerDistance - .5) return;   // Hügel schützen auch vor Fernschüssen
+
     // 2) Trifft der Schuss den lokalen Spieler (Kapsel ≈ Box um Körper)?
     const eye = Game.camera.position;
     const toMe = eye.clone().sub(o);
@@ -1628,9 +1633,11 @@ const NetSys = {
     const start = o.clone().addScaledVector(d, .7); start.y -= .18;
     this._ray.set(o, d); this._ray.far = 150;
     const hit = this._ray.intersectObjects(World.shootTargets, false)[0];
-    const end = hit ? hit.point : o.clone().addScaledVector(d, 150);
+    const tT = World.terrainHit(o, d, hit ? hit.distance : 150);
+    const end = tT < Infinity ? o.clone().addScaledVector(d, tT) : hit ? hit.point : o.clone().addScaledVector(d, 150);
     Effects.tracer(start, end, wid === "sniper" ? 0xaad4ff : 0xffd27a);
-    if (hit) Effects.spawnBurst(hit.point, 0xcfc6b0, 4, 3);
+    if (tT < Infinity) Effects.spawnBurst(end, 0x8a7a5a, 5, 4);
+    else if (hit) Effects.spawnBurst(hit.point, 0xcfc6b0, 4, 3);
     const cam = Game.camera.position, dist = cam.distanceTo(o);
     if (dist < 140) {
       const yaw = Game.state.yaw;

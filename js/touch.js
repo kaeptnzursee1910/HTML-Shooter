@@ -48,6 +48,7 @@ const TouchSys = {
       #tWeapon { right: 100px; bottom: 112px; width: 58px; height: 58px; }
       #tAim { right: 170px; bottom: 112px; width: 58px; height: 58px; display: none; }
       #tPause { right: 16px; top: 12px; width: 44px; height: 44px; font-size: 16px; }
+      #tUse { right: 170px; bottom: 180px; width: 58px; height: 58px; display: none; }
       #tScore { right: 70px; top: 12px; width: 44px; height: 44px; display: none; }
       #touchRotate { display: none; position: fixed; inset: 0; z-index: 30; background: rgba(5,7,10,.94); color: #fff;
         align-items: center; justify-content: center; text-align: center; font: 600 20px system-ui, Arial, sans-serif; padding: 30px; }
@@ -65,7 +66,7 @@ const TouchSys = {
 
     const btn = (id, label) => { const b = mk("div", id, "tb", label); root.appendChild(b); return b; };
     this.bFire = btn("tFire", "FEUER"); this.bJump = btn("tJump", "SPRUNG"); this.bReload = btn("tReload", "R");
-    this.bWeapon = btn("tWeapon", "WAFFE"); this.bAim = btn("tAim", "ZOOM");
+    this.bWeapon = btn("tWeapon", "WAFFE"); this.bAim = btn("tAim", "ZOOM"); this.bUse = btn("tUse", "AUTO");
     this.bPause = btn("tPause", "II"); this.bScore = btn("tScore", "≡");
     document.body.appendChild(root);
     const rot = mk("div", "touchRotate", null, "Bitte das Gerät quer halten");
@@ -78,6 +79,7 @@ const TouchSys = {
     this._tap(this.bReload, () => { if (Game.state.playing) WeaponSys.startReload(); });
     this._tap(this.bWeapon, () => { if (Game.state.playing) WeaponSys.cycle(1); });
     this._tap(this.bAim, () => { if (Game.state.playing && WeaponSys.def().zoomFov) WeaponSys.zooming = !WeaponSys.zooming; });
+    this._tap(this.bUse, () => { if (Game.state.playing && typeof VehicleSys !== "undefined") VehicleSys.toggle(); });   // ein-/aussteigen (Taste E)
     this._tap(this.bPause, () => this.pause());
     this._hold(this.bScore, d => { if (typeof NetSys !== "undefined") NetSys.showScoreboard(d); });
     window.addEventListener("resize", () => { if (!this._joy) this._joyEl.style.top = (innerHeight - 110) + "px"; });
@@ -205,6 +207,8 @@ const TouchSys = {
     if (!show) return;
     const z = !!WeaponSys.def().zoomFov;
     if (z !== this._z) { this._z = z; this.bAim.style.display = z ? "flex" : "none"; }
+    const v = typeof VehicleSys !== "undefined" && VehicleSys.vehicles.length > 0;
+    if (v !== this._v) { this._v = v; this.bUse.style.display = v ? "flex" : "none"; }
     const mp = typeof NetSys !== "undefined" && NetSys.active;
     if (mp !== this._mp) { this._mp = mp; this.bScore.style.display = mp ? "flex" : "none"; }
   },

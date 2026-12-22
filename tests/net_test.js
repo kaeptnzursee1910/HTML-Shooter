@@ -42,7 +42,7 @@ THREE.WebGLRenderer.prototype.render = function(){};
 `;
 src += "\n;\n" + fs.readFileSync("js/main.js", "utf8");
 // top-level const sind nicht am Kontext-Objekt → explizit exportieren
-src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys };";
+src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
 const script = new vm.Script(src, { filename: "game-bundle.js" });
 
 function makeInstance(name) {
@@ -430,6 +430,19 @@ pump();
 check(!H.NetSys._actors[G.NetSys.peerId] && !H.SurvivalSys.players[G.NetSys.peerId],
       "Abgelaufene Rejoin-Frist entfernt den reservierten autoritativen Spieler");
 check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an übrige Gäste verteilt");
+
+// Gelände als Schussblocker + Touch-Joystick erreicht den Host
+{
+  const V = H.Game.camera.position.constructor;
+  H.Main.selectMap("alps");
+  const sp = H.World.MAPS.alps.spawn, o = new V(sp.x, H.World.heightAt(sp.x, sp.z) + 1.6, sp.z);
+  check(Math.abs(H.World.terrainHit(o, new V(0, -1, 0), 50) - 1.6) < .2 && H.World.terrainHit(o, new V(0, 1, 0), 100) === Infinity,
+        "terrainHit: Boden wird getroffen, Himmel nicht");
+  G.TouchSysStub.enabled = true; G.TouchSysStub.mx = .5; G.TouchSysStub.mz = 1;
+  const inp = G.NetSys._captureInput();
+  check(inp.x === .5 && inp.z === 1 && inp.throttle === 1 && inp.steer === -.5, "Joystick steht in der Eingabe an den Host");
+  G.TouchSysStub.enabled = false;
+}
 
 console.log(failures === 0 ? "NET_OK" : "NET_FAIL (" + failures + ")");
 process.exit(failures === 0 ? 0 : 1);
