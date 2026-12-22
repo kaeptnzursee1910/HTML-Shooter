@@ -459,6 +459,20 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
   G.TouchSysStub.enabled = false;
 }
 
+// Pickups: Host vergibt, Heilung eines Gasts bleibt erhalten
+{
+  H.Main.selectMap("alps"); G2.Main.selectMap("alps");
+  const hp = H.WeaponSys.pickups, gp = G2.WeaponSys.pickups;
+  check(hp.length > 0 && hp.length === gp.length && hp.every((p, i) => p.kind === gp[i].kind), "Gleiche Pickups bei Host und Gast (" + hp.length + ")");
+  const i = hp.findIndex(p => p.kind === "health"), actor = H.NetSys._actors[G2.NetSys.peerId], at = hp[i].group.position;
+  hp[i].active = gp[i].active = true; H.MatchSys.st = "run";
+  actor.hp = 40; G2.Player.hp = 40; actor.x = at.x + 30; actor.z = at.z;
+  H.NetSys._grantPickup(i, G2.NetSys.peerId); check(hp[i].active, "Host lehnt Pickup aus 30 m Entfernung ab");
+  actor.x = at.x; G2.NetSys.requestPickup(i, gp[i]); pump();
+  check(!hp[i].active && !gp[i].active && actor.hp === 75 && G2.Player.hp === 75, "Gast heilt auf 75, auch beim Host");
+  H.MatchSys.st = "lobby";
+}
+
 // Match: Fraglimit, Ergebnis, Nochmal, Zeitlimit, Koop außen vor
 {
   const M = H.MatchSys, GM = G2.MatchSys, hid = H.NetSys.peerId;

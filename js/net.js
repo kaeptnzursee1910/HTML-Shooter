@@ -462,7 +462,7 @@ const NetSys = {
         }
         if (m.from !== guest.pid || ![
           "hello", "input", "shotReq", "survivalAction", "vehicleIntent",
-          "requestSnapshot", "ping", "pong",
+          "requestSnapshot", "ping", "pong", "pkreq",
         ].includes(m.t)) return;
         this._lastSeenAt = this._lastSeenAt || {};
         this._lastSeenAt[guest.pid] = Date.now();
@@ -1167,6 +1167,13 @@ const NetSys = {
         if (!this.isHost && m.from === this.hostId) this._onKillEvent(m);
         break;
       case "hello": this._onHello(m); break;
+      case "pkreq": if (this.isHost) this._grantPickup(m.i | 0, m.from); break;
+      case "pk": if (!this.isHost && m.from === this.hostId) {
+        const p = WeaponSys.pickups[m.i | 0]; if (p && p.active) WeaponSys.takePickup(p, m.by === this.peerId);
+      } break;
+      case "pks": if (!this.isHost && m.from === this.hostId && Array.isArray(m.a)) for (const e of m.a.slice(0, 200)) {
+        const p = WeaponSys.pickups[e[0] | 0]; if (p) { p.active = false; p.group.visible = false; p.respawn = +e[1] || 35; }
+      } break;
       case "match": if (!this.isHost && m.from === this.hostId && typeof MatchSys !== "undefined") MatchSys.onMsg(m); break;
       case "cfg": this._onCfg(m); break;
       case "fullSnapshot":
@@ -1366,6 +1373,37 @@ const NetSys = {
     p.hp = m.hp; p.w = m.w; p.lastSeen = performance.now();
   },
 
+  /* Pickups vergibt der Host, damit jedes nur einmal genommen wird */
+  requestPickup(i, p) {
+    if (i < 0) return;
+    if (this.isHost) { this._grantPickup(i, this.peerId); return; }
+    const now = performance.now();
+    if (p && p.pend && now - p.pend < 1000) return;          // Anfrage läuft schon
+    if (p) p.pend = now;
+    this._send({ t: "pkreq", i });
+  },
+  _grantPickup(i, who) {
+    const p = WeaponSys.pickups[i];
+    if (!p || !p.active || this._frozen()) return false;
+    if (who !== this.peerId) {
+      const actor = this._actors[who];
+      if (!actor || actor.hp <= 0 || Math.hypot(actor.x - p.group.position.x, actor.z - p.group.position.z) > 5) return false;
+      if (p.kind === "health") {                              // Leben führt der Host, sonst geht die Heilung verloren
+        actor.hp = Math.min(100, actor.hp + 35);
+        if (SurvivalSys.players[who]) SurvivalSys.players[who].hp = actor.hp;
+      }
+    }
+    WeaponSys.takePickup(p, who === this.peerId);
+    if (who === this.peerId && p.kind === "health" && SurvivalSys.players[who]) SurvivalSys.players[who].hp = Player.hp;
+    this._send({ t: "pk", i, by: who });
+    return true;
+  },
+  _sendPickupState() {                                        // für Neuankömmlinge: bereits genommene Pickups
+    const a = [];
+    WeaponSys.pickups.forEach((p, i) => { if (!p.active) a.push([i, Math.ceil(p.respawn)]); });
+    if (a.length) this._send({ t: "pks", a });
+  },
+
   _sendHello(re) {
     const me = this.stats[this.peerId] || { k: 0, d: 0 };
     this._send({ t: "hello", name: this.name, k: me.k, d: me.d, re: !!re,
@@ -1475,6 +1513,7 @@ const NetSys = {
       this._sendCfg();
       this._sendFullSnapshot(m.from);
       if (typeof MatchSys !== "undefined") MatchSys.broadcast();
+      this._sendPickupState();
     }
     if (this.isHost && this.matchMode === "tdm") this._sendTeams();
     if (this.isHost && this.matchMode === "coop") {
