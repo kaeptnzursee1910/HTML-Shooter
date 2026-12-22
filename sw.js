@@ -3,7 +3,7 @@
 const CACHE = "htmlshooter-v1";
 const FILES = ["./", "index.html", "manifest.webmanifest", "vendor/three.min.js", "vendor/peerjs.min.js",
   "js/core.js", "js/audio.js", "js/effects.js", "js/world.js", "js/weapons.js", "js/enemies.js", "js/vehicles.js",
-  "js/player.js", "js/items.js", "js/survival.js", "js/inventory.js", "js/survival_world.js", "js/ui.js", "js/net.js", "js/match.js", "js/touch.js", "js/device.js", "js/main.js"];
+  "js/player.js", "js/items.js", "js/survival.js", "js/inventory.js", "js/survival_world.js", "js/survival_life.js", "js/ui.js", "js/net.js", "js/match.js", "js/touch.js", "js/device.js", "js/main.js"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(
   caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

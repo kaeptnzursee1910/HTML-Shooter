@@ -23,6 +23,8 @@ const SURVIVAL_STRUCTURE_DEFS = {
     parts: [[1.3, 2.7, .22, -1.35, 0], [1.3, 2.7, .22, 1.35, 0], [1.4, .5, .22, 0, 2.2]] },
   door: { name: "Tür", width: 1.38, height: 2.18, depth: .12, color: 0x6a4424, hp: 150, grid: "edge", cost: { wood: 3, scrap: 2 } },
   roof: { name: "Dach", width: 4, height: .22, depth: 4, color: 0x6e4a3a, hp: 200, grid: "cell", raise: 2.7, cost: { wood: 4 } },
+  campfire: { name: "Lagerfeuer", width: .9, height: .3, depth: .9, color: 0x5a4636, hp: 60, cost: { wood: 3, stone: 2 } },
+  plot: { name: "Beet", width: 1.8, height: .2, depth: 1.8, color: 0x5b4028, hp: 60, cost: { wood: 2 } },
   bed: { name: "Bett", width: 1.1, height: .5, depth: 2.1, color: 0x7b3f46, hp: 100, cost: { wood: 3, cloth: 3 } },
 };
 const GRID = 4;
@@ -129,7 +131,7 @@ const SurvivalSys = {
       const local = this.localState();
       const savedPlayer = Object.assign({}, local, {
         inventory: Object.assign({}, local.inventory),
-        equip: Object.assign({}, local.equip),
+        equip: Object.assign({}, local.equip), skills: Object.assign({}, local.skills),
         quest: local.quest && Object.assign({}, local.quest),
         hp: local.hp > 0 ? local.hp : 100,
       });
@@ -204,7 +206,7 @@ const SurvivalSys = {
   tickStamina(dt, sprinting, moving) {
     if (!this.enabled()) return 100;
     const state = this.localState();
-    if (sprinting && moving && state.stamina > 0) state.stamina = Math.max(0, state.stamina - dt * 25);
+    if (sprinting && moving && state.stamina > 0) state.stamina = Math.max(0, state.stamina - dt * 25 * (1 - .15 * this.skill(state, "endurance")));
     else state.stamina = Math.min(100, state.stamina + dt * (moving ? 10 : 18));
     return state.stamina;
   },
@@ -225,7 +227,7 @@ const SurvivalSys = {
   },
 
   handleAction(id, action) {
-    const item = typeof action === "string" && /^(use|equip|unequip|drop|craft|harvest|build):([a-zA-Z_0-9]{1,24})$/.exec(action);
+    const item = typeof action === "string" && /^(use|equip|unequip|drop|craft|harvest|build|skill):([a-zA-Z_0-9]{1,24})$/.exec(action);
     if (item) {
       const msg = this.itemAction(id, item[1], item[2]);
       if (!msg) return false;
@@ -249,6 +251,17 @@ const SurvivalSys = {
     let message = "";
     if (action === "loot" && this._nearestStructure(pos, "door") && !this.loot.some(l => l.active && Math.hypot(l.x - pos.x, l.z - pos.z) < 2)
         && !this.nearestBag(pos)) return this.handleAction(id, "door");
+    if (action === "loot" && !this.nearestBag(pos)) {
+      const plot = this._nearestStructure(pos, "plot");
+      if (plot && Math.hypot(plot.x - pos.x, plot.z - pos.z) < 2.2) {
+        const msg = this.usePlot(id, plot);
+        if (id === this._localId()) UISys.toast(msg.replace(/^!/, ""));
+        else if (NetSys.isHost) NetSys._sendToPeer(id, { t: "note", text: msg.replace(/^!/, "") });
+        if (msg[0] === "!") return false;
+        this.updateHud(); this._broadcastState(); this._savePersistentState();
+        return true;
+      }
+    }
     if (action === "loot") {
       let nearest = null, best = 2.2 * 2.2;
       for (const item of this.loot) {
@@ -495,6 +508,12 @@ const SurvivalSys = {
     record.colliders = this._structureColliders(record);
     record.collider = record.colliders[0];
     World.minimapRects.push(record.minimapRect);
+    if (record.type === "campfire") {
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(.24, .6, 7), new THREE.MeshBasicMaterial({ color: 0xffa02e }));
+      flame.position.y = .55;
+      record.group.add(flame);
+    }
+    if (record.type === "plot") this._growLook(record);
     this._setStructureOpen(record, this._openable(record) && record.opened);
   },
 
@@ -663,6 +682,7 @@ const SurvivalSys = {
       if (existing) {
         existing.hp = Number.isFinite(r.hp) ? Util.clamp(r.hp, 1, 100) : existing.hp;
         if (existing.type !== type) continue;
+        if (existing.type === "plot" && (existing.plantedAt || 0) !== (+r.plantedAt || 0)) { existing.plantedAt = +r.plantedAt || 0; this._growLook(existing); }
         if (this._openable(existing) && existing.opened !== (r.opened === true)) this._setStructureOpen(existing, r.opened === true);
         if (existing.type === "storage" && r.storage && typeof r.storage === "object") {
           existing.storage = this._sanitizeStorage(r.storage);
@@ -673,7 +693,7 @@ const SurvivalSys = {
       const record = { id: r.id, x: r.x, y: r.y, z: r.z, yaw: r.yaw,
         type, opened: r.opened === true, owner: typeof r.owner === "string" ? r.owner.slice(0, 64) : "host",
         hp: Number.isFinite(r.hp) ? Util.clamp(r.hp, 1, 100) : 100,
-        storage: this._sanitizeStorage(r.storage || {}),
+        storage: this._sanitizeStorage(r.storage || {}), plantedAt: Util.clamp(+r.plantedAt || 0, 0, Date.now()),
         minimapRect: { x: r.x, z: r.z, w: SURVIVAL_STRUCTURE_DEFS[type].width,
           d: SURVIVAL_STRUCTURE_DEFS[type].depth, c: "#a18a69" } };
       this._createStructureModel(record);
@@ -734,6 +754,7 @@ const SurvivalSys = {
     }
 
     this.updateHordes(dt);
+    this.updateLife(dt);
     this.updateNodes(dt);
     for (const item of this.loot) {
       if (item.active) continue;
@@ -760,7 +781,7 @@ const SurvivalSys = {
   },
 
   tickRemoteStamina(state, dt, sprinting, moving) {
-    if (sprinting && moving && state.stamina > 0) state.stamina = Math.max(0, state.stamina - dt * 25);
+    if (sprinting && moving && state.stamina > 0) state.stamina = Math.max(0, state.stamina - dt * 25 * (1 - .15 * this.skill(state, "endurance")));
     else state.stamina = Math.min(100, state.stamina + dt * (moving ? 10 : 18));
   },
 
@@ -777,14 +798,14 @@ const SurvivalSys = {
       const p = this.players[id];
       players[id] = { hunger: p.hunger, thirst: p.thirst, stamina: p.stamina, hp: p.hp,
         inventory: Object.assign({}, p.inventory), quest: p.quest && Object.assign({}, p.quest),
-        equip: Object.assign({}, p.equip), died: !!p.died, bleeding: p.bleeding, brokenLeg: p.brokenLeg, infection: p.infection, xp: p.xp };
+        equip: Object.assign({}, p.equip), died: !!p.died, skills: Object.assign({}, p.skills), bleeding: p.bleeding, brokenLeg: p.brokenLeg, infection: p.infection, xp: p.xp };
     }
     return {
       players,
       activeLoot: this.loot.filter(item => item.active).map(item => item.id),
       lootRespawn: this.loot.filter(item => !item.active).map(item => ({ id: item.id, seconds: item.respawn })),
       structures: this.structures.map(s => ({ id: s.id, type: s.type, x: s.x, y: s.y, z: s.z,
-        yaw: s.yaw, hp: s.hp, opened: s.opened, storage: s.storage, owner: s.owner })),
+        yaw: s.yaw, hp: s.hp, opened: s.opened, storage: s.storage, owner: s.owner, plantedAt: s.plantedAt || 0 })),
       dayTime: World.dayTime,
       bags: this.bagState(),
       depleted: this.depletedState(),
@@ -815,6 +836,8 @@ const SurvivalSys = {
         if (ITEM_DEFS[item] && ITEM_DEFS[item].equip === slot) next.equip[slot] = item;
       }
       next.died = p.died === true;
+      next.skills = {};
+      for (const skill in SKILLS) next.skills[skill] = Util.clamp(Math.floor(+(p.skills && p.skills[skill]) || 0), 0, SKILL_MAX);
       next.bleeding = p.bleeding === true;
       next.brokenLeg = p.brokenLeg === true;
       next.infection = Util.clamp(+p.infection || 0, 0, 100);
@@ -942,7 +965,7 @@ const SurvivalSys = {
           + this.storageSlots(storage) + "/" + SURVIVAL_STRUCTURE_DEFS.storage.slots + " Stapel"
           : gate ? "K: Tor öffnen/schließen"
             : vehicle ? "O: einlagern · P: entnehmen · U: tanken · Y: reparieren"
-          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : this._nearestStructure(pos, "door") ? "F: Tür öffnen/schließen" : "I: Inventar, Crafting & Bauen";
+          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : this._nearestStructure(pos, "door") ? "F: Tür öffnen/schließen" : this._nearestStructure(pos, "plot") ? "F: Beet bepflanzen/ernten" : "I: Inventar, Crafting & Bauen";
     }
   },
 };

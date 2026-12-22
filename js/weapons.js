@@ -605,7 +605,7 @@ const WeaponSys = {
     const world = this._ray.intersectObjects(World.shootTargets, false)[0];
     const host = !NetSys.active || NetSys.isHost;
     if (enemy && (!world || enemy.distance < world.distance)) {
-      if (host) EnemySys.applyHit(enemy.e, def.dmg * (enemy.head ? 2 : 1), enemy.point, enemy.head);
+      if (host) EnemySys.applyHit(enemy.e, def.dmg * (enemy.head ? 2 : 1) * SurvivalSys.meleeBonus(SurvivalSys._localId()), enemy.point, enemy.head);
       Effects.spawnBurst(enemy.point, 0x8a2f2a, 6, 4);
     } else if (world && host) {
       const vehicle = world.object.userData.vehicle, structure = world.object.userData.structure;

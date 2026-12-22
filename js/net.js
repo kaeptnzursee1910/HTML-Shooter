@@ -1736,7 +1736,7 @@ const NetSys = {
         this._ray.set(o, d); this._ray.far = botHit.distance;
         const blockers = this._ray.intersectObjects(World.shootTargets, false);
         if (!blockers.length || blockers[0].distance >= botHit.distance) {
-          EnemySys.applyHit(botHit, m.from, def.dmg * (botHit.head ? 2 : 1));
+          EnemySys.applyHit(botHit, m.from, def.dmg * (botHit.head ? 2 : 1) * (def.melee ? SurvivalSys.meleeBonus(m.from) : 1));
           this.botHit(m.from, botHit.head);
           return;
         }

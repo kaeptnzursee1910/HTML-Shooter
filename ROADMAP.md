@@ -20,7 +20,7 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] A7 Zombies: hören Schüsse, Ducken leiser; normal/schnell/Koloss; Nachthorden. *Test.*
 - [x] A8 Zustände: Blutung, Beinbruch durch Stürze, Infektion/Immunität; Gegenmittel. *Test.*
 - [x] A9 Bauen im Raster: Fundament, Wand, Türrahmen, Tür (nur Besitzer), Dach, Bett. *Test.*
-- [ ] A10 Tiere, Lagerfeuer/Kochen, Anbau; Erfahrung und Fertigkeiten. *Test.*
+- [x] A10 Tiere, Lagerfeuer/Kochen, Anbau; Erfahrung und Fertigkeiten. *Test.*
 
 ## B. Rundenmodus (nach A3 beginnen)
 - [ ] B1 Neuer Modus neben dem bisherigen TDM: Runden ohne Respawn, Standzeit, Sieg durch Ausschalten/Zeit, Seitenwechsel, erster auf N Runden; auch solo (lokaler Host ohne Netz). *Test: rounds_test.*

@@ -25,6 +25,16 @@ const ENEMY_TYPES = {
     range: 1.7, minDist: .8, accuracy: 1, score: 90, scale: 1, melee: true,
     color: 0x718365, accent: 0x554b42,
   },
+  deer: {
+    name: "Reh", hp: 60, speed: 6.4, dmg: 0, fireRate: 9, burst: 0, burstGap: 1,
+    range: 0, minDist: 0, accuracy: 0, score: 0, scale: 1, melee: true, passive: true,
+    color: 0x9b6b3f, accent: 0xd9c3a0, drops: { rawMeat: 2, hide: 2 },
+  },
+  boar: {
+    name: "Wildschwein", hp: 110, speed: 5.2, dmg: 0, fireRate: 9, burst: 0, burstGap: 1,
+    range: 0, minDist: 0, accuracy: 0, score: 0, scale: .8, melee: true, passive: true,
+    color: 0x4d4038, accent: 0x2f2723, drops: { rawMeat: 3, hide: 1 },
+  },
   runner: {
     name: "Rennender Infizierter", hp: 55, speed: 6.1, dmg: 10, fireRate: .9, burst: 1, burstGap: .1,
     range: 1.6, minDist: .8, accuracy: 1, score: 110, scale: .9, melee: true,
@@ -62,7 +72,7 @@ const EnemySys = {
   /* Lärm (Schuss, Hieb): Infizierte im Umkreis laufen zur Quelle */
   hear(pos, radius) {
     for (const e of this.enemies) {
-      if (e.state !== "alive" || !e.def.melee) continue;
+      if (e.state !== "alive" || !e.def.melee || e.def.passive) continue;
       if (Math.hypot(e.group.position.x - pos.x, e.group.position.z - pos.z) > radius) continue;
       e.alerted = true;
       e.lastSeen = { x: pos.x, z: pos.z };
@@ -77,12 +87,38 @@ const EnemySys = {
     return (20 + (World.nightLevel || 0) * 10) * (crouch ? .4 : sprint ? 1.5 : 1);
   },
 
+  /* Vierbeiner: Vorderläufe heißen „Arme“, damit die Laufanimation sie bewegt */
+  buildAnimal(T) {
+    const s = T.scale, root = new THREE.Group();
+    const hide = new THREE.MeshStandardMaterial({ color: T.color, roughness: .95 });
+    const light = new THREE.MeshStandardMaterial({ color: T.accent, roughness: 1 });
+    root.userData.mats = [hide, light];
+    const box = (parent, w, h, d, x, y, z, m) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w * s, h * s, d * s), m);
+      mesh.position.set(x * s, y * s, z * s); mesh.castShadow = true; parent.add(mesh); return mesh;
+    };
+    box(root, .46, .46, 1.05, 0, .86, 0, hide);
+    box(root, .24, .42, .24, 0, 1.12, .52, hide);
+    const head = box(root, .28, .26, .42, 0, 1.36, .66, hide);
+    head.name = "head";
+    box(root, .14, .14, .06, 0, 1.0, -.55, light);
+    const leg = (x, z) => {
+      const hip = new THREE.Group(); hip.position.set(x * s, .66 * s, z * s); root.add(hip);
+      box(hip, .11, .34, .13, 0, -.17, 0, hide);
+      const knee = new THREE.Group(); knee.position.y = -.34 * s; hip.add(knee);
+      box(knee, .08, .32, .09, 0, -.16, 0, light);
+      return { hip, knee, shoulder: hip, elbow: knee };
+    };
+    return { root, legL: leg(-.16, -.4), legR: leg(.16, -.4), armL: leg(.16, .4), armR: leg(-.16, .4), head };
+  },
+
   /* ---------- Modell: humanoide Roboter aus Primitiven ---------- */
   buildModel(typeId) {
     const T = ENEMY_TYPES[typeId];
     const s = T.scale;
     const root = new THREE.Group();
 
+    if (T.passive) return this.buildAnimal(T);
     if (T.melee) {
       const skin = new THREE.MeshStandardMaterial({ color: T.color, roughness: .95 });
       const cloth = new THREE.MeshStandardMaterial({ color: T.accent, roughness: 1 });
@@ -336,7 +372,9 @@ const EnemySys = {
       enemy.state = "dying";
       enemy.deathTimer = 0;
       this.groups = this.groups.filter(g => g !== enemy.group);
-      if (NetSys.active && NetSys.matchMode === "coop") {
+      SurvivalSys.onCreatureDeath(enemy, source);
+      if (enemy.def.passive) { /* Wild zählt nicht als Abschuss */ }
+      else if (NetSys.active && NetSys.matchMode === "coop") {
         NetSys.awardBotKill(source, enemy.def.name, enemy.def.score);
       } else {
         Game.state.kills++;
@@ -434,7 +472,7 @@ const EnemySys = {
   /* ---------- KI-Update ---------- */
   update(dt, camPos) {
     // Nachschub
-    if (this.enemies.length < this.targetCount()) {
+    if (this.enemies.filter(x => !x.def.passive).length < this.targetCount()) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
         this.spawn();
@@ -447,6 +485,7 @@ const EnemySys = {
     for (const e of this.enemies.slice()) {
       const p = e.group.position;
       const T = e.def;
+      if (T.passive && e.state !== "dying") { this.updateAnimal(e, dt, camPos); continue; }
 
       if (e.state === "dying") {
         // Umfallen + Versinken, dann entfernen
@@ -621,6 +660,28 @@ const EnemySys = {
       // Animationen
       this.animate(e, dt);
     }
+  },
+
+  /* Wild: äst, streunt und flieht vor Menschen und nach Treffern */
+  updateAnimal(e, dt, camPos) {
+    const p = e.group.position, target = this._targetFor(e, camPos).position;
+    const dx = p.x - target.x, dz = p.z - target.z, dist = Math.hypot(dx, dz);
+    if (e.hp < e.lastHp || dist < (Player.crouching ? 6 : 14)) e.fleeT = 4;
+    e.lastHp = e.hp;
+    e.fleeT = (e.fleeT || 0) - dt;
+    e.roamT = (e.roamT || 0) - dt;
+    if (e.roamT <= 0) { e.roamT = Util.rand(2, 7); e.roamA = Math.random() * Math.PI * 2; e.grazing = Math.random() < .45; }
+    let yaw = e.roamA, speed = e.grazing ? 0 : e.def.speed * .22;
+    if (e.fleeT > 0) { yaw = Math.atan2(dx, dz) + (e.flank || 0) * .4; speed = e.def.speed; }
+    e.group.rotation.y = yaw;
+    e.moving = speed > .01;
+    if (e.moving) {
+      const next = this._steerAround(e, p, Math.sin(yaw) * speed, Math.cos(yaw) * speed, dt, p.x + Math.sin(yaw) * 8, p.z + Math.cos(yaw) * 8);
+      p.x = next.x; p.z = next.z;
+      e.walkPhase += dt * (e.fleeT > 0 ? 11 : 4);
+    }
+    e.groundY = World.heightAt(p.x, p.z);
+    this.animate(e, dt);
   },
 
   animate(e, dt) {

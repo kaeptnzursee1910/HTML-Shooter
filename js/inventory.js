@@ -14,6 +14,7 @@ Object.assign(SurvivalSys, {
       const d = ITEM_DEFS[state.equip[slot]];
       if (d) { slots += d.slots || 0; weight += d.kg || 0; }
     }
+    weight += 3 * ((state && state.skills && state.skills.strength) || 0);
     return { slots, weight };
   },
   _ownerOf(inventory) {
@@ -66,6 +67,7 @@ Object.assign(SurvivalSys, {
     if (!pos) return "";
     if (verb === "harvest") return this.harvest(id, arg);
     if (verb === "build") return this.buildPiece(id, arg);
+    if (verb === "skill") return this.learnSkill(id, arg);
     const local = id === this._localId();
     if (verb === "craft") {
       const r = RECIPES.find(x => x.id === arg);
@@ -274,10 +276,11 @@ Object.assign(SurvivalSys, {
     if (now - (this._harvestAt[id] || 0) < 350) return "";
     this._harvestAt[id] = now;
     let kind, amount;
-    if (node.kind === "tree") { kind = "wood"; amount = this.hasWeapon(id, "axe") ? 2 : 1; }
+    const bonus = this.skill(state, "gathering");
+    if (node.kind === "tree") { kind = "wood"; amount = (this.hasWeapon(id, "axe") ? 2 : 1) + bonus; }
     else {
       if (!this.hasWeapon(id, "pickaxe")) return "!Dafür brauchst du eine Spitzhacke";
-      kind = node.hits % 3 === 0 ? "scrap" : "stone"; amount = kind === "stone" ? 2 : 1;
+      kind = node.hits % 3 === 0 ? "scrap" : "stone"; amount = (kind === "stone" ? 2 : 1) + bonus;
     }
     if (!this.canCarry(state.inventory, kind, amount, state)) return "!Inventar voll";
     this.give(state, kind, amount);
@@ -356,7 +359,7 @@ const InvUI = {
     if (!this.open) return;
     const state = SurvivalSys.localState();
     const bench = SurvivalSys.nearBench(Player.pos), fire = SurvivalSys.nearFire(Player.pos);
-    const key = JSON.stringify([state.inventory, state.equip, bench, fire, state.xp]);
+    const key = JSON.stringify([state.inventory, state.equip, bench, fire, state.xp, state.skills]);
     if (key === this._key) return;
     this._key = key;
     const inv = this.$("invItems"), eq = this.$("invEquip"), craft = this.$("invCraft"), head = this.$("invHead");
@@ -368,6 +371,11 @@ const InvUI = {
     for (const slot in EQUIP_SLOTS) {
       const item = ITEM_DEFS[state.equip[slot]];
       this._row(eq, EQUIP_SLOTS[slot] + ": " + (item ? item.name : "–"), item ? [["Ablegen", "unequip:" + slot]] : []);
+    }
+    for (const skill in SKILLS) {
+      const level = SurvivalSys.skill(state, skill), cost = SurvivalSys.skillCost(level);
+      this._row(eq, "★ " + SKILLS[skill].name + " " + level + "/" + SKILL_MAX + " — " + SKILLS[skill].text,
+        level < SKILL_MAX ? [["Lernen (" + cost + ")", "skill:" + skill, (state.xp || 0) < cost]] : []);
     }
     for (const kind in ITEM_DEFS) {
       const n = state.inventory[kind] || 0, d = ITEM_DEFS[kind];

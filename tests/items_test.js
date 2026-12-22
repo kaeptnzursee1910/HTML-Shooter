@@ -167,4 +167,39 @@ check(S.structures.length === count && bed2 && Math.hypot(G.Player.pos.x - bed2.
 const wall = S.structures.find(s => s.type === "doorframe");
 S.damageStructure(wall, 100);
 check(wall.hp === 50, "Hausteile halten mehr aus");
+// Wild, Feuer, Beet, Fertigkeiten
+S.reset(); localStorageClear(); E.reset();
+const c = S.localState();
+for (const k in c.inventory) c.inventory[k] = 0;
+const deer = E.spawn("deer", { x: 60, z: 60 });
+const kills = G.Game.state.kills, bagsBefore = S.bags.length;
+E.applyHit(deer, 999, deer.group.position.clone(), false);
+check(deer.state === "dying" && S.bags.length === bagsBefore + 1 && S.bags[S.bags.length - 1].items.rawMeat === 2, "Erlegtes Reh hinterlässt Fleisch und Fell");
+check(G.Game.state.kills === kills && c.xp === 8, "Wild zählt nicht als Abschuss, gibt aber Erfahrung");
+const deer2 = E.spawn("deer", { x: G.Player.pos.x + 5, z: G.Player.pos.z });
+const d0 = deer2.group.position.distanceTo(G.Player.pos);
+for (let i = 0; i < 20; i++) E.updateAnimal(deer2, .1, G.Player.pos);
+check(deer2.group.position.distanceTo(G.Player.pos) > d0 + 3, "Wild flieht vor Menschen");
+E.hear(G.Player.pos, 55); check(!deer2.alerted, "Wild jagt niemanden");
+
+c.inventory.wood = 5; c.inventory.stone = 2; c.inventory.rawMeat = 1;
+G.Player.pos.set(spot.x, G.World.heightAt(spot.x, spot.z), spot.z); G.Game.state.yaw = 0;
+check(!S.requestAction("craft:cookedMeat"), "Braten nur am Feuer");
+check(S.requestAction("build:campfire") && S.requestAction("craft:cookedMeat") && c.inventory.cookedMeat === 1, "Lagerfeuer gebaut, Fleisch gebraten");
+G.Game.state.yaw = Math.PI;
+c.inventory.seeds = 1;
+check(S.requestAction("build:plot"), "Beet angelegt");
+const plot = S.structures.find(s => s.type === "plot");
+G.Player.pos.set(plot.x + 1.2, G.World.heightAt(plot.x, plot.z), plot.z);
+for (const l of S.loot) l.active = false;
+check(S.requestAction("loot") && c.inventory.seeds === 0 && plot.plantedAt > 0, "F pflanzt ein");
+check(!S.requestAction("loot"), "Noch nicht reif");
+plot.plantedAt -= 200000; S.updateLife(.1);
+check(S.requestAction("loot") && c.inventory.carrot === 2 && c.inventory.seeds === 1, "Ernte bringt Möhren und Saatgut");
+
+c.xp = 40; const kg = S.limits(c).weight;
+check(S.requestAction("skill:strength") && c.xp === 10 && S.limits(c).weight === kg + 3 && S.meleeBonus("local") > 1.1, "Stärke lernen: trägt mehr, schlägt härter");
+check(!S.requestAction("skill:strength"), "Ohne Erfahrung kein Aufstieg");
+S._savePersistentState(); S.reset();
+check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
 done("ITEMS");
