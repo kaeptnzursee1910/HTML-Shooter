@@ -82,7 +82,8 @@ const SurvivalSys = {
     this._saveTimer = 0;
     this._structureCounter = 0;
     this._ensurePlayer(this._localId());
-    if (this.enabled()) this._createLoot();
+    this._harvestAt = {};
+    if (this.enabled()) { this.createNodes(); this._createLoot(); } else this.createNodesClear();
     this._loadPersistentState();
     this.updateHud();
   },
@@ -212,7 +213,7 @@ const SurvivalSys = {
   },
 
   handleAction(id, action) {
-    const item = typeof action === "string" && /^(use|equip|unequip|drop|craft):([a-zA-Z_]{1,24})$/.exec(action);
+    const item = typeof action === "string" && /^(use|equip|unequip|drop|craft|harvest):([a-zA-Z_0-9]{1,24})$/.exec(action);
     if (item) {
       const msg = this.itemAction(id, item[1], item[2]);
       if (!msg) return false;
@@ -649,6 +650,7 @@ const SurvivalSys = {
       }
     }
 
+    this.updateNodes(dt);
     for (const item of this.loot) {
       if (item.active) continue;
       item.respawn -= dt;
@@ -701,6 +703,7 @@ const SurvivalSys = {
         yaw: s.yaw, hp: s.hp, opened: s.opened, storage: s.storage })),
       dayTime: World.dayTime,
       bags: this.bagState(),
+      depleted: this.depletedState(),
       vehicles: VehicleSys.vehicles.map(v => ({
         id: v.id, x: v.x, z: v.z, yaw: v.yaw, speed: v.speed, hp: v.hp,
         disabled: v.disabled, driverId: v.driverId, fuel: v.fuel, cargo: v.cargo,
@@ -755,6 +758,7 @@ const SurvivalSys = {
     }
     this._syncStructures(snapshot.structures);
     if (Array.isArray(snapshot.bags)) this.syncBags(snapshot.bags);
+    this.syncNodes(snapshot.depleted);
     if (Number.isFinite(snapshot.dayTime)) World.dayTime = Util.clamp(snapshot.dayTime, 0, .999999);
     if (Array.isArray(snapshot.vehicles)) {
       for (const saved of snapshot.vehicles.slice(0, VehicleSys.vehicles.length)) {

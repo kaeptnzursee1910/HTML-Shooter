@@ -9,6 +9,10 @@ const WEAPON_DEFS = {
   smg:     { name: "SMG",           dmg: 17,  rate: .078, mag: 32, reload: 1.7, spread: .042,  range: 120, auto: true,  pellets: 1, reserveMax: 288,      recoilKick: .35, shakeAmt: .04 },
   rifle:   { name: "Sturmgewehr",   dmg: 27,  rate: .115, mag: 24, reload: 1.9, spread: .022,  range: 220, auto: true,  pellets: 1, reserveMax: 216,      recoilKick: .5,  shakeAmt: .07 },
   shotgun: { name: "Schrotflinte",  dmg: 11,  rate: .8,   mag: 6,  reload: 2.3, spread: .085,  range: 60,  auto: false, pellets: 8, reserveMax: 48,       recoilKick: 1.2, shakeAmt: .16 },
+  fists:   { name: "Fäuste",        dmg: 9,   rate: .45,  mag: 1,  reload: 0,   spread: 0, range: 2.1, auto: false, pellets: 1, reserveMax: 0, recoilKick: 0, shakeAmt: .03, melee: true },
+  knife:   { name: "Messer",        dmg: 34,  rate: .42,  mag: 1,  reload: 0,   spread: 0, range: 2.3, auto: false, pellets: 1, reserveMax: 0, recoilKick: 0, shakeAmt: .05, melee: true },
+  axe:     { name: "Axt",           dmg: 45,  rate: .75,  mag: 1,  reload: 0,   spread: 0, range: 2.6, auto: true,  pellets: 1, reserveMax: 0, recoilKick: 0, shakeAmt: .08, melee: true },
+  pickaxe: { name: "Spitzhacke",    dmg: 38,  rate: .8,   mag: 1,  reload: 0,   spread: 0, range: 2.6, auto: true,  pellets: 1, reserveMax: 0, recoilKick: 0, shakeAmt: .08, melee: true },
   sniper:  { name: "Scharfschütze", dmg: 130, rate: .7,   mag: 5,  reload: 2.6, spread: .0015, range: 500, auto: false, pellets: 1, reserveMax: 40,       recoilKick: 1.5, shakeAmt: .2, zoomFov: 20 },
 };
 
@@ -21,6 +25,9 @@ const RECOIL = {
   sniper:  { up: .05,  side: [.15, -.15] },
 };
 const SPREAD_MAX = 4;                       // größter Streuungsfaktor (auch Obergrenze beim Host)
+
+/* Munitionsart je Waffe auf Survival-Karten */
+const AMMO_OF = { pistol: "ammo_light", smg: "ammo_light", rifle: "ammo_rifle", shotgun: "ammo_shell", sniper: "ammo_heavy" };
 
 const WeaponSys = {
   move: 0, shotIndex: 0, lastShotTime: 0, ejectTimer: 0,
@@ -72,7 +79,30 @@ const WeaponSys = {
   },
 
   /* ---------- prozedurale Viewmodelle (detailliert, mit gehandschuhten Händen) ---------- */
+  /* Fäuste, Messer und Werkzeuge: aus wenigen Grundkörpern */
+  buildMelee(id) {
+    const g = new THREE.Group();
+    const skin = new THREE.MeshStandardMaterial({ color: 0x3c4038, roughness: .9 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0x7a5534, roughness: .85 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0xaab2ba, roughness: .35, metalness: .7 });
+    const box = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); return b; };
+    box(.075, .085, .1, 0, -.04, -.04, skin);                  // Faust
+    box(.085, .09, .24, .02, -.06, .13, skin).rotation.y = .12; // Unterarm
+    if (id === "fists") { box(.075, .085, .1, -.34, -.06, -.02, skin); box(.085, .09, .24, -.37, -.08, .15, skin); }
+    if (id === "knife") { box(.012, .05, .24, 0, .01, -.2, steel); box(.03, .07, .02, 0, 0, -.08, wood); }
+    if (id === "axe" || id === "pickaxe") {
+      box(.035, .46, .035, 0, .14, -.06, wood);
+      if (id === "axe") box(.03, .12, .16, 0, .34, -.13, steel);
+      else { box(.035, .045, .36, 0, .36, -.06, steel); }
+    }
+    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, -.3); g.add(muzzle);
+    g.userData.muzzle = muzzle;
+    g.position.set(.25, -.205, -.5);
+    return g;
+  },
+
   buildModel(id) {
+    if (WEAPON_DEFS[id].melee) return this.buildMelee(id);
     const g = new THREE.Group();
     // Materialien: Waffe + Handschuhe/Unterarme (wie im Referenzbild)
     const gunmetal = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: .35, metalness: .7 });
@@ -331,7 +361,7 @@ const WeaponSys = {
       this.reserve[id] = id === "pistol" ? Infinity : 0;
     }
     this.reloading = false; this.cooldown = 0; this.recoil = 0; this.switchAnim = 0;
-    this.shotIndex = 0; this.lastShotTime = 0; this.ejectTimer = 0;
+    this.shotIndex = 0; this.lastShotTime = 0; this.ejectTimer = 0; this.swingT = 0; this._survivalKey = "";
     this.zooming = false;
     this.curFov = this.camera.fov;
     for (const id of Object.keys(this.models)) this.models[id].visible = (id === "pistol");
@@ -340,6 +370,32 @@ const WeaponSys = {
   },
 
   def() { return WEAPON_DEFS[this.current]; },
+
+  /* ---------- Survival: Waffen und Munition kommen aus dem Inventar ---------- */
+  survival() { return typeof SurvivalSys !== "undefined" && SurvivalSys.enabled(); },
+  ammoStock(id) { return AMMO_OF[id] ? SurvivalSys.localState().inventory[AMMO_OF[id]] || 0 : 0; },
+
+  syncSurvival() {
+    if (!this.survival()) return;
+    const state = SurvivalSys.localState(), inv = state.inventory;
+    const owned = { fists: true };
+    for (const kind in inv) if (inv[kind] > 0 && ITEM_DEFS[kind] && ITEM_DEFS[kind].weapon) owned[ITEM_DEFS[kind].weapon] = true;
+    const key = Object.keys(owned).sort().join() + "|" + Object.values(AMMO_OF).map(a => inv[a] || 0).join();
+    if (key === this._survivalKey) return;
+    this._survivalKey = key;
+    for (const id in AMMO_OF) {
+      this.ammo[id] = Math.min(this.ammo[id] || 0, this.ammoStock(id));
+      if (!owned[id]) this.ammo[id] = 0;
+    }
+    this.owned = owned;
+    if (!owned[this.current]) {
+      if (this.models[this.current]) this.models[this.current].visible = false;
+      this.current = "fists";
+      this.reloading = false;
+      this.models.fists.visible = true;
+    }
+    if (typeof UISys !== "undefined") UISys.updateWeaponHud();
+  },
 
   /* ---------- Waffen wechseln ---------- */
   switchTo(id) {
@@ -356,7 +412,7 @@ const WeaponSys = {
   },
 
   cycle(dir) {
-    const ids = Object.keys(WEAPON_DEFS).filter(id => this.owned[id]);
+    const ids = this.ownedList();
     if (ids.length < 2) return;
     let i = ids.indexOf(this.current);
     i = (i + dir + ids.length) % ids.length;
@@ -387,8 +443,8 @@ const WeaponSys = {
 
   startReload() {
     const def = this.def();
-    if (this.reloading || this.ammo[this.current] >= def.mag) return;
-    const have = this.reserve[this.current];
+    if (def.melee || this.reloading || this.ammo[this.current] >= def.mag) return;
+    const have = this.survival() ? this.ammoStock(this.current) - this.ammo[this.current] : this.reserve[this.current];
     if (have <= 0 && have !== Infinity) return;   // trocken → Notfall-Pistole? Nutzer merkt HUD
     this.reloading = true;
     this.reloadTimer = def.reload;
@@ -405,12 +461,15 @@ const WeaponSys = {
   fire() {
     const def = this.def();
     if (!this.canFire()) return false;
+    if (def.melee) return this._swing(def);
     if (this.ammo[this.current] <= 0) {
       AudioSys.reload();          // trockenes Klicken
       this.startReload();
       return false;
     }
     this.ammo[this.current]--;
+    // Survival: die Patrone verlässt das Inventar (bei Gästen bucht der Host sie beim Prüfen des Schusses ab)
+    if (this.survival()) { const inv = SurvivalSys.localState().inventory; inv[AMMO_OF[this.current]] = Math.max(0, this.ammoStock(this.current) - 1); }
     this.cooldown = def.rate;
     this.recoil = Math.min(2.5, this.recoil + def.recoilKick);
     AudioSys.shoot(this.current);
@@ -523,6 +582,36 @@ const WeaponSys = {
     else this._ejectShell();
 
     UISys.updateWeaponHud();
+    return true;
+  },
+
+  /* Nahkampf: Gegner, Bauteile, Fahrzeuge; an Bäumen und Felsen fallen Rohstoffe ab */
+  _swing(def) {
+    this.cooldown = def.rate;
+    this.swingT = .28;
+    AudioSys.swing();
+    const cam = this.camera, dir = new THREE.Vector3();
+    cam.getWorldDirection(dir);
+    this._ray.set(cam.position, dir);
+    this._ray.far = def.range;
+    let enemy = null;
+    for (const h of this._ray.intersectObjects(EnemySys.groups, true)) {
+      let o = h.object;
+      while (o && !o.userData.enemy) o = o.parent;
+      if (o) { enemy = { e: o.userData.enemy, point: h.point.clone(), distance: h.distance, head: h.object.name === "head" }; break; }
+    }
+    const world = this._ray.intersectObjects(World.shootTargets, false)[0];
+    const host = !NetSys.active || NetSys.isHost;
+    if (enemy && (!world || enemy.distance < world.distance)) {
+      if (host) EnemySys.applyHit(enemy.e, def.dmg * (enemy.head ? 2 : 1), enemy.point, enemy.head);
+      Effects.spawnBurst(enemy.point, 0x8a2f2a, 6, 4);
+    } else if (world && host) {
+      const vehicle = world.object.userData.vehicle, structure = world.object.userData.structure;
+      if (vehicle) VehicleSys.applyDamage(vehicle.id, def.dmg, NetSys.active ? NetSys.peerId : "local");
+      if (structure) SurvivalSys.damageStructure(structure, def.dmg);
+    }
+    if (this.survival() && !enemy) SurvivalSys.swingHarvest(this.current, cam.position, dir, def.range);
+    if (NetSys.active) NetSys.notifyShot(this.current, cam.position.clone(), dir);
     return true;
   },
 
@@ -652,6 +741,7 @@ const WeaponSys = {
   },
 
   updatePickups(dt, playerPos) {
+    if (this.survival()) { for (const p of this.pickups) { p.active = false; p.group.visible = false; p.respawn = 1; } return; }   // dort gibt es nur Beute
     const t = performance.now() / 1000;
     for (const p of this.pickups) {
       if (!p.active) {
@@ -710,6 +800,7 @@ const WeaponSys = {
 
   /* ---------- Update pro Frame ---------- */
   update(dt, playerPos, moveAmount) {
+    this.syncSurvival();
     const def = this.def();
 
     if (this.cooldown > 0) this.cooldown -= dt;
@@ -722,9 +813,10 @@ const WeaponSys = {
       this.reloadTimer -= dt;
       if (this.reloadTimer <= 0) {
         const need = def.mag - this.ammo[this.current];
-        const take = Math.min(need, this.reserve[this.current]);
+        const survival = this.survival();
+        const take = Math.min(need, survival ? Math.max(0, this.ammoStock(this.current) - this.ammo[this.current]) : this.reserve[this.current]);
         this.ammo[this.current] += take;
-        if (take !== Infinity) this.reserve[this.current] -= take;
+        if (take !== Infinity && !survival) this.reserve[this.current] -= take;
         this.reloading = false;
         document.getElementById("reloadHint").textContent = "";
         AudioSys.reloadDone();
@@ -789,6 +881,11 @@ const WeaponSys = {
     model.rotation.x = this.recoil * .06 + reloadTilt * .5;
     model.rotation.y = -.07 + sprint * .3 + reloadTilt * .25;
     model.rotation.z = -sprint * .18;
+    if (this.swingT > 0) {                                   // Hieb: ausholen und durchziehen
+      this.swingT -= dt;
+      const s = Math.sin(Math.PI * Util.clamp(1 - this.swingT / .28, 0, 1));
+      model.rotation.x = -s * 1.1; model.rotation.y = -.07 + s * .5; model.position.z = -.52 - s * .16;
+    }
 
     // FOV: Einstellungen + Sprint-Kick, Zoom überschreibt
     let targetFov = Game.settings.fov + (Game.state.sprintKick || 0);
@@ -808,6 +905,9 @@ const WeaponSys = {
 
   ammoInfo() {
     const def = this.def();
+    if (def.melee) return { name: def.name, ammo: "–", mag: 0, reserve: "", reloading: false };
+    if (this.survival()) return { name: def.name, ammo: this.ammo[this.current], mag: def.mag,
+      reserve: Math.max(0, this.ammoStock(this.current) - this.ammo[this.current]), reloading: this.reloading };
     return {
       name: def.name,
       ammo: this.ammo[this.current],
@@ -817,5 +917,8 @@ const WeaponSys = {
     };
   },
 
-  ownedList() { return Object.keys(WEAPON_DEFS).filter(id => this.owned[id]); },
+  ownedList() {
+    const order = ["fists", "knife", "axe", "pickaxe", "pistol", "smg", "rifle", "shotgun", "sniper"];
+    return order.filter(id => this.owned[id]);
+  },
 };

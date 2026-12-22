@@ -301,7 +301,7 @@ const Main = {
   },
 
   switchByIndex(i) {
-    const order = ["pistol", "smg", "rifle", "shotgun", "sniper"];
+    const order = WeaponSys.survival() ? WeaponSys.ownedList() : ["pistol", "smg", "rifle", "shotgun", "sniper"];
     if (WeaponSys.owned[order[i]]) WeaponSys.switchTo(order[i]);
   },
 

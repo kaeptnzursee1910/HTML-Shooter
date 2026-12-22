@@ -25,6 +25,7 @@ const World = {
   openWorldWater: [],
   openWorldBridges: [],
   lighthouses: [],
+  treeSpots: [],             // Bäume (Holz auf Survival-Karten)
   _roads: [],                // Straßengrundrisse {x1,z1,x2,z2,w} – Streu-Platzierung hält Abstand
   _grades: [],               // geneigte Trassen {x1,z1,x2,z2,h1,h2,w,blend} – formen das Gelände (Serpentinen)
 
@@ -1126,6 +1127,7 @@ const World = {
   },
 
   addTree(scene, x, z, s) {
+    this.treeSpots.push({ x, z });
     s = s || Util.rand(.9, 1.5);
     const h = this.heightAt(x, z);
     const trunk = new THREE.Mesh(this.cyl(.2 * s, 2.6 * s, 7), this.MAT.trunk);
@@ -1383,6 +1385,7 @@ const World = {
 
   // Palme (Dschungel): gebogener Stamm + Wedelkrone
   addPalm(scene, x, z, s) {
+    this.treeSpots.push({ x, z });
     s = s || Util.rand(.9, 1.4);
     const h = this.heightAt(x, z);
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.16 * s, .3 * s, 5 * s, 7), this.MAT.trunk);
@@ -1403,6 +1406,7 @@ const World = {
 
   // Tanne/Fichte (Alpen): drei Stapelkegel
   addFir(scene, x, z, s) {
+    this.treeSpots.push({ x, z });
     s = s || Util.rand(.9, 1.6);
     const h = this.heightAt(x, z);
     const trunk = new THREE.Mesh(this.cyl(.18 * s, 1.6 * s, 7), this.MAT.trunk);
@@ -2498,7 +2502,7 @@ const World = {
     this.openWorldWater.length = 0; this.openWorldBridges.length = 0; this.lighthouses.length = 0;
     this._openWorldZones = null;
     this._helipads.length = 0; this.stiltHuts.length = 0;
-    this.furniture.length = 0; this._roads.length = 0;
+    this.furniture.length = 0; this._roads.length = 0; this.treeSpots.length = 0;
     this._clutterQueue.length = 0; this._grades.length = 0;
     this.ground = null;
     this.skyGroup = null;
@@ -2516,7 +2520,7 @@ const World = {
     ];
     const keys = ["colliders", "blockers", "shootTargets", "minimapRects", "pickupSpots",
       "_excl", "_flatZones", "house2List", "_helipads", "stiltHuts", "buildings",
-      "furniture", "tacticalCover", "_roads", "_grades"];
+      "furniture", "tacticalCover", "_roads", "_grades", "treeSpots"];
     const merged = Object.fromEntries(keys.map(key => [key, []]));
     this._openWorldZones = [];
 

@@ -305,7 +305,7 @@ src += `
   check(Game.scene.children.indexOf(Game.camera) >= 0,
         "Kamera ist Teil der Szene (Viewmodel wird gerendert)");
   let vmParts = 0;
-  for (const id of Object.keys(WeaponSys.models)) {
+  for (const id of Object.keys(WeaponSys.models).filter(id => !WEAPON_DEFS[id].melee)) {   // Nahkampfwerkzeuge sind bewusst schlicht
     const m = WeaponSys.models[id];
     check(!!m.userData.muzzle && m.children.length >= 15,
           "Viewmodel '" + id + "' detailliert (" + m.children.length + " Teile, Mündung=" + (!!m.userData.muzzle) + ")");

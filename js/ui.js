@@ -107,7 +107,7 @@ const UISys = {
     const info = WeaponSys.ammoInfo();
     this.el.weaponName.textContent = info.name;
     this.el.ammoCount.textContent = info.ammo;
-    this.el.reserveCount.textContent = "/ " + info.reserve;
+    this.el.reserveCount.textContent = info.reserve === "" ? "" : "/ " + info.reserve;
     this._lastHud.ammo = -1;   // erzwingt Update bei nächstem Schuss
   },
 

@@ -64,6 +64,7 @@ Object.assign(SurvivalSys, {
   itemAction(id, verb, arg) {
     const state = this._ensurePlayer(id), pos = this._positionFor(id);
     if (!pos) return "";
+    if (verb === "harvest") return this.harvest(id, arg);
     const local = id === this._localId();
     if (verb === "craft") {
       const r = RECIPES.find(x => x.id === arg);
@@ -200,6 +201,109 @@ Object.assign(SurvivalSys, {
     for (const b of this.bags.slice()) if (!known.has(b.id)) this._removeBag(b);
   },
   bagState() { return this.bags.map(b => ({ id: b.id, x: b.x, z: b.z, items: b.items })); },
+});
+
+/* ---------- Waffenbesitz und Rohstoffabbau ---------- */
+Object.assign(SurvivalSys, {
+  nodes: [], _harvestAt: {},
+
+  hasWeapon(id, wid) {
+    if (wid === "fists") return true;
+    const inv = this._ensurePlayer(id).inventory;
+    return Object.keys(inv).some(k => inv[k] > 0 && ITEM_DEFS[k] && ITEM_DEFS[k].weapon === wid);
+  },
+  spendShot(id, wid) {
+    const state = this._ensurePlayer(id), ammo = AMMO_OF[wid];
+    if (!this.hasWeapon(id, wid) || !ammo || !(state.inventory[ammo] > 0)) return false;
+    state.inventory[ammo]--;
+    return true;
+  },
+
+  /* Bäume der Karte + eigene Felsbrocken (aus dem Kartenseed, also bei allen gleich) */
+  createNodes() {
+    this.createNodesClear();
+    World.treeSpots.forEach((t, i) => this.nodes.push({ id: "t" + i, kind: "tree", x: t.x, z: t.z, r: .6, hits: 5, respawn: 0 }));
+    let seed = (World.generationSeed % 2147483646) + 1;
+    const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    const half = World.HALF - 30, want = Math.min(90, Math.round(half / 4));
+    for (let tries = 0, made = 0; tries < want * 12 && made < want; tries++) {
+      const x = (rand() * 2 - 1) * half, z = (rand() * 2 - 1) * half, y = World.heightAt(x, z);
+      const blocked = World.colliders.some(o => x > o.minX - 2 && x < o.maxX + 2 && z > o.minZ - 2 && z < o.maxZ + 2)
+        || World._roads.some(r => UISys.onRoad(r, { x, z }));
+      if (blocked || World.inSafeZone(x, z)) continue;
+      const group = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: 0x7d7f7a, roughness: 1, flatShading: true });
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(.85, 0), mat);
+      rock.position.y = .45; rock.scale.set(1.15, .8, 1); rock.rotation.y = rand() * 6; rock.castShadow = true;
+      group.add(rock); group.position.set(x, y, z); this.scene.add(group);
+      const collider = { minX: x - .75, maxX: x + .75, minZ: z - .75, maxZ: z + .75, minY: y, maxY: y + 1.05 };
+      World.colliders.push(collider);
+      this.nodes.push({ id: "r" + made++, kind: "rock", x, z, r: .9, hits: 6, respawn: 0, group, collider });
+    }
+    this.scene.updateMatrixWorld(true);
+  },
+  createNodesClear() {
+    for (const n of this.nodes) if (n.group) { this.scene.remove(n.group); Util.disposeGroup(n.group); this._removeCollider(n.collider); }
+    this.nodes = [];
+  },
+  _removeCollider(c) { const i = World.colliders.indexOf(c); if (i >= 0) World.colliders.splice(i, 1); },
+
+  /* Nächstes Vorkommen vor dem Spieler */
+  nodeInFront(pos, dir, range) {
+    let best = null, bd = 1e9;
+    const len = Math.hypot(dir.x, dir.z) || 1, dx = dir.x / len, dz = dir.z / len;
+    for (const n of this.nodes) {
+      const vx = n.x - pos.x, vz = n.z - pos.z, along = vx * dx + vz * dz;
+      if (along < 0 || along > range + n.r || along >= bd) continue;
+      if (Math.abs(vx * dz - vz * dx) < n.r) { best = n; bd = along; }
+    }
+    return best;
+  },
+  swingHarvest(wid, pos, dir, range) {
+    const node = this.nodeInFront(pos, dir, range);
+    if (!node) return;
+    Effects.spawnBurst(new THREE.Vector3(node.x, pos.y - .4, node.z), node.kind === "tree" ? 0x8a6a42 : 0x9a9c96, 7, 3);
+    this.requestAction("harvest:" + node.id);
+  },
+  /* Host: Ertrag hängt vom Werkzeug ab, das der Spieler wirklich besitzt */
+  harvest(id, nodeId) {
+    const state = this._ensurePlayer(id), pos = this._positionFor(id), node = this.nodes.find(n => n.id === nodeId);
+    if (!pos || !node || node.respawn > 0 || Math.hypot(node.x - pos.x, node.z - pos.z) > 4.2) return "";
+    const now = Date.now();
+    if (now - (this._harvestAt[id] || 0) < 350) return "";
+    this._harvestAt[id] = now;
+    let kind, amount;
+    if (node.kind === "tree") { kind = "wood"; amount = this.hasWeapon(id, "axe") ? 2 : 1; }
+    else {
+      if (!this.hasWeapon(id, "pickaxe")) return "!Dafür brauchst du eine Spitzhacke";
+      kind = node.hits % 3 === 0 ? "scrap" : "stone"; amount = kind === "stone" ? 2 : 1;
+    }
+    if (!this.canCarry(state.inventory, kind, amount, state)) return "!Inventar voll";
+    this.give(state, kind, amount);
+    this.addXp(state, 2);
+    if (--node.hits <= 0) this._deplete(node, node.kind === "tree" ? 150 : 240);
+    return ITEM_DEFS[kind].name + " +" + amount;
+  },
+  _deplete(node, seconds) {
+    node.respawn = seconds;
+    if (node.group) { node.group.visible = false; this._removeCollider(node.collider); }
+  },
+  _restore(node) {
+    node.respawn = 0; node.hits = node.kind === "tree" ? 5 : 6;
+    if (node.group) { node.group.visible = true; if (!World.colliders.includes(node.collider)) World.colliders.push(node.collider); }
+  },
+  updateNodes(dt) {
+    for (const n of this.nodes) if (n.respawn > 0 && (n.respawn -= dt) <= 0) this._restore(n);
+  },
+  depletedState() { return this.nodes.filter(n => n.respawn > 0).map(n => [n.id, Math.round(n.respawn)]); },
+  syncNodes(list) {
+    if (!Array.isArray(list)) return;
+    const gone = new Map(list.filter(e => Array.isArray(e) && typeof e[0] === "string").map(e => [e[0], Util.clamp(+e[1] || 1, 1, 600)]));
+    for (const n of this.nodes) {
+      if (gone.has(n.id)) { if (!(n.respawn > 0)) this._deplete(n, gone.get(n.id)); }
+      else if (n.respawn > 0) this._restore(n);
+    }
+  },
 });
 
 /* ---------- Inventar-Bildschirm ---------- */

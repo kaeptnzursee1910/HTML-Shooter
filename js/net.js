@@ -1030,6 +1030,9 @@ const NetSys = {
         || !Number.isFinite(m.yaw) || !Number.isFinite(m.pitch) || actor.hp <= 0) return;
     const now = Date.now();
     if (now - actor.lastShotAt < def.rate * 1000 * .85) return;
+    // Survival: nur Waffen aus dem eigenen Inventar, Munition bucht der Host ab
+    if (SurvivalSys.enabled() && !def.melee && !SurvivalSys.spendShot(m.from, m.wid)) return;
+    if (SurvivalSys.enabled() && def.melee && !SurvivalSys.hasWeapon(m.from, m.wid)) return;
     actor.lastShotAt = now;
     actor.lastShotSeq = m.seq;
     const yaw = Math.atan2(Math.sin(m.yaw), Math.cos(m.yaw));
@@ -1783,6 +1786,7 @@ const NetSys = {
   _shotVisuals(from, wid, o, d) {
     const p = this.peers[from];
     if (p) p.attackAnim = .6;
+    if (WEAPON_DEFS[wid] && WEAPON_DEFS[wid].melee) { AudioSys.spatial(o, () => AudioSys.swing(), 30); return; }
     const start = o.clone().addScaledVector(d, .7); start.y -= .18;
     this._ray.set(o, d); this._ray.far = 150;
     const hit = this._ray.intersectObjects(World.shootTargets, false)[0];
