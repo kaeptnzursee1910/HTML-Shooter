@@ -108,6 +108,30 @@ const UISys = {
     if (kill) hm.classList.add("kill");
   },
 
+  /* ---------- Schadenszahl an einer Weltposition ---------- */
+  damageNumber(pos, dmg, head, kill) {
+    if (!pos || !(dmg > 0)) return;
+    const v = new THREE.Vector3(pos.x, pos.y, pos.z).project(Game.camera);
+    if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) return;      // hinter uns / außerhalb
+    const el = document.createElement("div");
+    el.className = "dmgNum" + (head ? " head" : "") + (kill ? " kill" : "");
+    el.textContent = String(Math.round(dmg));
+    el.style.left = ((v.x * .5 + .5) * window.innerWidth + (Math.random() * 24 - 12)) + "px";
+    el.style.top = ((-v.y * .5 + .5) * window.innerHeight) + "px";
+    document.body.appendChild(el);
+    setTimeout(() => { if (el.parentNode) el.remove(); }, 950);
+  },
+
+  /* ---------- Todesinfo (MP): wer, womit, Respawn-Zeit ---------- */
+  showDeath(who, detail) {
+    const box = document.getElementById("deathInfo"); if (!box) return;
+    document.getElementById("deathWho").textContent = who;
+    document.getElementById("deathDetail").textContent = detail;
+    box.style.display = "block";
+  },
+  setDeathDetail(detail) { const d = document.getElementById("deathDetail"); if (d) d.textContent = detail; },
+  hideDeath() { const box = document.getElementById("deathInfo"); if (box) box.style.display = "none"; },
+
   /* ---------- Kill-Feed ---------- */
   killFeed(text) {
     const div = document.createElement("div");

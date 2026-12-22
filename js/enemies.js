@@ -159,6 +159,7 @@ const EnemySys = {
     for (const m of enemy.parts.root.userData.mats) m.emissive.setHex(0xffffff);
 
     Effects.spawnBurst(point, headshot ? 0xffcc33 : 0xff5533, headshot ? 12 : 7, 6);
+    UISys.damageNumber(point, dmg, headshot, enemy.hp <= 0);
     UISys.showHitmarker(headshot);
     AudioSys.hitmarker(false);
 

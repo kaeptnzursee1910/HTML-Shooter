@@ -169,7 +169,7 @@ const MatchSys = {
   _roundReset(keepStats) {
     if (!keepStats) for (const id in NetSys.stats) { NetSys.stats[id].k = 0; NetSys.stats[id].d = 0; }
     if (!keepStats) { Game.state.kills = 0; Game.state.score = 0; }
-    Game.state.dead = false; NetSys._respawnTimer = 0;
+    Game.state.dead = false; NetSys._respawnTimer = 0; UISys.hideDeath();
     Player.reset(); WeaponSys.reset(); NetSys._placeFair(); NetSys._protect();
     UISys.updateHud();
   },

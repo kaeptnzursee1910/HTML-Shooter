@@ -126,6 +126,17 @@
     background: radial-gradient(ellipse at center, transparent 35%, rgba(255,10,10,.6) 100%);
     transition: opacity .35s ease-out; }
 
+  /* Schadenszahlen + Todesinfo */
+  .dmgNum { position: fixed; z-index: 5; pointer-events: none; font-weight: 800; font-size: 20px; color: #fff;
+    text-shadow: 0 1px 4px #000, 0 0 8px rgba(0,0,0,.6); transform: translate(-50%, -50%); animation: dmgRise .9s ease-out forwards; }
+  .dmgNum.head { color: #ffd24d; font-size: 28px; }
+  .dmgNum.kill { color: #ff6b5a; }
+  @keyframes dmgRise { 0% { opacity: 0; margin-top: 0; } 12% { opacity: 1; } 100% { opacity: 0; margin-top: -60px; } }
+  #deathInfo { position: fixed; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 6; display: none; text-align: center;
+    pointer-events: none; color: #fff; text-shadow: 0 2px 12px #000; }
+  #deathInfo b { display: block; font-size: 34px; color: #ff6b5a; letter-spacing: 1px; }
+  #deathInfo span { display: block; font-size: 16px; opacity: .9; margin-top: 6px; }
+
   #scopeOverlay { position: fixed; inset: 0; pointer-events: none; z-index: 7; opacity: 0; transition: opacity .12s;
     background: radial-gradient(circle at 50% 50%, transparent 0 27%, rgba(0,0,0,.98) 28.5%); }
   #scopeOverlay.visible { opacity: 1; }
@@ -376,6 +387,7 @@
   <button id="btnMatchLeave" class="secondary">Verlassen</button>
 </div>
 <div id="matchCount"></div>
+<div id="deathInfo"><b id="deathWho"></b><span id="deathDetail"></span></div>
 
 <!-- ================= Pause ================= -->
 <div class="overlay" id="overlayPause">

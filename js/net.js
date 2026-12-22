@@ -540,6 +540,7 @@ const NetSys = {
     if (this.connected && !this.isHost) this._send({ t: "leave" });     // bewusst gegangen (Host hebt die Bilanz nicht auf)
     this._rc = null; clearTimeout(this._rcTimer);
     if (typeof MatchSys !== "undefined") MatchSys.reset();
+    UISys.hideDeath();
     this.active = false;
     Game.state.mode = "single";
     for (const id in this.peers) { Game.scene.remove(this.peers[id].group); Util.disposeGroup(this.peers[id].group); }
@@ -661,6 +662,7 @@ const NetSys = {
     if (this._respawnTimer > 0) {
       this._respawnTimer -= dt;
       if (this._respawnTimer <= 0) this.respawn();
+      else UISys.setDeathDetail((this._deathTxt ? this._deathTxt + " · " : "") + "Respawn in " + Math.ceil(this._respawnTimer) + " s");
     }
   },
 
@@ -852,7 +854,7 @@ const NetSys = {
       dmg = def.dmg * n;
     }
     // Treffer bestätigen → Schütze bekommt Score/Hitmarker
-    this._send({ t: "hi", to: m.from, dmg, head: headHit });
+    this._send({ t: "hi", to: m.from, dmg, head: headHit, hp: Math.max(0, Player.hp - Math.round(dmg)) });
     this._lastHitBy = { id: m.from, wid: m.wid, head: headHit };
     Player.damage(dmg, o);
   },
@@ -881,6 +883,12 @@ const NetSys = {
   _onHitConfirm(m) {
     if (m.to !== this.peerId) return;
     Game.state.score += m.head ? 150 : 100;
+    const p = this.peers[m.from], dmg = Math.min(500, +m.dmg || 0);
+    if (p) {                                                   // Zahl über dem Getroffenen + Blut/Funken
+      const at = p.group.position.clone(); at.y += m.head ? 1.7 : 1.2;
+      UISys.damageNumber(at, dmg, !!m.head, m.hp === 0);
+      Effects.spawnBurst(at, m.head ? 0xffcc33 : 0xcc2a22, m.head ? 10 : 6, 5);
+    }
     UISys.showHitmarker(!!m.head);
     AudioSys.hitmarker(false);
     UISys.updateHud();
@@ -895,11 +903,15 @@ const NetSys = {
     this._send(msg);
     msg.from = this.peerId;
     this._onKill(msg);                                     // eigene Bilanz lokal genauso zählen
-    UISys.toast(h ? "Erledigt von " + this.nameOf(h.id) + " – Respawn in 3 s …" : "Erledigt! Respawn in 3 s …");
+    const wn = h && (WEAPON_DEFS[h.wid] || {}).name;
+    UISys.showDeath(h ? "Erledigt von " + this.nameOf(h.id) : "Erledigt!",
+      (h ? (wn ? "mit " + wn : "") + (h.head ? " · Kopfschuss" : "") + " · " : "") + "Respawn in 3 s");
+    this._deathTxt = h ? ((wn ? "mit " + wn : "") + (h.head ? " · Kopfschuss" : "")) : "";
   },
 
   _protect() { this._protectUntil = performance.now() + 2000; },       // 2 s Spawn-Schutz (endet beim ersten eigenen Schuss)
   respawn() {
+    UISys.hideDeath();
     Player.hp = 100;
     Game.state.dead = false;
     this._placeFair();
