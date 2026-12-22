@@ -2,6 +2,16 @@
 
 Stand: 2026-12-09d · Projekt: HTML Egoshooter (offline, Three.js r128 lokal) · **Alle Tests grün (SMOKE_OK, DOOR_OK)**
 
+## Neu (2026-12-22, Teil 2): Survival-Ausbau und Rundenmodus „Einsatz“
+Plan und Kriterien: `ROADMAP.md` (alle Punkte abgehakt). Module: items/inventory/survival_world/survival_life/rounds.
+Fallstricke:
+- `SurvivalSys` ist auf mehrere Dateien verteilt (`Object.assign`); Ladereihenfolge in index.html, sw.js und allen Test-Bundles beachten.
+- Jeder Gast bekommt nur sein eigenes Inventar (`networkState(peerId)`); `survivalState` nie per Broadcast senden.
+- Bots im Rundenmodus sind Actors des Hosts (`NetSys._actors`), Obergrenze `NET_MAX_ENTITIES`.
+- Solo-Einsatz = lokaler Host ohne Transport (`NetSys.startLocal`); `_send` läuft ins Leere.
+- Nie mit echten Geräten getestet: PeerJS-Verbindung zwischen zwei Geräten, Touch-Bedienung der neuen Tasten, Balance (Preise, Schaden, Bot-Stärke, Beutemengen).
+- Offene Ideen: Fahrzeuge im Raster-Bau, Handel/NPCs, weitere Rundenkarten, Zuschauer-Wechsel zwischen Mitspielern.
+
 ## Neu (2026-12-22): Netcode auf PeerJS, Runden, Touch
 - `js/net.js`: PeerJS statt MQTT (Peer-ID `htmlshooter-v1-<Code>`), je Gast zuverlässiger Kanal + ungeordneter Kanal (`label:'state'`) für `input`/`snap`; `snapshot` (Rangliste, Fahrzeuge) 10 Hz; Protokoll 3; Host bleibt autoritativ, max. 4 Spieler.
 - Host: Gelände blockt Schüsse, Lag-Kompensation (`_hist`/`_rewound`), Spawn-Schutz (`actor.protectUntil`), faire Spawns (`_pickSpawn`), Pickups (`pkreq/pk/pks`), Sperre in Lobby/Countdown (`_frozen`).

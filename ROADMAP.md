@@ -31,4 +31,4 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] B6 Eigene Rundenkarte. *Test: Spawns, Zielorte, Wege erreichbar.*
 
 ## C. Abschluss
-- [ ] C1 README und PROJECT_STATE aktualisiert; übrige Wecknachrichten gelöscht; kurzer Bericht an den Nutzer.
+- [x] C1 README und PROJECT_STATE aktualisiert; übrige Wecknachrichten gelöscht; kurzer Bericht an den Nutzer.

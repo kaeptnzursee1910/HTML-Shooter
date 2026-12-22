@@ -37,12 +37,30 @@ Alle vier Karten haben zusätzliche, begehbare Deckungsriegel und versetzte Durc
 | Rechtsklick halten | Zielen (Sturmgewehr: Visierzoom, Scharfschütze: Zielfernrohr) |
 | Esc | Pause |
 
+## Einsatz (Runden-Teammodus)
+
+Zwei Teams, kein Wiedereinstieg in der laufenden Runde. **Angreifer** tragen einen Sprengsatz zu Zielort A oder B (E halten zum Legen, 40 s bis zur Zündung), **Verteidiger** halten sie auf oder entschärfen (E halten, 8 s, mit Set 4 s). Geld gibt es für Start, Abschüsse, Legen/Entschärfen und Rundenende (Niederlagenserie erhöht den Trostbonus). **B** öffnet in der Kaufzeit am Startpunkt das Kaufmenü (Waffen, Weste, Helm, Granaten, Set; Ziffern 1–0 kaufen direkt). **G** wirft die nächste Granate, **6/7/8** Spreng-, Blend-, Rauchgranate. Waffen und Sprengsatz bleiben beim Tod liegen. Seitenwechsel zur Halbzeit; gewonnen hat, wer zuerst 4, 8 oder 13 Runden holt.
+
+- **Allein:** Startmenü → „Einsatz gegen Bots“ (2–5 je Team, drei Bot-Stärken) – ganz ohne Netz.
+- **Mit Freunden:** Multiplayer → Spielmodus „Einsatz“; Bots füllen die Teams auf (max. 4 Menschen).
+- Karte: **Alte Gerberei** (eigene Karte mit drei Wegen und zwei Zielorten).
+
+## Survival (Open World und Grenzland)
+
+Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Gebäuden (Wohnhaus, Laden, Praxis, Werkstatt, Polizei, Militär) oder entstehen beim Craften. **I** öffnet Inventar, Crafting, Hausbau und Fertigkeiten; **F** sammelt, öffnet Türen und bestellt Beete; **Z** setzt das letzte Bauteil erneut.
+
+- **Rohstoffe:** Bäume geben Holz (mit Axt doppelt), Felsen mit Spitzhacke Stein und Metall; beides wächst nach.
+- **Bauen im 4-m-Raster:** Fundament, Wand, Türrahmen, Tür (nur der Besitzer öffnet sie), Dach, Bett (Neustartpunkt), Lagerfeuer, Beet.
+- **Gefahren:** Infizierte (normal, schnell, Koloss) hören Schüsse, nachts kommen Horden; geduckt wirst du später bemerkt. Blutung (Verband), Beinbruch (Schiene), Infektion (Antibiotika).
+- **Versorgung:** Rehe und Wildschweine liefern Fleisch und Fell, gebraten wird am Lagerfeuer; Saatgut ergibt Möhren.
+- **Tod:** Alles bleibt als Beutesack liegen; Erfahrung und Fertigkeiten bleiben.
+
 ## Features
 
 - **Welt (400×400 m) als echte Stadt:** Straßengrid mit Hauptallee, Nebenstraße und drei Nord-Süd-Achsen; Wohnblocks mit Einfamilienhäusern und **zweistöckigen Häusern**, Ladenzeilen mit Schaufenstern/Markise/Regalen, Stadtpark, Schrebergärten am Stadtrand, Industriegebiet mit Lagerhallen und Container-Yard im Osten, ländlicher Süden mit Bauernhof und Scheune, Waldgebiete und Felsen im Umland. Dazu Laternen, parkende Autos und Roller, Kisten/Fässer in den Gassen – alles auf der Minimap sichtbar.
 - **Open World (800×800 m):** Vier durch Straßen verbundene Regionen übernehmen die vorhandenen Stadt-, Downtown-, Dschungel- und Alpenlayouts mit ihren jeweils passenden Gebäuden, Pflanzen, Wasserflächen und Geländeprofilen. Fahrzeug-Spawns sind über die Welt verteilt; der Spieler kann einsteigen, fahren und aussteigen.
 - **Grenzland (1200×1200 m):** Größere seed-basierte Karte mit zusätzlichen äußeren Wildnisgebieten, vier Farm- und Hafenposten, eigenen Lootquellen und Fahrzeugspawns. Der Seed wird browserlokal gemerkt, damit dieselbe Karte erneut geladen werden kann.
-- **Survival (Open World/Grenzland):** Hunger, Durst und Ausdauer erscheinen im HUD. Sprinten verbraucht Ausdauer; sie regeneriert beim Gehen oder Rasten. Hunger und Durst sinken allmählich, verursachen bei Erschöpfung Schaden und verlangsamen die Bewegung. Loot hat lesbare Quellen: Versorgungshöfe/Lagerdepots liefern eher Metall, Stoff, Proviant und Treibstoff; Waldsäume/Gebirgspfade eher Holz, Beeren und Heilkräuter. Beute respawnt nach rund einer Minute. Das Inventar fasst höchstens 12 Stapel à 6 Einheiten und 30 kg; Gegenstände zeigen Quelle, Typ und Menge. G isst Beeren oder Dosenproviant; T trinkt Wasser. C stellt aus 2 Stoff einen Feldverband, H aus Stoff+2 Kräutern einen stärkeren Kräuterumschlag und V aus Stoff+Holz eine Filterflasche her. B baut mit 4 Holz+2 Metallteilen eine zerstörbare Schutzwand; M/N/L errichten Werkbank, Lagerkiste oder Tor. K schaltet ein Tor, O/P transferieren Stapel zwischen Inventar und naher Lagerkiste oder Fahrzeug.
+- **Survival (Open World/Grenzland):** Hunger, Durst und Ausdauer erscheinen im HUD. Sprinten verbraucht Ausdauer; sie regeneriert beim Gehen oder Rasten. Hunger und Durst sinken allmählich, verursachen bei Erschöpfung Schaden und verlangsamen die Bewegung. Loot hat lesbare Quellen: Versorgungshöfe/Lagerdepots liefern eher Metall, Stoff, Proviant und Treibstoff; Waldsäume/Gebirgspfade eher Holz, Beeren und Heilkräuter. Beute respawnt nach rund einer Minute. Das Inventar fasst zu Beginn 12 Stapel und 30 kg (Rucksäcke erweitern das); Gegenstände zeigen Quelle, Typ und Menge. G isst Beeren oder Dosenproviant; T trinkt Wasser. C stellt aus 2 Stoff einen Feldverband, H aus Stoff+2 Kräutern einen stärkeren Kräuterumschlag und V aus Stoff+Holz eine Filterflasche her. B baut mit 4 Holz+2 Metallteilen eine zerstörbare Schutzwand; M/N/L errichten Werkbank, Lagerkiste oder Tor. K schaltet ein Tor, O/P transferieren Stapel zwischen Inventar und naher Lagerkiste oder Fahrzeug.
 - **Infizierte:** In der Open World kommen neben den erhaltenen Robotern auch eigenständige, bewaffnungslose Nahkampf-Infizierte vor. Andere Karten und vorhandene Spielmodi behalten ihre bisherigen Robotergegner.
 - **Tages-/Nachtbedrohung:** Open World und Grenzland durchlaufen einen 4-Minuten-Tag. In der Nacht steigt die maximale Gegnerzahl und der Anteil der Infizierten; das HUD zeigt Tagesphase und Bedrohungsstufe. Das Waldlager am Spawn schützt vor Infizierten und bietet einen einfachen Kräuter-Sammelauftrag mit Proviantbelohnung.
 - **Prozedurale Küste:** Sandstrände und Ozean bilden einen sichtbaren, endlichen Kartenrand. Zwei Leuchttürme, Wasserläufe mit begehbaren Brücken und zusätzliche, landschaftsgerecht verteilte Bäume/Felsen ergänzen die Welt. Multiplayer-Gäste erhalten den Welt-Seed des Hosts, sodass sie dieselbe Karte generieren.
@@ -70,7 +88,7 @@ Alle vier Karten haben zusätzliche, begehbare Deckungsriegel und versetzte Durc
 
 ### Multiplayer-Protokoll und Browser-Test
 
-Das Datenprotokoll ist Version **3** (Welt-/Regelversion **1**). Gäste senden sequenzierte Eingaben mit **60 Hz**; der Host simuliert ihre Bewegung mit 60 Hz und sendet Positionen mit 60 Hz über einen eigenen ungeordneten Kanal, Rangliste und Fahrzeuge mit 10 Hz zuverlässig. Gäste gleichen bestätigte Eingaben ab und korrigieren ihre Vorhersage. Schüsse prüft der Host gegen die Position, die der Schütze gesehen hat (Lag-Kompensation bis 250 ms). Treffer, Survival-Loot, Überleben, Bauen und Fahrzeugzustand werden vom Host entschieden. Ein neuer Beitritt oder Rejoin synchronisiert Version, Karte, Seed, Spieler, Rangliste, Survival-Zustand, Fahrzeuge und gegebenenfalls Koop-Gegner. Inkompatible Protokoll-/Weltversionen werden gemeldet; ein ungültiger vollständiger Snapshot wird nicht angewendet.
+Das Datenprotokoll ist Version **4** (Welt-/Regelversion **1**). Gäste senden sequenzierte Eingaben mit **60 Hz**; der Host simuliert ihre Bewegung mit 60 Hz und sendet Positionen mit 60 Hz über einen eigenen ungeordneten Kanal, Rangliste und Fahrzeuge mit 10 Hz zuverlässig. Gäste gleichen bestätigte Eingaben ab und korrigieren ihre Vorhersage. Schüsse prüft der Host gegen die Position, die der Schütze gesehen hat (Lag-Kompensation bis 250 ms). Treffer, Survival-Loot, Überleben, Bauen und Fahrzeugzustand werden vom Host entschieden. Ein neuer Beitritt oder Rejoin synchronisiert Version, Karte, Seed, Spieler, Rangliste, Survival-Zustand, Fahrzeuge und gegebenenfalls Koop-Gegner. Inkompatible Protokoll-/Weltversionen werden gemeldet; ein ungültiger vollständiger Snapshot wird nicht angewendet.
 
 Der Heartbeat läuft alle 2 Sekunden. Nach 15 Sekunden ohne Nachricht trennt der Host einen Gast; dessen Spielstand bleibt 30 Sekunden für einen Rejoin erhalten. Im Code-Raum kann der Gast über **Erneut verbinden** neu beitreten. Bei Copy-&-Paste-Verbindungen muss nach einem Abbruch ein neuer Verbindungscode ausgetauscht werden. Das ist hostautoritatives P2P, kein unabhängiger Server: Der Host-Browser ist die Instanz, der die Gäste vertrauen, und ist zugleich ein einzelner Fehlerpunkt. Lokale Persistenz ist nicht zwischen Hosts/Geräten geteilt.
 
@@ -92,7 +110,7 @@ Für einen echten Mehrgeräte-Test die statische App über HTTPS bereitstellen u
 
 ### Rundenablauf, Touch und Treffer-Anzeige
 - **Deathmatch / Team-Deathmatch:** Nach dem Verbinden landen alle im Warteraum; der Host wählt Fraglimit und Zeit und startet. Countdown, Endbildschirm mit Tabelle, „Nochmal“ oder zurück in den Warteraum. Koop (Open World) läuft ohne Runden.
-- **Touch (Handy/Tablet, quer):** Joystick links, Wischen zum Umsehen, Tasten für Feuer, Sprung, Nachladen, Waffe, Zoom und Ein-/Aussteigen. Survival-Aktionen (Sammeln, Bauen, Craften) gibt es noch nur per Tastatur. `?touch=1` / `?touch=0` erzwingt bzw. deaktiviert.
+- **Touch (Handy/Tablet, quer):** Joystick links, Wischen zum Umsehen, Tasten für Feuer, Sprung, Nachladen, Waffe, Zoom und Ein-/Aussteigen. Für Survival gibt es die Tasten TASCHE und NEHMEN, für Einsatz KAUF, WURF und AKTION. `?touch=1` / `?touch=0` erzwingt bzw. deaktiviert.
 - **Treffer-Rückmeldung:** Schadenszahlen, Funken/Blut und Todesinfo mit Schütze und Waffe.
 
 ### Waffen, Bewegung, Klang, Geräte
@@ -117,7 +135,12 @@ js/weapons.js       – Waffen, Viewmodelle, Pickups
 js/enemies.js       – Gegnermodelle + KI
 js/vehicles.js      – Open-World-Fahrzeuge und Fahrzeugschaden
 js/player.js        – Bewegung, Schaden
-js/survival.js      – Open-World-Beute, Inventar, Bedürfnisse, Crafting, Schutzwände
+js/items.js         – Gegenstände, Ausrüstungsplätze, Rezepte
+js/survival.js      – Bedürfnisse, Beute, Bauen, Speichern, Netzstand
+js/inventory.js     – Inventar, Crafting, Beutesäcke, Rohstoffabbau, Inventar-Bildschirm
+js/survival_world.js – Gebäudebeute, Zustände, Tod, Horden
+js/survival_life.js – Wild, Beete, Fertigkeiten
+js/rounds.js        – Rundenmodus: Ökonomie, Bots, Granaten, Sprengsatz
 js/ui.js            – HUD, Menüs, Einstellungen
 js/match.js         – Warteraum, Runden, Endbildschirm
 js/touch.js         – Touch-Steuerung
