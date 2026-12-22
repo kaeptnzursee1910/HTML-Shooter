@@ -213,6 +213,13 @@
   .invRow { display: flex; gap: 6px; align-items: center; padding: 4px 6px; border-bottom: 1px solid rgba(255,255,255,.08); }
   .invRow span { flex: 1; text-align: left; }
   #invScreen button { padding: 5px 9px; font-size: 12px; margin: 0; } #invScreen button:disabled { opacity: .35; }
+  #roundHud { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 6; text-align: center; pointer-events: none; font-weight: 700; text-shadow: 0 1px 3px #000; color: #fff; }
+  #roundTime { font-size: 22px; } #roundScore, #roundMoney { font-size: 13px; } #roundHint { font-size: 13px; color: #ffd889; margin-top: 4px; }
+  #roundProgress { width: 200px; height: 8px; margin: 4px auto; background: rgba(0,0,0,.5); } #roundProgress div { height: 100%; width: 0; background: #ffd24d; }
+  #flash { position: fixed; inset: 0; background: #fff; z-index: 9; display: none; pointer-events: none; }
+  #buyMenu { display: none; position: fixed; inset: 0; z-index: 12; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: rgba(8,11,16,.82); color: #eef2f6; }
+  #buyList { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-width: 94vw; } #buyMenu button { margin: 0; padding: 8px 12px; font-size: 13px; text-align: left; } #buyMenu button:disabled { opacity: .35; }
+  .soloRounds { justify-content: center; flex-wrap: wrap; gap: 6px; } .soloRounds select { background: #18202b; color: #fff; border-radius: 8px; padding: 6px; }
   .settingRow label { text-align: left; opacity: .9; letter-spacing: .5px; }
   .settingRow output { text-align: right; color: #ffd24d; font-weight: 700; }
   input[type=range] { -webkit-appearance: none; appearance: none; height: 6px; border-radius: 3px;
@@ -367,6 +374,12 @@
   <div class="btnRow">
     <button id="btnStart">Spielen</button>
     <button id="btnMulti" class="secondary">Multiplayer (P2P)</button>
+    <div class="netRow soloRounds">
+      <button id="btnSoloRounds" class="secondary">Einsatz gegen Bots</button>
+      <select id="soloSize" title="Teamgröße"><option value="2">2 gegen 2</option><option value="3" selected>3 gegen 3</option><option value="5">5 gegen 5</option></select>
+      <select id="soloSkill" title="Bot-Stärke"><option value="0">leicht</option><option value="1" selected>normal</option><option value="2">schwer</option></select>
+      <select id="soloWin" title="Runden zum Sieg"><option value="4">bis 4</option><option value="8" selected>bis 8</option><option value="13">bis 13</option></select>
+    </div>
     <button id="btnSettingsStart" class="secondary">Einstellungen</button>
   </div>
 </div>
@@ -384,6 +397,7 @@
     <label for="matchMode" style="opacity:.75;">Spielmodus (Host)</label>
     <select id="matchMode">
       <option value="coop">Open-World-Koop + PvP</option>
+      <option value="rounds">Einsatz (Runden, mit Bots)</option>
       <option value="tdm">Team-Deathmatch</option>
       <option value="ffa">Frei für alle</option>
     </select>
@@ -449,9 +463,14 @@
 <div class="overlay" id="overlayLobby">
   <h2 id="lobbyTitle">Warteraum</h2>
   <div id="lobbyList"></div>
-  <div class="mCfg">
+  <div class="mCfg" id="cfgDm">
     <label>Fraglimit<select id="mCfgFrag"><option>10</option><option>20</option><option>30</option><option>50</option></select></label>
     <label>Zeit (Min.)<select id="mCfgMins"><option>3</option><option>5</option><option>10</option></select></label>
+  </div>
+  <div class="mCfg" id="cfgRounds" style="display:none">
+    <label>Runden zum Sieg <select id="mCfgWin"><option value="4">4</option><option value="8" selected>8</option><option value="13">13</option></select></label>
+    <label>Teamgröße <select id="mCfgSize"><option value="2">2</option><option value="3" selected>3</option><option value="5">5</option></select></label>
+    <label>Bots <select id="mCfgSkill"><option value="0">leicht</option><option value="1" selected>normal</option><option value="2">schwer</option></select></label>
   </div>
   <p id="lobbyWait" style="display:none">Warte darauf, dass der Host die Runde startet …</p>
   <button id="btnMatchStart">Runde starten</button>
@@ -467,6 +486,12 @@
   <button id="btnMatchLeave" class="secondary">Verlassen</button>
 </div>
 <div id="matchCount"></div>
+<div id="roundHud" style="display:none">
+  <div id="roundScore"></div><div id="roundTime"></div><div id="roundMoney"></div>
+  <div id="roundProgress" style="display:none"><div></div></div><div id="roundHint"></div>
+</div>
+<div id="flash"></div>
+<div id="buyMenu"><h3>Kaufen</h3><div id="buyList"></div><button id="btnBuyClose">Schließen (B)</button></div>
 <div id="deathInfo"><b id="deathWho"></b><span id="deathDetail"></span></div>
 
 <!-- ================= Pause ================= -->
@@ -477,6 +502,7 @@
     <button id="btnResume">Weiter</button>
     <button id="btnRestartPause" class="secondary">Neustart</button>
     <button id="btnSettingsPause" class="secondary">Einstellungen</button>
+    <button id="btnMenuPause" class="secondary">Hauptmenü</button>
   </div>
 </div>
 
@@ -552,6 +578,7 @@
 <script src="js/survival_life.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/net.js"></script>
+<script src="js/rounds.js"></script>
 <script src="js/match.js"></script>
 <script src="js/touch.js"></script>
 <script src="js/device.js"></script>

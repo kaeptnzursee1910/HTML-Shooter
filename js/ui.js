@@ -89,7 +89,9 @@ const UISys = {
     this.el.scoreValue.textContent = Game.state.score;
     this.el.killValue.textContent = Game.state.kills;
     if (this.el.modeValue) {
-      if (NetSys.active && NetSys.matchMode === "tdm") {
+      if (NetSys.active && NetSys.matchMode === "rounds") {
+        this.el.modeValue.textContent = "EINSATZ";
+      } else if (NetSys.active && NetSys.isTeamMode()) {
         const red = Object.values(NetSys.stats).filter(s => s.team === "red").reduce((n, s) => n + s.k, 0);
         const blue = Object.values(NetSys.stats).filter(s => s.team === "blue").reduce((n, s) => n + s.k, 0);
         const me = NetSys.stats[NetSys.peerId];

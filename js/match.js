@@ -22,7 +22,8 @@ const MatchSys = {
 
   frozen() { return this.st !== "none" && this.st !== "run"; },          // Lobby, Countdown, Ergebnis: weder Bewegung noch Schaden
   holdsScreen() { return this.st === "lobby" || this.st === "end"; },
-  isTeam() { return NetSys.matchMode === "tdm"; },
+  isTeam() { return NetSys.isTeamMode(); },
+  isRounds() { return NetSys.matchMode === "rounds"; },
   teamScore(team) {
     let n = 0;
     for (const id in NetSys.stats) if (NetSys.stats[id].team === team) n += NetSys.stats[id].k;
@@ -82,7 +83,7 @@ const MatchSys = {
     this.st = "lobby"; this.broadcast(); this._showLobby();
   },
   onKill() {                                        // Host: Fraglimit prüfen
-    if (!NetSys.isHost || this.st !== "run") return;
+    if (!NetSys.isHost || this.st !== "run" || this.isRounds()) return;
     const lim = this.cfg.frag;
     const hit = this.isTeam() ? this.teamScore("red") >= lim || this.teamScore("blue") >= lim
                               : Object.values(NetSys.stats).some(s => s.k >= lim);
@@ -92,7 +93,7 @@ const MatchSys = {
     if (!NetSys.isHost || this.st !== "run") return;
     this.results = NetSys.standings().map(r => ({ id: r.id, name: r.name, k: r.k, d: r.d, team: r.team }));
     if (this.isTeam()) {
-      const a = this.teamScore("red"), b = this.teamScore("blue");
+      const a = this.isRounds() ? RoundSys.score.red : this.teamScore("red"), b = this.isRounds() ? RoundSys.score.blue : this.teamScore("blue");
       this.winner = a === b ? "Unentschieden" : "Team " + this.TEAMS[a > b ? "red" : "blue"] + " gewinnt";
     } else {
       const r = this.results;
@@ -111,7 +112,7 @@ const MatchSys = {
       if (left <= 0) { this.st = "run"; this._flash("LOS!", 900); AudioSys.hitmarker && AudioSys.hitmarker(true); }
       else if (n !== this._lastCount && n <= 3) { this._lastCount = n; this._flash(String(n), 1100); AudioSys.hitmarker && AudioSys.hitmarker(false); }
     }
-    if (this.st === "run" && NetSys.isHost && now >= this.endAt) this.finish("time");
+    if (this.st === "run" && NetSys.isHost && now >= this.endAt && !this.isRounds()) this.finish("time");
     if (this._flashT > 0 && (this._flashT -= dt) <= 0) { const c = this.$("matchCount"); if (c) c.style.display = "none"; }
     this._barT -= dt;
     if (this._barT <= 0) { this._barT = .25; this._updateBar(); }
@@ -125,7 +126,7 @@ const MatchSys = {
   },
   _updateBar() {
     const b = this.$("matchBar"); if (!b) return;
-    if (this.st !== "run" && this.st !== "count") { b.style.display = "none"; return; }
+    if ((this.st !== "run" && this.st !== "count") || this.isRounds()) { b.style.display = "none"; return; }
     const left = Math.max(0, Math.round(((this.st === "count" ? this.endAt - this.startAt : this.endAt - Date.now())) / 1000));
     const mm = Math.floor(left / 60), ss = left % 60, tm = mm + ":" + (ss < 10 ? "0" : "") + ss;
     b.textContent = this.isTeam()
@@ -140,7 +141,7 @@ const MatchSys = {
     Game.state.kills = 0; Game.state.score = 0;
     WeaponSys.reset();
     UISys.hideDeath();
-    if (NetSys.isHost) NetSys.resetRound();
+    if (NetSys.isHost) { if (this.isRounds()) RoundSys.startMatch(); else NetSys.resetRound(); }
     UISys.updateHud();
   },
   _enterPlay() {
@@ -158,7 +159,9 @@ const MatchSys = {
     this._releaseInput();
     UISys.showScreen("overlayLobby");
     const host = NetSys.isHost;
-    for (const id of ["mCfgFrag", "mCfgMins"]) { const e = this.$(id); if (e) e.disabled = !host; }
+    for (const id of ["mCfgFrag", "mCfgMins", "mCfgWin", "mCfgSize", "mCfgSkill"]) { const e = this.$(id); if (e) e.disabled = !host; }
+    const rows = [["cfgDm", !this.isRounds()], ["cfgRounds", this.isRounds()]];
+    for (const [id, on] of rows) { const e = this.$(id); if (e) e.style.display = on ? "" : "none"; }
     const set = (id, v) => { const e = this.$(id); if (e) e.value = String(v); };
     set("mCfgFrag", this.cfg.frag); set("mCfgMins", this.cfg.mins);
     const bs = this.$("btnMatchStart"); if (bs) bs.style.display = host ? "" : "none";
@@ -180,7 +183,7 @@ const MatchSys = {
     this._releaseInput();
     UISys.showScreen("overlayMatch");
     const t = this.$("matchTitle"); if (t) t.textContent = this.winner || "Runde beendet";
-    const why = this.$("matchWhy"); if (why) why.textContent = this.reason === "frag" ? "Fraglimit erreicht" : "Zeit abgelaufen";
+    const why = this.$("matchWhy"); if (why) why.textContent = this.reason === "frag" ? "Fraglimit erreicht" : this.reason === "rounds" ? "Endstand ROT " + RoundSys.score.red + " : " + RoundSys.score.blue + " BLAU" : "Zeit abgelaufen";
     const el = this.$("matchTable");
     if (el) {
       while (el.firstChild) el.removeChild(el.firstChild);

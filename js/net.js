@@ -12,10 +12,11 @@
 
 const NET_PREFIX = "htmlshooter-v1-";       // Peer-ID = Präfix + Raumcode
 const NET_MAX_PLAYERS = 4;                  // inkl. Host
+const NET_MAX_ENTITIES = 14;                // Spieler + Bots im Rundenmodus
 const NET_REWIND_MAX = 250;                 // Lag-Kompensation: höchstens so weit zurück (ms)
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
-const NET_PROTOCOL_VERSION = 3;
+const NET_PROTOCOL_VERSION = 4;
 const NET_WORLD_VERSION = 1;
 const NET_SIM_HZ = 60;
 const NET_SNAPSHOT_HZ = 60;               // Positionen (unzuverlässiger Kanal)
@@ -474,7 +475,7 @@ const NetSys = {
         }
         if (m.from !== guest.pid || ![
           "hello", "input", "shotReq", "survivalAction", "vehicleIntent",
-          "requestSnapshot", "ping", "pong", "pkreq",
+          "requestSnapshot", "ping", "pong", "pkreq", "roundAction",
         ].includes(m.t)) return;
         this._lastSeenAt = this._lastSeenAt || {};
         this._lastSeenAt[guest.pid] = Date.now();
@@ -542,15 +543,27 @@ const NetSys = {
 
   /* ================= Spieldaten ================= */
 
-  startSession() {
+  isTeamMode() { return this.matchMode === "tdm" || this.matchMode === "rounds"; },
+
+  /* Ohne Netz: dieser Browser ist Host ohne Gäste (Rundenmodus gegen Bots) */
+  startLocal(mode) {
+    if (this.active) this.endSession();
+    this.init();
+    this.isHost = true; this.connected = true; this.peerId = this.hostId = "host"; this.code = null;
+    this._guests = []; this._lastSeenAt = {};
+    this.startSession(mode);
+  },
+
+  startSession(forceMode) {
     this.active = true;
     this.name = this._readName();
     const modeSelect = document.getElementById("matchMode");
-    const chosen = this.isHost && modeSelect ? modeSelect.value : "ffa";
-    this.matchMode = this.isHost && (chosen === "tdm" || chosen === "coop") ? chosen : "ffa";
+    const chosen = forceMode || (this.isHost && modeSelect ? modeSelect.value : "ffa");
+    this.matchMode = this.isHost && (chosen === "tdm" || chosen === "coop" || chosen === "rounds") ? chosen : "ffa";
     if (this.isHost) {
       const arena = document.getElementById("tdmMap");
       const mapId = this.matchMode === "coop" ? "openworld"
+        : this.matchMode === "rounds" ? "rounds_depot"
         : this.matchMode === "tdm" ? (arena && World.MAPS[arena.value] ? arena.value : "tdm_city")
         : Game.state.mapId;
       this.worldSeed = World.newSeed();
@@ -574,7 +587,7 @@ const NetSys = {
     this._snapshotTimer = 0;
     this._lastPongAt = Date.now();
     this._lastHostMessageAt = Date.now();
-    this.stats[this.peerId] = { name: this.name, k: 0, d: 0, team: this.matchMode === "tdm" && this.isHost ? "red" : null };
+    this.stats[this.peerId] = { name: this.name, k: 0, d: 0, team: this.isTeamMode() && this.isHost ? "red" : null };
     Game.state.mode = "mp";
     Game.state.playing = true;
     Game.state.started = true;
@@ -593,6 +606,7 @@ const NetSys = {
     if (typeof VehicleSys !== "undefined") VehicleSys.loadMap();
     UISys.showScreen(null);
     UISys.toast(this.isHost ? "MP-Sitzung gestartet (Host)" : "MP-Sitzung verbunden");
+    RoundSys.reset();
     if (typeof MatchSys !== "undefined") {
       MatchSys.reset();
       if (this.isHost && this.matchMode !== "coop") MatchSys.enterLobby();   // Gäste folgen der „match“-Nachricht
@@ -606,6 +620,7 @@ const NetSys = {
   endSession() {
     if (this.isHost && this.active) this._send({ t: "bye", id: this.peerId });
     if (typeof MatchSys !== "undefined") MatchSys.reset();
+    RoundSys.reset();
     this._protectUntil = 0;
     UISys.hideDeath();
     this.active = false;
@@ -623,16 +638,16 @@ const NetSys = {
 
   /* ---------- Zustand senden (15 Hz, aus Main.frame) ---------- */
   /* Lobby, Countdown, Ergebnis: niemand bewegt sich oder nimmt Schaden */
-  _frozen() { return typeof MatchSys !== "undefined" && MatchSys.frozen(); },
+  _frozen() { return (typeof MatchSys !== "undefined" && MatchSys.frozen()) || RoundSys.frozen(); },
   _protected(id) {
     const until = id === this.peerId ? this._protectUntil : (this._actors[id] && this._actors[id].protectUntil);
     return Date.now() < (until || 0);
   },
 
   /* Host: neue Runde – Bilanz, Leben und Positionen aller Spieler zurücksetzen */
-  resetRound() {
+  resetRound(keepStats) {
     if (!this.isHost) return;
-    for (const id in this.stats) { this.stats[id].k = 0; this.stats[id].d = 0; }
+    if (!keepStats) for (const id in this.stats) { this.stats[id].k = 0; this.stats[id].d = 0; }
     this._lastHitBy = null; this._respawnTimer = 0;
     Player.reset();
     this.respawn();
@@ -736,6 +751,7 @@ const NetSys = {
       sprint: !!(keys.ShiftLeft || keys.ShiftRight),
       jump: !!keys.Space,
       crouch: !!Player.crouching,
+      use: !!keys.KeyE,
       vehicle: VehicleSys.driving ? VehicleSys.driving.id : null,
       throttle: z,
       steer: -x,
@@ -763,7 +779,7 @@ const NetSys = {
       seq: m.seq, x: m.x, z: m.z,
       yaw: Math.atan2(Math.sin(m.yaw), Math.cos(m.yaw)),
       pitch: Util.clamp(m.pitch, -1.5, 1.5),
-      sprint: m.sprint === true, jump: m.jump === true, crouch: m.crouch === true,
+      sprint: m.sprint === true, jump: m.jump === true, crouch: m.crouch === true, use: m.use === true,
       vehicle: Number.isInteger(m.vehicle) ? m.vehicle : null,
       throttle: Util.clamp(Number.isFinite(m.throttle) ? m.throttle : m.z, -1, 1),
       steer: Util.clamp(Number.isFinite(m.steer) ? m.steer : -m.x, -1, 1),
@@ -857,6 +873,7 @@ const NetSys = {
         }
         continue;
       }
+      if (actor.hp <= 0 && this.matchMode === "rounds") { this._setAvatarTarget(id, actor); continue; }   // kein Respawn
       if (actor.hp <= 0) {
         actor.respawnTimer = Math.max(0, (actor.respawnTimer || 3) - dt);
         if (actor.respawnTimer <= 0) this._respawnActor(id, actor);
@@ -867,7 +884,7 @@ const NetSys = {
       }
       if (this._frozen()) actor.input = Object.assign({}, actor.input, { x: 0, z: 0, sprint: false, jump: false, throttle: 0, steer: 0 });
       this._stepActor(actor, actor.input, dt, id);
-      actor.hp = SurvivalSys.players[id] ? SurvivalSys.players[id].hp : actor.hp;
+      if (SurvivalSys.enabled() && SurvivalSys.players[id]) actor.hp = SurvivalSys.players[id].hp;
       actor.w = actor.input.w;
       this._setAvatarTarget(id, actor);
     }
@@ -948,7 +965,7 @@ const NetSys = {
 
   /* Schnelle Positionen: eigene Folgenummer (kommen ungeordnet an) */
   _onPositions(m) {
-    if (!Number.isInteger(m.seq) || m.seq <= this._lastFastSeq || !Array.isArray(m.players) || m.players.length > NET_MAX_PLAYERS) return;
+    if (!Number.isInteger(m.seq) || m.seq <= this._lastFastSeq || !Array.isArray(m.players) || m.players.length > NET_MAX_ENTITIES) return;
     this._lastFastSeq = m.seq;
     this._applyPlayers(m.players);
   },
@@ -962,7 +979,7 @@ const NetSys = {
 
   _onSnapshot(m) {
     if (!Number.isInteger(m.seq) || m.seq <= this._lastSnapshotSeq || !Array.isArray(m.players)
-        || m.players.length > 4) return;
+        || m.players.length > NET_MAX_ENTITIES) return;
     this._lastSnapshotSeq = m.seq;
     this._applyPlayers(m.players);
     if (Array.isArray(m.vehicles)) {
@@ -1002,7 +1019,7 @@ const NetSys = {
   },
 
   _applyStats(snapshot) {
-    for (const id of Object.keys(snapshot).slice(0, 4)) {
+    for (const id of Object.keys(snapshot).slice(0, NET_MAX_ENTITIES)) {
       const s = snapshot[id];
       if (!s || typeof s.name !== "string" || !Number.isInteger(s.k) || !Number.isInteger(s.d)) continue;
       const current = this.stats[id] || {};
@@ -1036,6 +1053,7 @@ const NetSys = {
     // Survival: nur Waffen aus dem eigenen Inventar, Munition bucht der Host ab
     if (SurvivalSys.enabled() && !def.melee && !SurvivalSys.spendShot(m.from, m.wid)) return;
     if (SurvivalSys.enabled() && def.melee && !SurvivalSys.hasWeapon(m.from, m.wid)) return;
+    if (RoundSys.enabled() && !RoundSys.hasWeapon(m.from, m.wid)) return;
     actor.lastShotAt = now;
     actor.lastShotSeq = m.seq;
     const yaw = Math.atan2(Math.sin(m.yaw), Math.cos(m.yaw));
@@ -1097,7 +1115,8 @@ const NetSys = {
       // Schrot: der Host rechnet mit einem Strahl → Anzahl treffender Kugeln aus Streuung und Distanz schätzen
       const spread = Math.max(1e-3, targetDistance * def.spread * (shot.f || 1));
       const pellets = def.pellets > 1 ? Math.max(1, Math.round(def.pellets * Math.min(1, .4 / spread) * Math.min(1, .9 / spread))) : 1;
-      const damage = Math.round(def.dmg * pellets * (head ? 2 : 1));
+      let damage = Math.round(def.dmg * pellets * (head ? 2 : 1));
+      if (this.matchMode === "rounds") damage = Math.round(RoundSys.damageMod(targetId, damage, head));
       if (targetId === this.peerId) {
         this._lastHitBy = { id: attacker, wid: shot.wid, head };
         Player.damage(damage, origin);
@@ -1109,7 +1128,7 @@ const NetSys = {
         const survival = SurvivalSys.players[targetId];
         if (survival) survival.hp = target.hp;
         this._sendToPeer(targetId, { t: "playerDamage", to: targetId, fseq: this._fastSeq, hp: target.hp,
-          dmg: damage, source: shot.origin, by: attacker, wid: shot.wid, head, respawnIn: target.hp <= 0 ? 3 : 0 });
+          dmg: damage, source: shot.origin, by: attacker, wid: shot.wid, head, respawnIn: target.hp <= 0 && this.matchMode !== "rounds" ? 3 : 0 });
         if (previousHp > 0 && target.hp <= 0) {
           target.respawnTimer = 3;
           this._finalizeKill(targetId, attacker, shot.wid, head);
@@ -1119,7 +1138,7 @@ const NetSys = {
         hp: targetId === this.peerId ? Player.hp : target.hp };
       this._send(Object.assign({}, hit));
       if (attacker === this.peerId) this._onHitConfirm(hit);
-      return;
+      return true;
     }
 
     if (attacker === this.peerId) return;
@@ -1286,6 +1305,21 @@ const NetSys = {
           this._sendCfg();
           this._sendFullSnapshot(m.from);
         }
+        break;
+      case "roundAction":
+        if (this.isHost) {
+          const guest = this._guests.find(item => item.id === fromId && item.pid === m.from);
+          if (guest) RoundSys.handle(m.from, m);
+        }
+        break;
+      case "rounds":
+        if (!this.isHost && m.from === this.hostId) RoundSys.onState(m);
+        break;
+      case "nade":
+        if (!this.isHost && m.from === this.hostId) RoundSys.onNade(m.n);
+        break;
+      case "flash":
+        if (!this.isHost && m.from === this.hostId) RoundSys.flash(m.dur);
         break;
       case "note":
         if (!this.isHost && m.from === this.hostId && typeof m.text === "string") UISys.toast(m.text.slice(0, 120));
@@ -1527,7 +1561,7 @@ const NetSys = {
       this._setStatus("Vollständiger Spielstand inkompatibel oder fehlerhaft.");
       return;
     }
-    this.matchMode = state.mode === "tdm" || state.mode === "coop" ? state.mode : "ffa";
+    this.matchMode = state.mode === "tdm" || state.mode === "coop" || state.mode === "rounds" ? state.mode : "ffa";
     this.worldSeed = state.seed >>> 0;
     if (Game.state.mapId !== state.map || World.generationSeed !== this.worldSeed) {
       Main.selectMap(state.map, this.worldSeed);
@@ -1584,7 +1618,7 @@ const NetSys = {
     }
     const p = this.peers[m.from];
     if (p) this._drawNametag(p, st.name);
-    if (this.isHost && this.matchMode === "tdm") this._assignTeams();
+    if (this.isHost && this.isTeamMode()) this._assignTeams();
     // Neue Spieler kennen uns noch nicht → einmal antworten (re verhindert Ping-Pong)
     if (!m.re) this._sendHello(true);
     if (this.isHost) {
@@ -1593,7 +1627,7 @@ const NetSys = {
       if (typeof MatchSys !== "undefined") MatchSys.broadcast();
       this._sendPickupState();
     }
-    if (this.isHost && this.matchMode === "tdm") this._sendTeams();
+    if (this.isHost && this.isTeamMode()) this._sendTeams();
     if (this.isHost && this.matchMode === "coop") {
       this._sendBotState();
       for (const vehicle of VehicleSys.vehicles) this.sendVehicleState(vehicle);
@@ -1611,9 +1645,9 @@ const NetSys = {
       return;
     }
     this.hostId = m.from;
-    this.matchMode = m.mode === "tdm" || m.mode === "coop" ? m.mode : "ffa";
+    this.matchMode = m.mode === "tdm" || m.mode === "coop" || m.mode === "rounds" ? m.mode : "ffa";
     this.worldSeed = m.seed >>> 0;
-    if (this.matchMode !== "tdm") {
+    if (!this.isTeamMode()) {
       for (const id in this.stats) this.stats[id].team = null;
     }
     if ((Game.state.mapId !== m.map || World.generationSeed !== this.worldSeed) && typeof Main !== "undefined") {
@@ -1643,7 +1677,7 @@ const NetSys = {
   },
 
   _sendTeams() {
-    if (!this.isHost || this.matchMode !== "tdm") return;
+    if (!this.isHost || !this.isTeamMode()) return;
     this._assignTeams();
     const teams = {};
     for (const id in this.stats) teams[id] = this.stats[id].team;
@@ -1651,7 +1685,7 @@ const NetSys = {
   },
 
   _onTeams(m) {
-    if (this.isHost || this.matchMode !== "tdm" || m.from !== this.hostId
+    if (this.isHost || !this.isTeamMode() || m.from !== this.hostId
         || !m.teams || typeof m.teams !== "object") return;
     let localTeamChanged = false;
     for (const id in m.teams) {
@@ -1668,7 +1702,7 @@ const NetSys = {
   },
 
   _sameTeam(a, b) {
-    if (this.matchMode !== "tdm" || a === b) return false;
+    if (!this.isTeamMode() || a === b) return false;
     const ta = this.stats[a] && this.stats[a].team;
     return !!ta && ta === (this.stats[b] && this.stats[b].team);
   },
@@ -1690,6 +1724,7 @@ const NetSys = {
     }
     const wname = (WEAPON_DEFS[m.wid] || {}).name || "";
     if (typeof MatchSys !== "undefined") MatchSys.onKill();
+    if (this.isHost) RoundSys.onKill(victim, by);
     UISys.killFeed(by ? this.nameOf(by) + "  ▸  " + this.nameOf(victim) + "  (" + wname + (m.head ? ", Kopfschuss" : "") + ")"
                       : this.nameOf(victim) + " ist verunglückt");
     UISys.updateHud();
@@ -1824,9 +1859,9 @@ const NetSys = {
     if (this.isHost) {
       SurvivalSys.onDeath(this.peerId, Player.pos);
       this._finalizeKill(this.peerId, h ? h.id : null, h ? h.wid : null, !!(h && h.head));
-      this._respawnTimer = 3;
+      this._respawnTimer = this.matchMode === "rounds" ? 0 : 3;
     }
-    this._deathLeft = 3;
+    this._deathLeft = this.matchMode === "rounds" ? 0 : 3;
     this._showDeathInfo(h);
   },
 
@@ -1834,7 +1869,7 @@ const NetSys = {
     const wn = h && (WEAPON_DEFS[h.wid] || {}).name;
     this._deathTxt = h ? (wn ? "mit " + wn : "") + (h.head ? " · Kopfschuss" : "") : "";
     UISys.showDeath(h ? "Erledigt von " + this.nameOf(h.id) : "Erledigt!",
-      (this._deathTxt ? this._deathTxt + " · " : "") + "Respawn in " + Math.max(1, Math.ceil(this._deathLeft || 3)) + " s");
+      (this._deathTxt ? this._deathTxt + " · " : "") + (this.matchMode === "rounds" ? "Weiter in der nächsten Runde" : "Respawn in " + Math.max(1, Math.ceil(this._deathLeft || 3)) + " s"));
   },
 
   respawn() {
@@ -1868,7 +1903,7 @@ const NetSys = {
   /* Fairer Spawn: weit weg von Gegnern, Sichtkontakt kostet Punkte */
   _pickSpawn(id) {
     const foes = this._foes(id);
-    const team = this.matchMode === "tdm" && this._findTeamSpawn(id, foes);
+    const team = this.isTeamMode() && this._findTeamSpawn(id, foes);
     if (team) return team;
     const H = World.HALF * .55;
     let best = null, bestScore = -Infinity;
@@ -1902,7 +1937,7 @@ const NetSys = {
     const map = World.MAPS[Game.state.mapId];
     const team = me && me.team;
     if (!team || !map || !map.teamSpawns) return false;
-    const anchor = map.teamSpawns[team];
+    const anchor = this.matchMode === "rounds" ? RoundSys.spawnFor(team) : map.teamSpawns[team];
     if (!anchor) return false;
     const candidate = new THREE.Vector3();
     let best = null, bestScore = -Infinity;
@@ -1911,7 +1946,8 @@ const NetSys = {
       const angle = Math.random() * Math.PI * 2;
       const distance = Math.random() * 18;
       candidate.set(anchor.x + Math.cos(angle) * distance, 0, anchor.z + Math.sin(angle) * distance);
-      if (Math.abs(candidate.x) > World.HALF - 8 || Math.abs(candidate.z) > World.HALF - 8) continue;
+      const bounds = map.navHalf || { x: World.HALF - 6, z: World.HALF - 6 };
+      if (Math.abs(candidate.x) > bounds.x - 2 || Math.abs(candidate.z) > bounds.z - 2) continue;
       candidate.y = World.heightAt(candidate.x, candidate.z);
       if (candidate.y > World.spawnMaxH || World.slopeBlocks(candidate.x - 2, candidate.z, candidate.x + 2, candidate.z)
           || World.slopeBlocks(candidate.x, candidate.z - 2, candidate.x, candidate.z + 2)) continue;
@@ -2022,7 +2058,7 @@ const NetSys = {
   standings() {
     return Object.entries(this.stats)
       .map(([id, s]) => ({ id, name: s.name, k: s.k, d: s.d, team: s.team || null }))
-      .sort((a, b) => (this.matchMode === "tdm" ? (a.team === b.team ? 0 : a.team === "red" ? -1 : b.team === "red" ? 1 : 0) : 0)
+      .sort((a, b) => (this.isTeamMode() ? (a.team === b.team ? 0 : a.team === "red" ? -1 : b.team === "red" ? 1 : 0) : 0)
         || b.k - a.k || a.d - b.d || a.name.localeCompare(b.name));
   },
   _renderScoreboard() {
@@ -2038,12 +2074,12 @@ const NetSys = {
       for (const c of cells) { const s = document.createElement("span"); s.textContent = c; r.appendChild(s); }
       el.appendChild(r);
     };
-    if (this.matchMode === "tdm") {
+    if (this.isTeamMode()) {
       row(["", "TEAM-DEATHMATCH", "ROT " + teamKills("red"), "BLAU " + teamKills("blue"), ""], "sbHead");
     }
     row(["#", "Spieler", "Kills", "Tode", "K/D"], "sbHead");
     this.standings().forEach((s, i) => row([String(i + 1),
-      this.matchMode === "tdm" ? (s.team === "red" ? "ROT · " : "BLAU · ") + s.name : s.name, String(s.k), String(s.d),
+      this.isTeamMode() ? (s.team === "red" ? "ROT · " : "BLAU · ") + s.name : s.name, String(s.k), String(s.d),
       (s.k / Math.max(1, s.d)).toFixed(2)], s.id === this.peerId ? "sbMe" : ""));
     row(["", "Ping " + this.latency + " ms · Raum " + (this.code || "direkt"), "", "", ""], "sbFoot");
   },

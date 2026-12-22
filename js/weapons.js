@@ -454,7 +454,7 @@ const WeaponSys = {
 
   /* ---------- Feuern ---------- */
   canFire() {
-    if (typeof MatchSys !== "undefined" && typeof NetSys !== "undefined" && NetSys.active && MatchSys.frozen()) return false;   // Lobby/Countdown/Ergebnis
+    if (typeof MatchSys !== "undefined" && typeof NetSys !== "undefined" && NetSys.active && NetSys._frozen()) return false;   // Lobby/Countdown/Ergebnis
     return !this.reloading && this.cooldown <= 0 && this.switchAnim <= 0;
   },
 
@@ -743,7 +743,7 @@ const WeaponSys = {
   },
 
   updatePickups(dt, playerPos) {
-    if (this.survival()) { for (const p of this.pickups) { p.active = false; p.group.visible = false; p.respawn = 1; } return; }   // dort gibt es nur Beute
+    if (this.survival() || RoundSys.enabled()) { for (const p of this.pickups) { p.active = false; p.group.visible = false; p.respawn = 1; } return; }   // dort gibt es nur Beute
     const t = performance.now() / 1000;
     for (const p of this.pickups) {
       if (!p.active) {

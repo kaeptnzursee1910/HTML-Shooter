@@ -23,12 +23,12 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] A10 Tiere, Lagerfeuer/Kochen, Anbau; Erfahrung und Fertigkeiten. *Test.*
 
 ## B. Rundenmodus (nach A3 beginnen)
-- [ ] B1 Neuer Modus neben dem bisherigen TDM: Runden ohne Respawn, Standzeit, Sieg durch Ausschalten/Zeit, Seitenwechsel, erster auf N Runden; auch solo (lokaler Host ohne Netz). *Test: rounds_test.*
-- [ ] B2 Geld (Start, Abschuss, Rundensieg, wachsender Verlustbonus, Obergrenze) und Kaufmenü (Taste + Touch) nur in Kaufzone und Kaufzeit; Weste und Helm. *Test.*
-- [ ] B3 Bots füllen die Teams (Wegfindung, Zielen mit Schwierigkeitsgrad). *Test: Runde mit Bots endet.*
-- [ ] B4 Granaten: Spreng, Blend, Rauch (Rauch blockt Sicht, keine Kugeln); Waffe fällt beim Tod. *Test.*
-- [ ] B5 Sprengsatz legen/entschärfen an zwei Zielorten. *Test.*
-- [ ] B6 Eigene Rundenkarte. *Test: Spawns, Zielorte, Wege erreichbar.*
+- [x] B1 Neuer Modus neben dem bisherigen TDM: Runden ohne Respawn, Standzeit, Sieg durch Ausschalten/Zeit, Seitenwechsel, erster auf N Runden; auch solo (lokaler Host ohne Netz). *Test: rounds_test.*
+- [x] B2 Geld (Start, Abschuss, Rundensieg, wachsender Verlustbonus, Obergrenze) und Kaufmenü (Taste + Touch) nur in Kaufzone und Kaufzeit; Weste und Helm. *Test.*
+- [x] B3 Bots füllen die Teams (Wegfindung, Zielen mit Schwierigkeitsgrad). *Test: Runde mit Bots endet.*
+- [x] B4 Granaten: Spreng, Blend, Rauch (Rauch blockt Sicht, keine Kugeln); Waffe fällt beim Tod. *Test.*
+- [x] B5 Sprengsatz legen/entschärfen an zwei Zielorten. *Test.*
+- [x] B6 Eigene Rundenkarte. *Test: Spawns, Zielorte, Wege erreichbar.*
 
 ## C. Abschluss
 - [ ] C1 README und PROJECT_STATE aktualisiert; übrige Wecknachrichten gelöscht; kurzer Bericht an den Nutzer.

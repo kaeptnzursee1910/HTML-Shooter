@@ -85,7 +85,15 @@ const Main = {
       // Rangliste im Multiplayer (gedrückt halten)
       if (e.code === "Tab" && typeof NetSys !== "undefined" && NetSys.active) { e.preventDefault(); NetSys.showScoreboard(true); }
       if (e.code === "KeyI" && !e.repeat && InvUI.open) { InvUI.close(); return; }
+      if (e.code === "KeyB" && !e.repeat && RoundSys.buyOpen) { RoundSys.closeBuy(); return; }
+      if (RoundSys.buyKey(e.code)) return;
       if (!Game.state.playing) return;
+      if (RoundSys.enabled() && !e.repeat) {
+        if (e.code === "KeyB") { RoundSys.openBuy(); return; }
+        if (e.code === "KeyG") { RoundSys.throwKey(); return; }
+        const nade = { Digit6: "he", Digit7: "flash", Digit8: "smoke" }[e.code];
+        if (nade) { RoundSys.throwKey(nade); return; }
+      }
       if (e.code === "KeyI" && !e.repeat && InvUI.show()) return;
       if (e.code === "KeyZ" && !e.repeat && SurvivalSys.enabled()) { SurvivalSys.requestAction("build:" + InvUI.lastBuild); return; }
       if (e.code === "KeyE" && !e.repeat && typeof VehicleSys !== "undefined") VehicleSys.toggle();
@@ -166,7 +174,7 @@ const Main = {
         this.mouseDown = false;
         UISys.showScreen(null);
       } else if (!Game.state.dead && Game.state.started && !(typeof MatchSys !== "undefined" && MatchSys.holdsScreen())) {
-        if (InvUI.open) { Game.state.playing = false; this.mouseDown = false; return; }   // Inventar statt Pausenmenü
+        if (InvUI.open || RoundSys.buyOpen) { Game.state.playing = false; this.mouseDown = false; return; }   // Inventar statt Pausenmenü
         Game.state.playing = false;
         this.mouseDown = false;
         WeaponSys.zooming = false;
@@ -176,6 +184,23 @@ const Main = {
     });
 
     // Menüs
+    const menuBtn = document.getElementById("btnMenuPause");
+    if (menuBtn) menuBtn.addEventListener("click", () => {
+      if (NetSys.active) NetSys.endSession();
+      Game.state.started = false; Game.state.playing = false;
+      UISys.showScreen("overlayStart");
+    });
+    const soloBtn = document.getElementById("btnSoloRounds");
+    if (soloBtn) soloBtn.addEventListener("click", () => {
+      const val = (id, d) => { const e = document.getElementById(id); return e && e.value !== "" ? +e.value : d; };
+      RoundSys.startSolo({ size: val("soloSize", 3), skill: val("soloSkill", 1), win: val("soloWin", 8) });
+    });
+    const buyClose = document.getElementById("btnBuyClose");
+    if (buyClose) buyClose.addEventListener("click", () => RoundSys.closeBuy());
+    for (const id of ["mCfgWin", "mCfgSize", "mCfgSkill"]) {
+      const e = document.getElementById(id);
+      if (e) e.addEventListener("change", () => { if (NetSys.isHost) RoundSys.cfg[{ mCfgWin: "win", mCfgSize: "size", mCfgSkill: "skill" }[id]] = +e.value; });
+    }
     const invClose = document.getElementById("btnInvClose");
     if (invClose) invClose.addEventListener("click", () => InvUI.close());
     // Multiplayer-Menü (P2P über vierstelligen Code)
@@ -231,7 +256,7 @@ const Main = {
     // Klick ins Bild → Pointer-Lock (z. B. direkt nach MP-Verbindung, wenn
     // kein Overlay mehr sichtbar ist)
     document.addEventListener("click", () => {
-      if (!Game.state.started || Game.state.playing || Game.state.dead || InvUI.open) return;   // Klicks im Inventar fangen die Maus nicht ein
+      if (!Game.state.started || Game.state.playing || Game.state.dead || InvUI.open || RoundSys.buyOpen) return;   // Klicks im Inventar fangen die Maus nicht ein
       for (const id of ["overlayStart", "overlayPause", "overlayGameOver", "overlaySettings", "overlayNet", "overlayLobby", "overlayMatch"]) {
         const el = document.getElementById(id);
         if (el && el.style.display === "flex") return;
@@ -243,7 +268,9 @@ const Main = {
     for (const id of Object.keys(World.MAPS)) {
       const btn = document.getElementById("btnMap_" + id);
       if (!btn) continue;
-      btn.addEventListener("click", () => this.selectMap(id));
+    document.getElementById("btnRestartPause").addEventListener("click", () => {
+      if (RoundSys.enabled() && !NetSys.code) RoundSys.startSolo(); else this.startGame();
+    });
     }
 
     document.getElementById("btnStart").addEventListener("click", () => this.startGame());
@@ -302,7 +329,7 @@ const Main = {
   },
 
   switchByIndex(i) {
-    const order = WeaponSys.survival() ? WeaponSys.ownedList() : ["pistol", "smg", "rifle", "shotgun", "sniper"];
+    const order = WeaponSys.survival() || RoundSys.enabled() ? WeaponSys.ownedList() : ["pistol", "smg", "rifle", "shotgun", "sniper"];
     if (WeaponSys.owned[order[i]]) WeaponSys.switchTo(order[i]);
   },
 
@@ -314,6 +341,7 @@ const Main = {
 
   /* ---------- Spielzustand ---------- */
   startGame() {
+    if (NetSys.active) NetSys.endSession();          // Einzelspiel beendet eine laufende Sitzung
     AudioSys.init();
     AudioSys.setVolume(Game.settings.volume);
     AudioSys.ambientStart();
@@ -366,7 +394,7 @@ const Main = {
       // Eingabe → Bewegung
       const k = Game.keys;
       const tm = touchOn() ? TouchSys : { mx: 0, mz: 0 };
-      const frozen = typeof MatchSys !== "undefined" && NetSys.active && MatchSys.frozen();   // Countdown: stehen bleiben
+      const frozen = NetSys.active && NetSys._frozen();   // Countdown: stehen bleiben
       const moveInput = frozen ? { x: 0, z: 0 } : {
         x: Util.clamp((k["KeyD"] ? 1 : 0) - (k["KeyA"] ? 1 : 0) + tm.mx, -1, 1),
         z: Util.clamp((k["KeyS"] ? 1 : 0) * -1 + (k["KeyW"] ? 1 : 0) + tm.mz, -1, 1),
@@ -409,6 +437,7 @@ const Main = {
     // Netzwerk auch im Todeszustand laufen lassen (Respawn-Timer in MP)
     SurvivalSys.update(dt);
     NetSys.update(dt);
+    RoundSys.update(dt);
 
     Effects.update(dt);
     if (typeof DeviceSys !== "undefined") DeviceSys.frame(dt);

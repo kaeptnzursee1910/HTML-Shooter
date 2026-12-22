@@ -25,6 +25,9 @@ const World = {
   openWorldWater: [],
   openWorldBridges: [],
   lighthouses: [],
+  smokes: [],                // Rauchwolken (blocken Sicht, keine Kugeln)
+  /* Halbe Ausdehnung des Bereichs, in dem Bots Wege suchen */
+  navHalf() { const n = this.currentMap && this.currentMap.navHalf; return n || { x: this.HALF, z: this.HALF }; },
   treeSpots: [],             // Bäume (Holz auf Survival-Karten)
   _roads: [],                // Straßengrundrisse {x1,z1,x2,z2,w} – Streu-Platzierung hält Abstand
   _grades: [],               // geneigte Trassen {x1,z1,x2,z2,h1,h2,w,blend} – formen das Gelände (Serpentinen)
@@ -3769,7 +3772,17 @@ const World = {
 
   /* ---------- Sichtlinie geprüft? (true = blockiert) ---------- */
   _losRay: null,
-  losBlocked(from, to) {
+  smokeBlocks(from, to) {
+    for (const s of this.smokes) {
+      const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z, len = dx * dx + dy * dy + dz * dz || 1;
+      const t = Util.clamp(((s.x - from.x) * dx + (s.y - from.y) * dy + (s.z - from.z) * dz) / len, 0, 1);
+      if (Math.hypot(from.x + dx * t - s.x, from.y + dy * t - s.y, from.z + dz * t - s.z) < s.r) return true;
+    }
+    return false;
+  },
+
+  losBlocked(from, to, ignoreSmoke) {
+    if (!ignoreSmoke && this.smokes.length && this.smokeBlocks(from, to)) return true;
     // Gelände (Hügel/Berge) blockt Sichtlinien
     if (this.terrainRayBlocked(from, to)) return true;
     if (!this._losRay) this._losRay = new THREE.Raycaster();
@@ -3909,6 +3922,48 @@ for (const [id, baseId, name, style, cover] of [
     cover, build: World._buildTdmArena,
   });
 }
+
+/* Rundenkarte „Alte Gerberei“: Angreifer im Westen, zwei Zielorte im Osten (Lagerhof A, Brennerei B),
+   dazwischen drei Wege: Nordgasse, Mittelhalle, Südhof. */
+World._buildDepot = function (scene) {
+  this._addFlatRect(-80, 80, -60, 60, 14);
+  const wall = (x, z, w, d, h, mat) => this.addBox(scene, mat || this.MAT.brick, w, h || 4, d, x, (h || 4) / 2, z,
+    { collide: true, blocker: true, shootTarget: true, minimap: "#6d6258" });
+  wall(0, -46, 122, 1, 5); wall(0, 46, 122, 1, 5); wall(-61, 0, 1, 93, 5); wall(61, 0, 1, 93, 5);
+  // Trennriegel zwischen den drei Wegen (mit Durchgängen)
+  for (const z of [-16, 16]) { wall(-22, z, 30, 2); wall(10, z, 20, 2); wall(34, z, 14, 2); }
+  // Startbereiche abschirmen
+  wall(-40, -28, 1.5, 16); wall(-40, 28, 1.5, 16); wall(-40, 0, 1.5, 14);
+  // Mitte
+  wall(-8, -5, 1.2, 10, 3.2, this.MAT.concrete); wall(12, 6, 1.2, 10, 3.2, this.MAT.concrete);
+  wall(30, -5, 1.2, 9, 3.2, this.MAT.concrete); wall(30, 9, 1.2, 6, 3.2, this.MAT.concrete);
+  // Deckung an den Zielorten und in den Gassen
+  for (const [x, z, s] of [[36, -33, 1.7], [46, -28, 1.4], [39, -24, 1.2], [38, 31, 1.7], [47, 26, 1.5], [33, 27, 1.2],
+    [2, -31, 1.5], [-14, -37, 1.3], [16, 33, 1.5], [-10, 26, 1.3], [-28, 8, 1.3], [44, 2, 1.6], [-50, -10, 1.2], [-50, 10, 1.2], [53, -10, 1.4], [53, 12, 1.4]]) {
+    this.addCrate(scene, x, z, s);
+  }
+  for (const [x, z] of [[22, -36], [23, -35], [24, 36], [-30, -34], [6, 9], [50, -36], [52, 36]]) this.addBarrel(scene, x, z);
+  wall(28, -31, 1.2, 10, 1.3, this.MAT.concrete); wall(24, 29, 1.2, 9, 1.3, this.MAT.concrete);
+  // Zwei Häuser als begehbare Stellungen zwischen Start und Gassen
+  this.buildHouse(scene, -22, -31, 10, 8, { wallMat: this.MAT.brick, roofMat: this.MAT.roofGrey });
+  this.buildHouse(scene, -22, 31, 10, 8, { wallMat: this.MAT.plaster2, roofMat: this.MAT.roofRed });
+  this.pickupSpots.length = 0;                          // (im Rundenmodus ausgeblendet)
+  for (const [x, z] of [[-52, -20], [-52, 20], [-12, 0], [8, -38], [8, 38], [20, 0], [52, -22], [52, 22]]) this.pickupSpots.push({ x, z, type: "ammo" });
+  // Zielorte markieren
+  for (const [x, z, color] of [[42, -30, 0xc8553d], [42, 30, 0x3d7fc8]]) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(5.4, 6, 40), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(x, .06, z); scene.add(ring);
+    this.minimapRects.push({ x, z, w: 10, d: 10, c: color === 0xc8553d ? "#a4503c" : "#3c6a9c" });
+  }
+};
+World.MAPS.rounds_depot = Object.assign({}, World.MAPS.stadt, {
+  id: "rounds_depot", name: "Alte Gerberei", desc: "Rundenkarte mit zwei Zielorten",
+  half: 80, navHalf: { x: 62, z: 47 },
+  spawn: { x: -52, z: 0, yaw: -Math.PI / 2 },
+  teamSpawns: { red: { x: -52, z: 0 }, blue: { x: 52, z: 0 } },
+  bombSites: [{ name: "A", x: 42, z: -30, r: 6 }, { name: "B", x: 42, z: 30, r: 6 }],
+  cover: [[-30, -8, 6, 1], [-30, 10, 1, 6], [18, -2, 1, 7], [40, -40, 6, 1]], build: World._buildDepot,
+});
 
 /* kleine Hilfe für Farben in buildHouse (Matratze) */
 const _MCACHE = {};
