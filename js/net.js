@@ -12,6 +12,7 @@
 
 const NET_PREFIX = "htmlshooter-v1-";       // Peer-ID = Präfix + Raumcode
 const NET_MAX_PLAYERS = 4;                  // inkl. Host
+const NET_REWIND_MAX = 250;                 // Lag-Kompensation: höchstens so weit zurück (ms)
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
 const NET_PROTOCOL_VERSION = 3;
@@ -31,6 +32,7 @@ const NetSys = {
   latency: 0,
   worldSeed: null,
 
+  _rtt: {}, _hist: [],                       // Host: Laufzeit je Gast + Positionsverlauf
   _peer: null, _hostPeerSeq: 0, _joinTimer: 0, _keepAliveT: 0,
   _pc: null, _dc: null, _guests: [],       // Host: eine DC pro Gast (_pc nur für Copy & Paste)
   _pendingIce: [], _pendingIceByPeer: {},
@@ -546,6 +548,7 @@ const NetSys = {
     }
     this.stats = {};
     this._actors = {};
+    this._rtt = {}; this._hist = [];
     this._lastInputSeq = {};
     this._actionSeqByPeer = {};
     this._inputHistory = [];
@@ -638,6 +641,7 @@ const NetSys = {
         this._serverTick++;
         this._simulateRemoteActors(step);
       }
+      this._recordHist(Date.now());
       this._snapshotTimer -= dt;
       if (this._snapshotTimer <= 0) {
         this._snapshotTimer = Math.max(0, this._snapshotTimer + 1 / NET_SNAPSHOT_HZ);
@@ -857,8 +861,8 @@ const NetSys = {
   },
 
   _respawnActor(id, actor) {
-    const point = World.randomSpawnFar(Player.pos.x, Player.pos.z, 8);
-    actor.x = point.x; actor.y = World.heightAt(point.x, point.z); actor.z = point.z;
+    const point = this._pickSpawn(id);
+    actor.x = point.x; actor.y = point.y; actor.z = point.z; actor.yaw = point.yaw;
     actor.hp = 100; actor.velY = 0; actor.onGround = true; actor.respawnTimer = 0;
     actor.input = Object.assign({}, actor.input, { x: 0, z: 0, sprint: false, jump: false });
     actor.lastHitBy = null;
@@ -880,6 +884,28 @@ const NetSys = {
 
   /* Kompletter Stand (nach Ereignissen wie Abschuss/Respawn) */
   _sendSnapshot() { this._sendStats(); this._sendPositions(); },
+
+  /* Verlauf aller Positionen: der Host prüft Schüsse gegen das, was der Schütze gesehen hat */
+  _recordHist(now) {
+    const pos = { [this.peerId]: { x: Player.pos.x, y: Player.pos.y, z: Player.pos.z } };
+    for (const id in this._actors) { const a = this._actors[id]; pos[id] = { x: a.x, y: a.y, z: a.z }; }
+    this._hist.push({ t: now, pos });
+    while (this._hist.length && now - this._hist[0].t > NET_REWIND_MAX + 100) this._hist.shift();
+  },
+
+  /* Position von „id“ vor der Laufzeit des Schützen (Anzeige-Glättung ≈ 50 ms inklusive) */
+  _rewound(id, attacker, live) {
+    const rtt = this._rtt[attacker];
+    if (attacker === this.peerId || !Number.isFinite(rtt) || rtt < 8) return live;
+    const t = Date.now() - Math.min(NET_REWIND_MAX, rtt + 50);
+    for (let i = this._hist.length - 1; i >= 0; i--) {
+      const h = this._hist[i];
+      if (h.t > t || !h.pos[id]) continue;
+      if (Math.hypot(h.pos[id].x - live.x, h.pos[id].z - live.z) > 8) return live;     // Respawn dazwischen
+      return Object.assign({}, live, h.pos[id]);
+    }
+    return live;
+  },
 
   _sendPositions() {
     if (!this.isHost || !this.active) return;
@@ -1014,22 +1040,22 @@ const NetSys = {
     let targetId = null, target = null, targetDistance = def.range, head = false;
     for (const id of Object.keys(this._actors)) {
       if (id === attacker || this._sameTeam(attacker, id) || this._protected(id)) continue;
-      const actor = this._actors[id];
-      if (actor.hp <= 0) continue;
+      if (this._actors[id].hp <= 0) continue;
+      const actor = this._rewound(id, attacker, this._actors[id]);
       const distance = this._rayActor(origin, direction, actor);
       if (distance !== null && distance < targetDistance) {
-        targetId = id; target = actor; targetDistance = distance;
+        targetId = id; target = this._actors[id]; targetDistance = distance;
         const pointY = origin.y + direction.y * distance;
         head = pointY > actor.y + 1.48;
       }
     }
 
-    const hostActor = { x: Player.pos.x, y: Player.pos.y, z: Player.pos.z, hp: Player.hp };
+    const hostActor = this._rewound(this.peerId, attacker, { x: Player.pos.x, y: Player.pos.y, z: Player.pos.z, hp: Player.hp });
     if (attacker !== this.peerId && !this._sameTeam(attacker, this.peerId) && !this._protected(this.peerId) && Player.hp > 0) {
       const distance = this._rayActor(origin, direction, hostActor);
       if (distance !== null && distance < targetDistance) {
         targetId = this.peerId; target = hostActor; targetDistance = distance;
-        head = origin.y + direction.y * distance > Player.pos.y + 1.48;
+        head = origin.y + direction.y * distance > hostActor.y + 1.48;
       }
     }
     this._ray.set(origin, direction); this._ray.far = Math.min(def.range, targetDistance);
@@ -1240,6 +1266,7 @@ const NetSys = {
       case "pong":
         if (m.to === this.peerId && Number.isFinite(m.ts)) {
           this.latency = Math.max(0, Date.now() - m.ts);
+          if (this.isHost) this._rtt[m.from] = this.latency;
           this._lastPongAt = Date.now();
         }
         break;
@@ -1772,12 +1799,28 @@ const NetSys = {
   /* Faire Spawns: unter mehreren Kandidaten den mit dem größten Abstand
      zu lebenden Mitspielern wählen; Sichtkontakt kostet Punkte. */
   _placeFair() {
-    if (this.matchMode === "tdm" && this._placeTeamSpawn()) return;
-    const foes = Object.values(this.peers).filter(p => p.hp > 0).map(p => p.group.position);
+    const p = this._pickSpawn(this.peerId);
+    Player.pos.set(p.x, p.y, p.z);
+    Game.state.yaw = p.yaw;
+  },
+
+  /* Lebende Gegner von „id“ – der Host kennt alle Actors, Gäste nur die Avatare */
+  _foes(id) {
+    const all = this.isHost
+      ? [[this.peerId, Player.pos, Player.hp]].concat(Object.entries(this._actors).filter(([, a]) => !a.disconnectedAt).map(([k, a]) => [k, a, a.hp]))
+      : Object.entries(this.peers).map(([k, p]) => [k, p.group.position, p.hp]);
+    return all.filter(([k, , hp]) => k !== id && hp > 0 && !this._sameTeam(id, k)).map(([, pos]) => pos);
+  },
+
+  /* Fairer Spawn: weit weg von Gegnern, Sichtkontakt kostet Punkte */
+  _pickSpawn(id) {
+    const foes = this._foes(id);
+    const team = this.matchMode === "tdm" && this._findTeamSpawn(id, foes);
+    if (team) return team;
     const H = World.HALF * .55;
     let best = null, bestScore = -Infinity;
     const eye = new THREE.Vector3(), feye = new THREE.Vector3();
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 24; i++) {
       const c = World.randomSpawnFar(Util.rand(-H, H), Util.rand(-H, H), 5);
       const y = World.heightAt(c.x, c.z);
       let minD = Infinity, seen = 0;
@@ -1787,24 +1830,27 @@ const NetSys = {
         feye.set(f.x, f.y + 1.6, f.z);
         if (eye.distanceTo(feye) < 120 && !World.losBlocked(eye, feye)) seen++;
       }
-      const score = foes.length ? Math.min(minD, 90) - seen * 45 : Math.random();   // allein: zufällig
-      if (score > bestScore) { bestScore = score; best = { x: c.x, z: c.z, y }; }
+      const score = foes.length ? Math.min(minD, 90) - seen * 45 - (minD < 25 ? 80 : 0) : Math.random();   // allein: zufällig
+      if (score > bestScore) { bestScore = score; best = { x: c.x, y, z: c.z, yaw: Math.atan2(c.x, c.z) }; }   // Blick zur Mitte
     }
-    Player.pos.set(best.x, best.y, best.z);
-    // in Richtung Kartenmitte schauen
-    Game.state.yaw = Math.atan2(best.x, best.z);
+    return best;
   },
 
   _placeTeamSpawn() {
-    const me = this.stats[this.peerId];
+    const p = this._findTeamSpawn(this.peerId, this._foes(this.peerId));
+    if (!p) return false;
+    Player.pos.set(p.x, p.y, p.z);
+    Game.state.yaw = p.yaw;
+    return true;
+  },
+
+  _findTeamSpawn(id, foes) {
+    const me = this.stats[id];
     const map = World.MAPS[Game.state.mapId];
     const team = me && me.team;
     if (!team || !map || !map.teamSpawns) return false;
     const anchor = map.teamSpawns[team];
     if (!anchor) return false;
-    const foes = Object.keys(this.peers)
-      .filter(id => this.peers[id].hp > 0 && !this._sameTeam(this.peerId, id))
-      .map(id => this.peers[id].group.position);
     const candidate = new THREE.Vector3();
     let best = null, bestScore = -Infinity;
     const eye = new THREE.Vector3(), foeEye = new THREE.Vector3();
@@ -1834,10 +1880,9 @@ const NetSys = {
         best = { x: candidate.x, y: candidate.y, z: candidate.z };
       }
     }
-    if (!best) return false;
-    Player.pos.set(best.x, best.y, best.z);
-    Game.state.yaw = Math.atan2(-anchor.x, -anchor.z);
-    return true;
+    if (!best) return null;
+    best.yaw = Math.atan2(-anchor.x, -anchor.z);
+    return best;
   },
 
   /* ---------- Avatar-Animation (Laufen, Schießen, Umfallen) ---------- */

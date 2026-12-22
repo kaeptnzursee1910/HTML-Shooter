@@ -2,6 +2,12 @@
 
 Stand: 2026-12-09d · Projekt: HTML Egoshooter (offline, Three.js r128 lokal) · **Alle Tests grün (SMOKE_OK, DOOR_OK)**
 
+## Neu (2026-12-22): Netcode auf PeerJS, Runden, Touch
+- `js/net.js`: PeerJS statt MQTT (Peer-ID `htmlshooter-v1-<Code>`), je Gast zuverlässiger Kanal + ungeordneter Kanal (`label:'state'`) für `input`/`snap`; `snapshot` (Rangliste, Fahrzeuge) 10 Hz; Protokoll 3; Host bleibt autoritativ, max. 4 Spieler.
+- Host: Gelände blockt Schüsse, Lag-Kompensation (`_hist`/`_rewound`), Spawn-Schutz (`actor.protectUntil`), faire Spawns (`_pickSpawn`), Pickups (`pkreq/pk/pks`), Sperre in Lobby/Countdown (`_frozen`).
+- `js/match.js` (nur ffa/tdm), `js/touch.js`, Treffer-Rückmeldung (`damageNumber`, `showDeath`).
+- Offen: Host-Wechsel (Survival-Zustand liegt nur beim Host), automatisches Wiederverbinden (manuell vorhanden), Touch für Survival-Aktionen, echter Mehrgeräte-Test.
+
 ## Erweiterung: Grenzland, Persistenz und Survival-Weltspiel
 - Neue Karte `frontier` (1.200 × 1.200 m): verwendet die vier vorhandenen Regionen als Kern, erweitert die Ränder seed-basiert und ergänzt vier Farm-/Hafenposten mit separaten Lootquellen, Fahrzeugspawns und Survival. `Main.selectMap()` merkt die Seeds der Survival-Karten browserlokal.
 - Der Survival-Zustand wird pro Karte und Seed in `localStorage` versioniert gesichert: Bedürfnisse, Ressourceninventar, Quest, aktive/respawnende Beute, Tageszeit, Fahrzeuge und platzierte/zerstörte Schutzwände. Speichern geschieht bei Aktionen und während der Spielzeit alle fünf Sekunden; Browser-Speicherfehler werden protokolliert.

@@ -64,13 +64,13 @@ Alle vier Karten haben zusätzliche, begehbare Deckungsriegel und versetzte Durc
 - **Einstellungen** (Maus-Sensitivität, FOV, Lautstärke) und **Highscore**, beides in `localStorage` persistiert.
 - **Audio:** komplett synthetisch per WebAudio (waffenspezifische Schüsse, Schritte, Wind-Ambient, Stereo-Panorama für Gegnerschüsse).
 - **Multiplayer (P2P, optional, bis zu 4 Spieler):** Im Startmenü „Multiplayer (P2P)“ – zwei Verbindungswege:
-  - **4-stelliger Code:** Host erstellt einen Code, Gast gibt ihn ein; der Handshake läuft über öffentliche MQTT-Broker (anonym).
+  - **4-stelliger Code:** Host erstellt einen Code, Gast gibt ihn ein; den Verbindungsaufbau vermittelt PeerJS, bei strengem NAT läuft das Spiel über einen TURN-Relay. Weg (Automatisch / nur direkt / immer Relay) und ein eigener TURN-Zugang sind im Menü einstellbar.
   - **Direktverbindung ohne Broker:** Reines WebRTC per Copy-&-Paste – Host erzeugt einen Verbindungscode, Gast antwortet mit einem Antwort-Code; danach keine dritten Dienste mehr.
   In beiden Fällen laufen die Spieldaten **direkt zwischen den Browsern** (WebRTC DataChannel); bei bis zu drei Gästen vermittelt der Host Spieler-, Fahrzeug- und Botzustände. Der Host bestimmt Karte, Modus und Welt-Seed; Gäste übernehmen alles automatisch. **Open-World-Koop + PvP** kombiniert host-simulierte Gegner mit Spieler-gegen-Spieler-Kämpfen und Fahrzeugen. Beute respawnt hostgesteuert; Ressourcen, Inventargrenzen, Ausdauer, Bedürfnisse, Basisbauteile, Queststatus und Fahrzeuge werden vom Host verwaltet und synchronisiert. **Team-Deathmatch** behält taktische Arenen, Teams, fortlaufende Respawns und Team-Killwertung. Mitspieler erscheinen als animierte Avatare; Schüsse werden hostautoritativ per Hitscan geprüft. Abschüsse landen im Kill-Feed, **Tab** zeigt die Rangliste; Tod → Respawn nach 3 s. Es gibt keinen dedizierten Server; Erreichbarkeit hängt von Browser-P2P, NAT und dem gewählten Signalisierungsweg ab. Der Singleplayer bleibt vollständig offline.
 
 ### Multiplayer-Protokoll und Browser-Test
 
-Das Datenprotokoll ist Version **2** (Welt-/Regelversion **1**). Gäste senden sequenzierte Eingaben; der Host simuliert ihre Bewegung mit **30 Hz** und sendet nummerierte, zeitgestempelte Zustands-Snapshots mit **15 Hz**. Gäste gleichen bestätigte Eingaben ab und korrigieren ihre lokale Vorhersage anhand der Snapshots. Treffer, Survival-Loot, Überleben, Bauen und Fahrzeugzustand werden vom Host entschieden. Ein neuer Beitritt oder Rejoin synchronisiert Version, Karte, Seed, Spieler, Rangliste, Survival-Zustand, Fahrzeuge und gegebenenfalls Koop-Gegner. Inkompatible Protokoll-/Weltversionen werden gemeldet; ein ungültiger vollständiger Snapshot wird nicht angewendet.
+Das Datenprotokoll ist Version **3** (Welt-/Regelversion **1**). Gäste senden sequenzierte Eingaben mit **60 Hz**; der Host simuliert ihre Bewegung mit 60 Hz und sendet Positionen mit 60 Hz über einen eigenen ungeordneten Kanal, Rangliste und Fahrzeuge mit 10 Hz zuverlässig. Gäste gleichen bestätigte Eingaben ab und korrigieren ihre Vorhersage. Schüsse prüft der Host gegen die Position, die der Schütze gesehen hat (Lag-Kompensation bis 250 ms). Treffer, Survival-Loot, Überleben, Bauen und Fahrzeugzustand werden vom Host entschieden. Ein neuer Beitritt oder Rejoin synchronisiert Version, Karte, Seed, Spieler, Rangliste, Survival-Zustand, Fahrzeuge und gegebenenfalls Koop-Gegner. Inkompatible Protokoll-/Weltversionen werden gemeldet; ein ungültiger vollständiger Snapshot wird nicht angewendet.
 
 Der Heartbeat läuft alle 2 Sekunden. Nach 15 Sekunden ohne Nachricht trennt der Host einen Gast; dessen Spielstand bleibt 30 Sekunden für einen Rejoin erhalten. Im Code-Raum kann der Gast über **Erneut verbinden** neu beitreten. Bei Copy-&-Paste-Verbindungen muss nach einem Abbruch ein neuer Verbindungscode ausgetauscht werden. Das ist hostautoritatives P2P, kein unabhängiger Server: Der Host-Browser ist die Instanz, der die Gäste vertrauen, und ist zugleich ein einzelner Fehlerpunkt. Lokale Persistenz ist nicht zwischen Hosts/Geräten geteilt.
 
@@ -90,6 +90,11 @@ window.HTMLShooterIceServers = [{
 
 Für einen echten Mehrgeräte-Test die statische App über HTTPS bereitstellen und auf zwei bis vier separaten PCs/Browsertabs öffnen. Den Raumcode- oder Copy-&-Paste-Verbindungsweg verwenden, die vom Host gewählte Karte und denselben Seed prüfen, dann Bewegung, Treffer, Loot-Aufnahme, Bauen und Fahrzeugzustand zwischen den Clients vergleichen. Während eines Tests einen Client kurz trennen und innerhalb von 30 Sekunden erneut verbinden; zusätzlich mit vier Spielern testen, dass ein fünfter abgewiesen wird. Diese manuelle Prüfung ist nötig: Headless-Tests simulieren DataChannels und können keine reale WebRTC-/NAT-/TURN-Erreichbarkeit nachweisen.
 
+### Rundenablauf, Touch und Treffer-Anzeige
+- **Deathmatch / Team-Deathmatch:** Nach dem Verbinden landen alle im Warteraum; der Host wählt Fraglimit und Zeit und startet. Countdown, Endbildschirm mit Tabelle, „Nochmal“ oder zurück in den Warteraum. Koop (Open World) läuft ohne Runden.
+- **Touch (Handy/Tablet, quer):** Joystick links, Wischen zum Umsehen, Tasten für Feuer, Sprung, Nachladen, Waffe, Zoom und Ein-/Aussteigen. Survival-Aktionen (Sammeln, Bauen, Craften) gibt es noch nur per Tastatur. `?touch=1` / `?touch=0` erzwingt bzw. deaktiviert.
+- **Treffer-Rückmeldung:** Schadenszahlen, Funken/Blut und Todesinfo mit Schütze und Waffe.
+
 ## Projektstruktur
 
 ```
@@ -105,6 +110,8 @@ js/vehicles.js      – Open-World-Fahrzeuge und Fahrzeugschaden
 js/player.js        – Bewegung, Schaden
 js/survival.js      – Open-World-Beute, Inventar, Bedürfnisse, Crafting, Schutzwände
 js/ui.js            – HUD, Menüs, Einstellungen
+js/match.js         – Warteraum, Runden, Endbildschirm
+js/touch.js         – Touch-Steuerung
 js/net.js           – Multiplayer P2P, autoritative Simulation und Protokollversionierung
 js/main.js          – Setup, Eingaben, Hauptschleife
 tests/smoke_test.js – Headless-Test (node tests/smoke_test.js)
@@ -119,6 +126,7 @@ tests/net_test.js     – Multiplayer-Sync, Respawn und Spielerlimit (node tests
 node tests/smoke_test.js   # Gameplay-Smoke-Test (endet mit SMOKE_OK)
 node tests/door_test.js    # Prüft, dass alle Gebäude begehbar sind (DOOR_OK)
 node tests/tower_test.js  # Prüft Treppen und Etagen der Downtown-Türme (TOWER_OK)
+node tests/peer_test.js   # Prüft den PeerJS-Transport mit simuliertem PeerJS (PEER_OK)
 node tests/net_test.js    # Prüft Autorität, Sequenzen, Join, Lag/Verlust und Reconnect (NET_OK)
 ```
 

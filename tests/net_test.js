@@ -473,6 +473,24 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
   H.MatchSys.st = "lobby";
 }
 
+// Lag-Kompensation: der Host prüft gegen die Position, die der Schütze gesehen hat
+{
+  const N = H.NetSys, me = N.peerId, gid = G2.NetSys.peerId;
+  const V = H.Game.camera.position.constructor, targets = H.World.shootTargets;
+  H.World.shootTargets = []; H.MatchSys.st = "run"; N._protectUntil = 0;
+  H.Main.selectMap("alps");
+  const sp = H.World.MAPS.alps.spawn, y = H.World.heightAt(sp.x, sp.z) + 40;   // hoch genug: kein Gelände dazwischen
+  const shot = () => ({ wid: "pistol", origin: [sp.x - 10, y + .9, sp.z], direction: [1, 0, 0] });
+  N._hist = [{ t: Date.now() - 200, pos: { [me]: { x: sp.x, y, z: sp.z } } }];
+  H.Player.pos.set(sp.x, y, sp.z + 5); H.Player.hp = 100; H.Game.state.dead = false;
+  delete N._rtt[gid]; N._authoritativeShot(gid, shot());
+  check(H.Player.hp === 100, "Ohne Laufzeit: Schuss auf den alten Ort geht daneben");
+  N._rtt[gid] = 100; N._authoritativeShot(gid, shot()); pump();
+  check(H.Player.hp < 100, "Mit Lag-Kompensation trifft er die gesehene Position");
+  check(N._rewound(me, gid, { x: sp.x + 50, y, z: sp.z }).x === sp.x + 50, "Kein Zurückspulen über einen Respawn hinweg");
+  H.World.shootTargets = targets; H.Player.hp = 100; H.MatchSys.st = "lobby";
+}
+
 // Match: Fraglimit, Ergebnis, Nochmal, Zeitlimit, Koop außen vor
 {
   const M = H.MatchSys, GM = G2.MatchSys, hid = H.NetSys.peerId;
