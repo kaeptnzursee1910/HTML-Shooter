@@ -117,6 +117,38 @@ Object.assign(SurvivalSys, {
     Game.camera.position.set(x, Player.pos.y + Player.EYE, z);
   },
 
+  /* ---------- Versorgungsabwürfe: gut gefüllte Kiste an zufälliger Stelle, weithin sichtbar ---------- */
+  _airTimer: 180, _airCount: 0,
+  updateAirdrop(dt) {
+    if (NetSys.active && NetSys.matchMode !== "coop") return;
+    if ((this._airTimer -= dt) > 0) return;
+    this._airTimer = 420;
+    this.airdrop();
+  },
+  airSpot() {
+    for (let i = 0; i < 40; i++) {
+      const p = World.randomSpawnFar(Player.pos.x, Player.pos.z, 60);
+      const y = World.heightAt(p.x, p.z);
+      if (World.inSafeZone(p.x, p.z) || Math.hypot(p.x - Player.pos.x, p.z - Player.pos.z) > 260) continue;
+      if (World.colliders.some(c => p.x > c.minX - .6 && p.x < c.maxX + .6 && p.z > c.minZ - .6 && p.z < c.maxZ + .6 && c.maxY > y + .25 && c.minY < y + 3)) continue;
+      return { x: p.x, z: p.z };
+    }
+    return null;
+  },
+  airdrop() {
+    const at = this.airSpot();
+    if (!at) { this._airTimer = 20; return null; }
+    for (const old of this.bags.filter(b => b.id.startsWith("air-"))) this._removeBag(old);
+    const prizes = ["w_rifle", "w_sniper", "w_smg", "vest", "packLarge"];
+    const items = { ammo_rifle: 30, ammo_heavy: 8, medkit: 1, antibiotics: 1, cannedFood: 2, water: 2 };
+    items[prizes[Math.floor(Math.random() * prizes.length)]] = 1;
+    const bag = this.dropBag(at.x, at.z, items, "air-" + (++this._airCount) + "-" + Math.floor(Math.random() * 1e6));
+    const text = "Versorgungsabwurf! Gelbes Zeichen auf der Karte";
+    for (const id of new Set([this._localId(), ...Object.keys(this.players)])) this._notify(id, text);
+    AudioSys.alert();
+    return bag;
+  },
+
   /* ---------- Zombies ---------- */
   updateHordes(dt) {
     if ((World.nightLevel || 0) < .6 || (NetSys.active && NetSys.matchMode !== "coop")) { this._hordeTimer = 45; return; }

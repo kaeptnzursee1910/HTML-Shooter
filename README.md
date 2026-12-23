@@ -59,6 +59,7 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
 - **Bauen im 4-m-Raster:** Fundament, Wand, Türrahmen, Tür (nur der Besitzer öffnet sie), Dach, Bett (Neustartpunkt), Lagerfeuer, Beet.
 - **Gefahren:** Infizierte (normal, schnell, Koloss) hören Schüsse, nachts kommen Horden; geduckt wirst du später bemerkt. Blutung (Verband), Beinbruch (Schiene), Infektion (Antibiotika).
 - **Nacht:** Taste **0** (Touch: LICHT) schaltet die Taschenlampe.
+- **Versorgungsabwurf:** Alle paar Minuten landet eine Kiste mit seltener Ausrüstung (gelber Rauch, gelbes Quadrat auf der Karte).
 - **Handel:** Im Waldlager (und im Grenzland zusätzlich an beiden Häfen) kauft ein Händler Rohstoffe, Felle und Essen gegen Marken und verkauft Proviant, Medizin, Munition und Treibstoff (**I** am Stand).
 - **Aufträge:** Im Lager oder am Händler nacheinander Ware abliefern (**J** oder **I**), Lohn in Marken.
 - **Versorgung:** Rehe und Wildschweine liefern Fleisch und Fell, gebraten wird am Lagerfeuer; Saatgut ergibt Möhren.

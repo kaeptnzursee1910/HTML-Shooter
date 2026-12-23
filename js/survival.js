@@ -773,6 +773,7 @@ const SurvivalSys = {
     }
 
     this.updateHordes(dt);
+    this.updateAirdrop(dt);
     this.updateLife(dt);
     this.updateNodes(dt);
     for (const item of this.loot) {

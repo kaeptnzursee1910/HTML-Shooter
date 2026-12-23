@@ -259,6 +259,14 @@ const UISys = {
       ctx.fill();
     }
 
+    // Versorgungsabwurf: außerhalb des Ausschnitts am Rand
+    if (SurvivalSys.enabled()) for (const b of SurvivalSys.bags) {
+      if (!b.id.startsWith("air-")) continue;
+      const x = Util.clamp(px(b.x), 6, S - 6), y = Util.clamp(pz(b.z), 6, S - 6);
+      ctx.fillStyle = "#ffc93c"; ctx.strokeStyle = "#1a1a1a"; ctx.lineWidth = 1.5;
+      ctx.fillRect(x - 4, y - 4, 8, 8); ctx.strokeRect(x - 4, y - 4, 8, 8);
+    }
+
     // Gegner (nur wenn gesichtet oder nah)
     for (const e of EnemySys.enemies) {
       if (e.state !== "alive") continue;

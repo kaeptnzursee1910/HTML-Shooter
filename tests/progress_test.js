@@ -71,6 +71,22 @@ check(act("build:foundation"), "Fundament");
   near.forEach(l => { if (l !== pile) l.active = true; });
 }
 
+/* Versorgungsabwurf */
+{
+  go(0, 0); S._airTimer = .1; S.updateAirdrop(.2);
+  const air = S.bags.find(b => b.id.startsWith("air-"));
+  check(air && !World.inSafeZone(air.x, air.z) && !World.colliders.some(c => air.x > c.minX && air.x < c.maxX && air.z > c.minZ && air.z < c.maxZ && c.maxY > air.y + .25 && c.minY < air.y + 1.2), "Abwurf auf begehbarer Stelle");
+  check(air && air.items.ammo_rifle === 30 && ["w_rifle", "w_sniper", "w_smg", "vest", "packLarge"].some(k => air.items[k]), "… mit seltener Ausrüstung");
+  S.airdrop(); check(S.bags.filter(b => b.id.startsWith("air-")).length === 1, "Immer nur eine Kiste");
+  const snap = JSON.parse(JSON.stringify(S.networkState()));
+  S._removeBag(S.bags.find(b => b.id.startsWith("air-"))); S.applyNetworkState(snap);
+  check(S.bags.some(b => b.id.startsWith("air-") && b.group.children.length === 4), "Gast sieht Kiste und Rauch");
+  const box = S.bags.find(b => b.id.startsWith("air-")), had = have("medkit");
+  go(box.x, box.z); check(act("loot") && have("medkit") > had, "Kiste plündern");
+  S.bags.slice().filter(b => b.id.startsWith("air-")).forEach(b => S._removeBag(b));
+  for (const k in me().inventory) if (["medkit", "antibiotics", "cannedFood", "water", "ammo_rifle", "ammo_heavy", "w_rifle", "w_sniper", "w_smg", "vest"].includes(k)) me().inventory[k] = 0;
+}
+
 /* Aufträge: am Händlerstand annehmen und abgeben */
 const trader = World.traders[0];
 const atTrader = () => { go(trader.x, trader.z + 1.5); Game.state.yaw = 0; };

@@ -182,6 +182,14 @@ Object.assign(SurvivalSys, {
     knot.position.y = .5;
     group.add(sack, knot);
     group.position.set(x, y, z);
+    if (id && id.startsWith("air-")) {                          // Kiste mit Signalrauch
+      const crate = new THREE.Mesh(new THREE.BoxGeometry(.9, .6, .9), new THREE.MeshStandardMaterial({ color: 0x3f5a3a, roughness: 1 }));
+      crate.position.y = .3; sack.position.y = .82; knot.position.y = 1.1;
+      const smoke = new THREE.Mesh(new THREE.CylinderGeometry(1.1, .35, 40, 8, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xffc93c, transparent: true, opacity: .28, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      smoke.position.y = 21;
+      group.add(crate, smoke);
+    }
     this.scene.add(group);
     const bag = { id: id || "bag-" + (++this._bagCounter) + "-" + Math.floor(Math.random() * 1e6), x, y, z, items: clean, group, ttl: 600 };
     this.bags.push(bag);
