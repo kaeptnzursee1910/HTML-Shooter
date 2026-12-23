@@ -185,7 +185,7 @@ const RoundSys = {
     let d = 0;
     for (const id in this.bots) {
       const b = this.bots[id];
-      b.path = []; b.goal = null; b.target = null; b.seen = 0; b.blind = 0;
+      b.path = []; b.goal = null; b.target = null; b.seen = 0; b.blind = 0; b.nade = 0;
       b.site = this.teamOf(id) === this.attackers() ? plan : d++ % Math.max(1, this.sites().length);
       this._botBuy(id);
     }
@@ -676,6 +676,28 @@ const RoundSys = {
     return best;
   },
 
+  /* Granate auf mittlere Entfernung; nie, wenn ein Mitspieler am Ziel oder man selbst zu nah steht */
+  _botNade(id, actor, bot, target, yaw, dist, dt) {
+    bot.nade = Math.max(0, (bot.nade || 0) - dt);
+    const d = this._data(id), kind = d.he > 0 ? "he" : d.flash > 0 ? "flash" : null;
+    if (!kind || bot.nade > 0 || dist < 11 || dist > 24) return false;
+    bot.nade = 4;
+    const friendNear = Object.keys(NetSys.stats).some(k => k !== id && this.teamOf(k) === this.teamOf(id) && this._alive(k)
+      && Math.hypot(this._pos(k).x - target.x, this._pos(k).z - target.z) < 8);
+    if (friendNear || Math.random() < .35) return false;
+    return this.throwNade(id, kind, yaw, this._lobPitch(dist - 1.5));
+  },
+  /* Wurfwinkel, dessen erster Aufschlag der Entfernung am nächsten kommt (Werte wie in throwNade) */
+  _lobPitch(dist) {
+    let best = 0, miss = Infinity;
+    for (let p = -.2; p <= .75; p += .05) {
+      const vy = Math.sin(p) * 17 + 3.5, t = (vy + Math.sqrt(vy * vy + 2 * 18 * 1.4)) / 18;
+      const off = Math.abs(Math.cos(p) * 17 * t - dist);
+      if (off < miss) { miss = off; best = p; }
+    }
+    return best;
+  },
+
   _botThink(id, dt) {
     const bot = this.bots[id], actor = NetSys._actors[id];
     if (!actor || actor.hp <= 0) return;
@@ -703,7 +725,8 @@ const RoundSys = {
       if (dist > 22 && input.w !== "sniper") input.z = .6;                 // nachrücken
       else if (input.w !== "sniper") input.x = Math.sin(bot.offset + this.left * 2) * .7;   // seitlich ausweichen
       bot.shot -= dt;
-      if (bot.seen > skill.react && bot.shot <= 0) this._botShoot(id, actor, bot, input, skill, dist);
+      const threw = bot.seen > skill.react && this._botNade(id, actor, bot, target, input.yaw, dist, dt);
+      if (!threw && bot.seen > skill.react && bot.shot <= 0) this._botShoot(id, actor, bot, input, skill, dist);
     } else if (onBomb || onSite) {
       input.use = true;
     } else {

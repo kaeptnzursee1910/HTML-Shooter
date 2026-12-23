@@ -37,3 +37,7 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] D1 Zuschauen: Wer tot ist, wechselt per Klick/Leertaste/Feuer-Taste zwischen lebenden Mitspielern und sieht, wen er beobachtet. *Test: rounds_test.*
 - [x] D2 Zweite Rundenkarte „Frachthof“, wählbar allein und beim Hosten. *Test: Wege zu allen Zielorten, Bot-Partie endet auf beiden Karten.*
 - [x] D3 Händler im Survival: verkaufen und kaufen gegen Marken, vom Host geprüft. *Test: items_test.*
+
+## E. Feinschliff
+- [x] E1 Wechselnde Aufträge im Lager und am Händlerstand (auch per Touch): Ware aus dem Inventar abliefern, Lohn in Marken. *Test: items_test.*
+- [x] E2 Bots werfen Granaten (kaufen sie bei genug Geld, werfen auf Gegner in mittlerer Entfernung, nie auf Mitspieler in der Nähe des Ziels). *Test: rounds_test.*

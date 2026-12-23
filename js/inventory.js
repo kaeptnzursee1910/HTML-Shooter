@@ -386,8 +386,8 @@ const InvUI = {
     if (!this.open) return;
     const state = SurvivalSys.localState();
     const bench = SurvivalSys.nearBench(Player.pos), fire = SurvivalSys.nearFire(Player.pos);
-    const trader = SurvivalSys.nearTrader(Player.pos);
-    const key = JSON.stringify([state.inventory, state.equip, bench, fire, state.xp, state.skills, trader]);
+    const trader = SurvivalSys.nearTrader(Player.pos), camp = trader || World.inSafeZone(Player.pos.x, Player.pos.z);
+    const key = JSON.stringify([state.inventory, state.equip, bench, fire, state.xp, state.skills, trader, camp, state.quest, state.orders]);
     if (key === this._key) return;
     this._key = key;
     const inv = this.$("invItems"), eq = this.$("invEquip"), craft = this.$("invCraft"), head = this.$("invHead");
@@ -415,6 +415,13 @@ const InvUI = {
       this._row(inv, d.name + " × " + n, buttons);
     }
     if (!inv.firstChild) this._row(inv, "Nichts dabei", []);
+    if (camp) {
+      const order = ORDERS[state.quest ? state.quest.index : (state.orders || 0) % ORDERS.length];
+      const have = state.inventory[order.kind] || 0;
+      this._row(craft, "✎ Auftrag: " + order.required + " × " + ITEM_DEFS[order.kind].name + " für " + order.tokens + " Marken"
+        + (state.quest ? " (" + Math.min(have, order.required) + "/" + order.required + ")" : ""),
+        [[state.quest ? "Abgeben" : "Annehmen", "quest", !!state.quest && have < order.required]]);
+    }
     if (trader) {
       const money = state.inventory.token || 0;
       for (const kind in TRADE_SELL) {

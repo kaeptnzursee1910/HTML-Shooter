@@ -129,6 +129,28 @@ R._botThink = botThink;
 R.round = 3; R.nextRound();
 check(R.swapped && R.attackers() === "blue" && R.me().money === 800, "Seitenwechsel nach Runde 3 (bis 4)");
 N.endSession();
+// E2: Bots werfen Granaten
+R.startSolo({ size: 2, skill: 1, win: 4, map: "rounds_depot" });
+M.startAt = 0; M.update(.01);
+R._botThink = () => {}; step(8.3); R._botThink = botThink;
+{
+  const bots = Object.keys(R.bots), thrower = bots.find(i => R.teamOf(i) !== R.teamOf(N.peerId)), a = N._actors[thrower];
+  const bot = R.bots[thrower], mate = bots.find(i => i !== thrower && R.teamOf(i) === R.teamOf(thrower));
+  Object.assign(a, { x: -30, z: 0 }); Player.pos.set(-14, 0, 0); Object.assign(N._actors[mate], { x: -14, z: 2 });
+  const random = Math.random; Math.random = () => .9;
+  R._data(thrower).he = 1; bot.nade = 0;
+  check(!R._botNade(thrower, a, bot, Player.pos, -Math.PI / 2, 16, .1) && R._data(thrower).he === 1, "Kein Wurf, wenn ein Mitspieler am Ziel steht");
+  N._actors[mate].x = -55; bot.nade = 0;
+  check(R._botNade(thrower, a, bot, Player.pos, -Math.PI / 2, 16, .1) && R._data(thrower).he === 0 && R.nades.length === 1, "Bot wirft auf mittlere Entfernung");
+  Math.random = random;
+  let landed = null; const det = R._detonate.bind(R);
+  R._detonate = n => { landed = Math.hypot(n.x - Player.pos.x, n.z - Player.pos.z); det(n); };
+  step(2.5);
+  R._detonate = det;
+  check(landed !== null && landed < 8, "Granate landet in Zielnähe (" + (landed === null ? "-" : landed.toFixed(1)) + " m)");
+}
+N.endSession();
+
 // Zweite Karte: Wege und eine komplette Bot-Partie
 R.startSolo({ size: 3, skill: 1, win: 4, map: "rounds_yard" });
 check(Game.state.mapId === "rounds_yard", "Frachthof ist wählbar");

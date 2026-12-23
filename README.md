@@ -44,6 +44,7 @@ Zwei Teams, kein Wiedereinstieg in der laufenden Runde. **Angreifer** tragen ein
 - **Allein:** Startmenü → „Einsatz gegen Bots“ (2–5 je Team, drei Bot-Stärken) – ganz ohne Netz.
 - **Mit Freunden:** Multiplayer → Spielmodus „Einsatz“; Bots füllen die Teams auf (max. 4 Menschen).
 - Karten: **Alte Gerberei** (drei Wege zwischen Mauern) und **Frachthof** (Containerhafen), wählbar neben „Einsatz gegen Bots“ und vor dem Hosten.
+- Bots kaufen und werfen auch Granaten.
 - Tot? Klick, Leertaste oder Feuer-Taste wechselt zum nächsten lebenden Mitspieler.
 
 ## Survival (Open World und Grenzland)
@@ -54,6 +55,7 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
 - **Bauen im 4-m-Raster:** Fundament, Wand, Türrahmen, Tür (nur der Besitzer öffnet sie), Dach, Bett (Neustartpunkt), Lagerfeuer, Beet.
 - **Gefahren:** Infizierte (normal, schnell, Koloss) hören Schüsse, nachts kommen Horden; geduckt wirst du später bemerkt. Blutung (Verband), Beinbruch (Schiene), Infektion (Antibiotika).
 - **Handel:** Im Waldlager (und im Grenzland zusätzlich an beiden Häfen) kauft ein Händler Rohstoffe, Felle und Essen gegen Marken und verkauft Proviant, Medizin, Munition und Treibstoff (**I** am Stand).
+- **Aufträge:** Im Lager oder am Händler nacheinander Ware abliefern (**J** oder **I**), Lohn in Marken.
 - **Versorgung:** Rehe und Wildschweine liefern Fleisch und Fell, gebraten wird am Lagerfeuer; Saatgut ergibt Möhren.
 - **Tod:** Alles bleibt als Beutesack liegen; Erfahrung und Fertigkeiten bleiben.
 

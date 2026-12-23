@@ -287,9 +287,6 @@ const SurvivalSys = {
         if (nearest.respawn < 55) nearest.respawn += 35;
         nearest.group.visible = false;
         state.inventory[nearest.kind] += nearest.amount;
-        if (state.quest && nearest.kind === state.quest.kind) {
-          state.quest.progress = Math.min(state.quest.required, state.quest.progress + nearest.amount);
-        }
         message = nearest.source + ": " + SURVIVAL_ITEMS[nearest.kind] + " +" + nearest.amount;
         changed = true;
       }
@@ -422,19 +419,32 @@ const SurvivalSys = {
         message = "Fahrzeug mit Metallteilen und Holz repariert";
         changed = true;
       }
-    } else if (action === "quest" && World.inSafeZone(pos.x, pos.z)) {
+    } else if (action === "quest" && (World.inSafeZone(pos.x, pos.z) || this.nearTrader(pos))) {
+      const say = text => {
+        if (id === this._localId()) UISys.toast(text);
+        else if (NetSys.isHost) NetSys._sendToPeer(id, { t: "note", text });
+      };
       if (!state.quest) {
-        state.quest = { kind: "herbs", required: 3, progress: 0 };
-        message = "Auftrag angenommen: Sammle 3 Heilkräuter";
+        state.quest = { index: (state.orders || 0) % ORDERS.length };
+        const order = ORDERS[state.quest.index];
+        message = "Auftrag angenommen: " + order.required + " × " + ITEM_DEFS[order.kind].name;
+        say(message);
         changed = true;
-      } else if (state.quest.progress >= state.quest.required && this.canCarry(state.inventory, "cannedFood", 2)) {
-        state.inventory.cannedFood += 2;
-        state.quest = null;
-        message = "Auftrag abgeschlossen: 2 Dosenproviant erhalten";
-        changed = true;
-      } else if (id === this._localId()) {
-        UISys.toast("Auftrag: " + SURVIVAL_ITEMS[state.quest.kind] + " "
-          + state.quest.progress + "/" + state.quest.required);
+      } else {
+        const order = ORDERS[state.quest.index];
+        const after = Object.assign({}, state.inventory);
+        after[order.kind] = (after[order.kind] || 0) - order.required;
+        if (after[order.kind] < 0) say("Auftrag: " + ITEM_DEFS[order.kind].name + " " + (state.inventory[order.kind] || 0) + "/" + order.required);
+        else if (!this.canCarry(after, "token", order.tokens, state)) say("Kein Platz für die Marken");
+        else {
+          state.inventory[order.kind] -= order.required;
+          this.give(state, "token", order.tokens);
+          state.orders = (state.orders || 0) + 1;
+          state.quest = null;
+          message = "Auftrag abgeschlossen: " + order.tokens + " Marken";
+          say(message);
+          changed = true;
+        }
       }
     }
 
@@ -798,7 +808,7 @@ const SurvivalSys = {
       const p = this.players[id];
       players[id] = { hunger: p.hunger, thirst: p.thirst, stamina: p.stamina, hp: p.hp,
         inventory: Object.assign({}, p.inventory), quest: p.quest && Object.assign({}, p.quest),
-        equip: Object.assign({}, p.equip), died: !!p.died, skills: Object.assign({}, p.skills), bleeding: p.bleeding, brokenLeg: p.brokenLeg, infection: p.infection, xp: p.xp };
+        equip: Object.assign({}, p.equip), died: !!p.died, skills: Object.assign({}, p.skills), bleeding: p.bleeding, brokenLeg: p.brokenLeg, infection: p.infection, xp: p.xp, orders: p.orders || 0 };
     }
     return {
       players,
@@ -842,9 +852,8 @@ const SurvivalSys = {
       next.brokenLeg = p.brokenLeg === true;
       next.infection = Util.clamp(+p.infection || 0, 0, 100);
       next.xp = Util.clamp(Math.floor(+p.xp || 0), 0, 1e6);
-      if (p.quest && p.quest.kind === "herbs" && Number.isInteger(p.quest.progress)) {
-        next.quest = { kind: "herbs", required: 3, progress: Util.clamp(p.quest.progress, 0, 3) };
-      }
+      next.orders = Util.clamp(Math.floor(+p.orders || 0), 0, 1e6);
+      if (p.quest) next.quest = { index: ORDERS[p.quest.index] ? p.quest.index : 0 };   // alte Stände: Heilkräuter
       players[id] = next;
     }
     this.players = players;
@@ -936,8 +945,9 @@ const SurvivalSys = {
     }
     if (questHint) {
       questHint.textContent = state.quest
-        ? "Auftrag: Heilkräuter " + state.quest.progress + "/" + state.quest.required
-        : World.inSafeZone(Player.pos.x, Player.pos.z) ? "J: Auftrag am Waldlager annehmen/abgeben" : "";
+        ? "Auftrag: " + ITEM_DEFS[ORDERS[state.quest.index].kind].name + " " + Math.min(state.inventory[ORDERS[state.quest.index].kind] || 0,
+          ORDERS[state.quest.index].required) + "/" + ORDERS[state.quest.index].required
+        : World.inSafeZone(Player.pos.x, Player.pos.z) || this.nearTrader(Player.pos) ? "J: Auftrag annehmen (oder über I)" : "";
     }
     const usage = this.inventoryUsage(state.inventory), max = this.limits(state);
     const ailments = document.getElementById("ailments");

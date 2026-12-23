@@ -75,3 +75,10 @@ const RECIPES = [
 const TRADE_SELL = { wood: 1, stone: 1, scrap: 2, cloth: 1, herbs: 2, hide: 5, rawMeat: 2, cookedMeat: 4, carrot: 2, berries: 1 };
 const TRADE_BUY = { water: [1, 4], cannedFood: [1, 8], bandage: [1, 6], splint: [1, 12], medkit: [1, 30], antibiotics: [1, 25],
   seeds: [3, 5], fuelCan: [1, 18], ammo_light: [12, 10], ammo_shell: [6, 14], ammo_rifle: [10, 18], ammo_heavy: [5, 20], packSmall: [1, 40] };
+
+/* Aufträge der Reihe nach; der Lohn liegt über dem Ankaufswert der Ware */
+const ORDERS = [
+  { kind: "herbs", required: 3, tokens: 14 }, { kind: "wood", required: 20, tokens: 28 }, { kind: "hide", required: 3, tokens: 24 },
+  { kind: "stone", required: 15, tokens: 22 }, { kind: "cookedMeat", required: 3, tokens: 22 }, { kind: "scrap", required: 8, tokens: 26 },
+  { kind: "carrot", required: 5, tokens: 20 },
+];

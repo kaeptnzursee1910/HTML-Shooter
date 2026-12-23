@@ -573,18 +573,19 @@ src += `
         && SurvivalSys.requestAction("quest"),
         "Waldlager ist ein erreichbarer, geschützter Missionspunkt");
   const questState = SurvivalSys.localState();
-  check(questState.quest && questState.quest.kind === "herbs",
-        "Auftrag sammelt Heilkräuter mit geteiltem Queststatus");
+  check(questState.quest && questState.quest.index === 0,
+        "Erster Auftrag sind Heilkräuter");
+  questState.inventory.herbs = 0;
   const questLoot = SurvivalSys.loot.find(item => item.active);
   questLoot.kind = "herbs"; questLoot.amount = 3;
   questLoot.x = Player.pos.x; questLoot.z = Player.pos.z; questLoot.y = Player.pos.y;
   questLoot.group.position.set(Player.pos.x, Player.pos.y + .55, Player.pos.z);
-  check(SurvivalSys.requestAction("loot") && questState.quest.progress === 3,
-        "Lootfortschritt erfüllt das Kräuterziel");
-  const foodBeforeQuest = questState.inventory.cannedFood;
+  check(SurvivalSys.requestAction("loot") && questState.inventory.herbs === 3,
+        "Gesammelte Kräuter liegen im Inventar");
+  const tokensBeforeQuest = questState.inventory.token || 0;
   check(SurvivalSys.requestAction("quest") && !questState.quest
-        && questState.inventory.cannedFood === foodBeforeQuest + 2,
-        "Waldlager gibt Proviant für einen abgeschlossenen Auftrag");
+        && questState.inventory.token === tokensBeforeQuest + 14 && questState.inventory.herbs === 0,
+        "Waldlager zahlt Marken für den abgelieferten Auftrag");
   World.dayTime = .25; World.updateEnv(0, Game.camera);
   const dayThreat = EnemySys.targetCount();
   World.dayTime = .75; World.updateEnv(0, Game.camera);
