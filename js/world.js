@@ -1910,14 +1910,23 @@ const World = {
       ? Util.clamp((Math.sin(shown * Math.PI * 2) + .08) / 1.08, 0, 1)
       : 1;
     this.nightLevel = 1 - daylight;
-    if (Game.sun) Game.sun.intensity = .38 + daylight * 1.72;
-    if (Game.hemi) Game.hemi.intensity = .3 + daylight * .32;
+    if (Game.sun) Game.sun.intensity = .12 + daylight * 1.98;    // Nacht richtig dunkel – dafür die Lampe
+    if (Game.hemi) Game.hemi.intensity = .17 + daylight * .45;
     const uniforms = this._skyMat && this._skyMat.uniforms;
     if (uniforms && this._daySkyColors) {
       const tint = new THREE.Color(0x14223c);
-      if (uniforms.uZenith) uniforms.uZenith.value.copy(this._daySkyColors.zenith).lerp(tint, this.nightLevel * .78);
-      if (uniforms.uHorizon) uniforms.uHorizon.value.copy(this._daySkyColors.horizon).lerp(tint, this.nightLevel * .55);
+      if (uniforms.uZenith) uniforms.uZenith.value.copy(this._daySkyColors.zenith).lerp(tint, this.nightLevel * .93);
+      if (uniforms.uHorizon) uniforms.uHorizon.value.copy(this._daySkyColors.horizon).lerp(tint, this.nightLevel * .86);
       if (uniforms.uSunColor) uniforms.uSunColor.value.copy(this._daySkyColors.sun).lerp(tint, this.nightLevel * .85);
+    }
+    if (uniforms && uniforms.uCloudTint) {                        // Wolken und Dunst dunkeln mit ab
+      if (this._envSky !== this._skyMat) {
+        this._envSky = this._skyMat;
+        this._dayCloud = uniforms.uCloudTint.value.clone();
+        this._dayFog = Game.scene && Game.scene.fog ? Game.scene.fog.color.clone() : null;
+      }
+      uniforms.uCloudTint.value.copy(this._dayCloud).multiplyScalar(1 - this.nightLevel * .85);
+      if (this._dayFog && Game.scene.fog) Game.scene.fog.color.copy(this._dayFog).multiplyScalar(1 - this.nightLevel * .82);
     }
     if (this._skyMat) this._skyMat.uniforms.uTime.value = this._envTime;
     if (this.skyGroup && cam) this.skyGroup.position.set(cam.position.x, 0, cam.position.z);

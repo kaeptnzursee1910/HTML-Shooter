@@ -33,6 +33,13 @@ const WeaponSys = {
   move: 0, shotIndex: 0, lastShotTime: 0, ejectTimer: 0,
 
   /* Laufen, Sprinten und Springen vergrößern die Streuung */
+  toggleTorch(on) {
+    if (!this.torch) return false;
+    on = on === undefined ? !this.torch.intensity : !!on;
+    this.torch.intensity = on ? 2.2 : 0;
+    AudioSys.reloadDone();
+    return on;
+  },
   spreadFactor(move, onGround, sprint, crouch) {
     const m = Math.min(1, move || 0);
     const f = 1 + .6 * m + (sprint && m > .1 ? .6 : 0) + (onGround === false ? 1.8 : 0);
@@ -54,6 +61,11 @@ const WeaponSys = {
     // Waffe als Untergruppe der Kamera
     this.gunGroup = new THREE.Group();
     camera.add(this.gunGroup);
+    // Taschenlampe: immer in der Szene, nur die Stärke wechselt (sonst würden die Shader neu gebaut)
+    this.torch = new THREE.SpotLight(0xfff1d0, 0, 60, .55, .55, 1);
+    this.torch.position.set(.25, -.2, 0);
+    this.torch.target.position.set(0, 0, -12);
+    camera.add(this.torch, this.torch.target);
 
     for (const id of Object.keys(WEAPON_DEFS)) {
       const model = this.buildModel(id);
@@ -361,6 +373,7 @@ const WeaponSys = {
       this.reserve[id] = id === "pistol" ? Infinity : 0;
     }
     this.reloading = false; this.cooldown = 0; this.recoil = 0; this.switchAnim = 0;
+    if (this.torch) this.torch.intensity = 0;
     this.shotIndex = 0; this.lastShotTime = 0; this.ejectTimer = 0; this.swingT = 0; this._survivalKey = "";
     this.zooming = false;
     this.curFov = this.camera.fov;

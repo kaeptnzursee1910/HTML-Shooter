@@ -123,6 +123,7 @@ const Main = {
       }
       const def = WeaponSys.def();
       switch (e.code) {
+        case "Digit0": if (!e.repeat) WeaponSys.toggleTorch(); break;
         case "KeyR": WeaponSys.startReload(); break;
         case "Digit1": this.switchByIndex(0); break;
         case "Digit2": this.switchByIndex(1); break;

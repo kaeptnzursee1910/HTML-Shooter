@@ -59,6 +59,7 @@ const TouchSys = {
       #tAct { right: 236px; bottom: 182px; width: 58px; height: 58px; font-size: 10px; display: none; }
       #tDrop { right: 236px; bottom: 252px; width: 52px; height: 52px; font-size: 9px; display: none; }
       #tPause { right: 16px; top: 12px; width: 44px; height: 44px; font-size: 16px; }
+      #tTorch { right: 124px; top: 12px; width: 44px; height: 44px; font-size: 9px; }
       #tUse { right: 170px; bottom: 180px; width: 58px; height: 58px; display: none; }
       #tScore { right: 70px; top: 12px; width: 44px; height: 44px; display: none; }
       #touchRotate { display: none; position: fixed; inset: 0; z-index: 30; background: rgba(5,7,10,.94); color: #fff;
@@ -85,7 +86,7 @@ const TouchSys = {
     const btn = (id, label) => { const b = mk("div", id, "tb", label); root.appendChild(b); return b; };
     this.bFire = btn("tFire", "FEUER"); this.bJump = btn("tJump", "SPRUNG"); this.bReload = btn("tReload", "R");
     this.bWeapon = btn("tWeapon", "WAFFE"); this.bAim = btn("tAim", "ZOOM"); this.bUse = btn("tUse", "AUTO");
-    this.bDuck = btn("tDuck", "DUCKEN"); this.bBag = btn("tBag", "TASCHE"); this.bBuy = btn("tBuy", "KAUF"); this.bNade = btn("tNade", "WURF"); this.bAct = btn("tAct", "AKTION"); this.bDrop = btn("tDrop", "ABLEGEN"); this.bTake = btn("tTake", "NEHMEN"); this.bPause = btn("tPause", "II"); this.bScore = btn("tScore", "≡");
+    this.bDuck = btn("tDuck", "DUCKEN"); this.bBag = btn("tBag", "TASCHE"); this.bBuy = btn("tBuy", "KAUF"); this.bNade = btn("tNade", "WURF"); this.bAct = btn("tAct", "AKTION"); this.bDrop = btn("tDrop", "ABLEGEN"); this.bTake = btn("tTake", "NEHMEN"); this.bPause = btn("tPause", "II"); this.bScore = btn("tScore", "≡"); this.bTorch = btn("tTorch", "LICHT");
     document.body.appendChild(root);
     const rot = mk("div", "touchRotate", null, "Bitte das Gerät quer halten");
     document.body.appendChild(rot);
@@ -97,6 +98,7 @@ const TouchSys = {
     this._tap(this.bDuck, () => { Game.keys.KeyX = !Game.keys.KeyX; this.bDuck.style.background = Game.keys.KeyX ? "rgba(255,210,77,.55)" : ""; });
     this._tap(this.bBuy, () => { if (RoundSys.buyOpen) RoundSys.closeBuy(); else if (RoundSys.openBuy()) this.release(); });
     this._tap(this.bNade, () => RoundSys.throwKey());
+    this._tap(this.bTorch, () => WeaponSys.toggleTorch());
     this._tap(this.bDrop, () => RoundSys.request({ a: "drop" }));
     this._hold(this.bAct, d => { Game.keys.KeyE = d; });
     this._tap(this.bBag, () => { if (InvUI.show()) { Game.state.playing = false; this.release(); } });

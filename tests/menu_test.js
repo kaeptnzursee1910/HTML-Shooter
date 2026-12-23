@@ -27,6 +27,10 @@ check(G.RoundSys.dm() && Object.keys(G.NetSys.stats).length === 4, "Team-Deathma
 click("btnRestartPause");
 check(G.RoundSys.dm() && G.Game.state.mapId === "rounds_yard", "Neustart im Deathmatch");
 click("btnMenuPause");
+const lights = () => G.WeaponSys.torch.intensity;
+check(lights() === 0 && G.WeaponSys.toggleTorch() === true && lights() > 0 && G.WeaponSys.toggleTorch() === false && lights() === 0, "Taschenlampe an und aus");
+G.WeaponSys.toggleTorch(); G.WeaponSys.reset();
+check(lights() === 0, "Neue Partie: Lampe aus");
 // Netzwerkpartie: Pausenmenü bietet keinen Neustart, der den Raum schließen würde
 G.NetSys.init(); G.NetSys.isHost = true; G.NetSys.connected = true; G.NetSys.code = "1234"; G.NetSys.startSession("ffa");
 G.UISys.showScreen("overlayPause");
