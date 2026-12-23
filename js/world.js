@@ -63,6 +63,22 @@ const World = {
     finally { Math.random = originalRandom; }
   },
 
+  /* Manches entsteht erst beim ersten Gebrauch und verbraucht dabei Zufall aus der Kartenfolge. Damit
+     derselbe Seed immer dieselbe Welt ergibt, wird vor jedem Laden auf den Stand nach dem Spielstart
+     zurückgesetzt (sonst stünde eine gespeicherte Basis plötzlich in einem Haus). */
+  _resetLazy() {
+    const caches = [this._texCache, this._geoCache, this.MAT];
+    if (!this._lazyBase) {
+      if (this._loadedOnce) this._lazyBase = { keys: caches.map(c => new Set(Object.keys(c))), road: !!this._roadMat };
+      this._loadedOnce = true;
+      return;
+    }
+    caches.forEach((cache, i) => {
+      for (const k in cache) if (!this._lazyBase.keys[i].has(k)) { if (cache[k] && cache[k].dispose) cache[k].dispose(); delete cache[k]; }
+    });
+    if (!this._lazyBase.road) this._roadMat = null;
+  },
+
   initShared() {
     this.UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
     // Renderer gibt sRGB aus → Materialfarben in den linearen Arbeitsraum umrechnen
@@ -2354,6 +2370,7 @@ const World = {
   /* Aktive Map bauen/laden – id aus World.MAPS */
   loadMap(scene, id, seed) {
     if (!this.MAT.plaster) this.initShared();   // Materialien/Geometrien einmalig
+    this._resetLazy();
     const map = this.MAPS[id] || this.MAPS.stadt;
     this.generationSeed = Number.isInteger(seed) ? seed >>> 0 : this.newSeed();
     this.currentMap = map;
