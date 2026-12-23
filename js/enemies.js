@@ -295,6 +295,7 @@ const EnemySys = {
     const parts = this.buildModel(typeId);
     const camPos = Game.camera.position;
     const sp = position || World.randomSpawnFar(camPos.x, camPos.z, 45);
+    if (!position && SurvivalSys.enabled() && SurvivalSys.litAt(sp)) { Util.disposeGroup(parts.root); return null; }   // Flutlicht hält fern
 
     parts.root.position.set(sp.x, World.heightAt(sp.x, sp.z), sp.z);
     const enemy = {

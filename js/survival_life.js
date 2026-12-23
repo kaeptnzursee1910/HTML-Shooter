@@ -1,5 +1,7 @@
 "use strict";
 
+const POWER_RADIUS = 14, LIGHT_RADIUS = 18, FUEL_SECONDS = 240, TURRET_RANGE = 16, TURRET_DAMAGE = 16, TURRET_MAX = 120;
+
 /* Survival-Leben: Wild, Lagerfeuer, Beete und Fertigkeiten (nach survival_world.js laden). */
 
 const SKILLS = {
@@ -94,6 +96,105 @@ Object.assign(SurvivalSys, {
     this.give(state, "water", n);
     tank.plantedAt = Date.now() - (full - n) * 90000;
     return "Trinkwasser +" + n;
+  },
+
+  /* ---------- Basistechnik: Erzeuger mit Treibstoff speist Lampe und Selbstschussanlage in der Nähe ---------- */
+  powered(s) {
+    return this.structures.some(g => g.type === "generator" && g.storage.fuelCan > 0 && Math.hypot(g.x - s.x, g.z - s.z) <= POWER_RADIUS);
+  },
+  /* Im Flutlicht erscheinen keine Infizierten */
+  litAt(pos) {
+    return this.structures.some(s => s.type === "lamp" && Math.hypot(s.x - pos.x, s.z - pos.z) <= LIGHT_RADIUS && this.powered(s));
+  },
+  useGenerator(id, gen) {
+    const state = this._ensurePlayer(id), have = gen.storage.fuelCan || 0;
+    if (have >= 5) return "!Der Tank ist voll (5 Kanister)";
+    if (!(state.inventory.fuelCan > 0)) return "!Du hast keinen Treibstoff (" + have + "/5 im Tank)";
+    state.inventory.fuelCan--;
+    gen.storage.fuelCan = have + 1;
+    this._baseLook(gen);
+    return "Treibstoff im Erzeuger: " + gen.storage.fuelCan + "/5";
+  },
+  useTurret(id, turret) {
+    const state = this._ensurePlayer(id), have = turret.storage.ammo_rifle || 0;
+    const n = Math.min(30, state.inventory.ammo_rifle || 0, TURRET_MAX - have);
+    if (n <= 0) return have >= TURRET_MAX ? "!Die Anlage ist voll" : "!Du hast keine Sturmgewehrmunition (" + have + " geladen)";
+    state.inventory.ammo_rifle -= n;
+    turret.storage.ammo_rifle = have + n;
+    return "Geladen: " + turret.storage.ammo_rifle + "/" + TURRET_MAX + (this.powered(turret) ? "" : " – kein Strom");
+  },
+  updateBase(dt) {
+    let changed = false;
+    for (const s of this.structures) {
+      if (s.type === "generator") {                       // verbraucht nur, wenn etwas angeschlossen ist
+        if (!(s.storage.fuelCan > 0) || !this.structures.some(o => (o.type === "lamp" || o.type === "turret") && Math.hypot(o.x - s.x, o.z - s.z) <= POWER_RADIUS)) continue;
+        s.burn = (s.burn || 0) + dt;
+        if (s.burn >= FUEL_SECONDS) { s.burn = 0; s.storage.fuelCan--; this._baseLook(s); changed = true; }
+      } else if (s.type === "turret") {
+        s.cool = Math.max(0, (s.cool || 0) - dt);
+        if (s.cool > 0 || !(s.storage.ammo_rifle > 0) || !this.powered(s)) continue;
+        const muzzle = new THREE.Vector3(s.x, s.y + 1.1, s.z), target = this._turretTarget(s, muzzle);
+        if (!target) { s.cool = .25; continue; }
+        s.cool = .6;
+        s.storage.ammo_rifle--;
+        const dir = target.clone().sub(muzzle).normalize();
+        s.head && (s.head.rotation.y = Math.atan2(-dir.x, -dir.z) - s.yaw);
+        const enemy = s.aim;
+        EnemySys.applyHit(enemy, TURRET_DAMAGE, target, false, "turret");
+        Effects.tracer(muzzle.clone().addScaledVector(dir, .5), target, 0xffd27a);
+        AudioSys.spatial(muzzle, () => AudioSys.shoot("rifle"), 140);
+        EnemySys.hear(muzzle, 40);                          // Lärm lockt an
+        if (NetSys.active && NetSys.isHost) NetSys._send({ t: "shotFx", by: "turret", wid: "rifle", o: [muzzle.x, muzzle.y, muzzle.z], d: [dir.x, dir.y, dir.z] });
+        if (!(s.storage.ammo_rifle > 0)) changed = true;
+      }
+    }
+    if (changed) { this._broadcastState(); this._savePersistentState(); }
+  },
+  _turretTarget(s, muzzle) {
+    let best = null, bd = TURRET_RANGE;
+    for (const e of EnemySys.enemies) {
+      if (e.state !== "alive" || e.def.passive) continue;
+      const at = e.group.position.clone(); at.y += 1.1 * (e.def.scale || 1);
+      const d = at.distanceTo(muzzle);
+      if (d >= bd) continue;
+      const dir = at.clone().sub(muzzle).normalize();
+      if (World.terrainHit(muzzle, dir, d) < d) continue;
+      this._turretRay.set(muzzle, dir); this._turretRay.far = d;
+      if (this._turretRay.intersectObjects(World.blockers, false).some(h => h.object.userData.structure !== s)) continue;
+      best = at; bd = d; s.aim = e;
+    }
+    return best;
+  },
+  _turretRay: new THREE.Raycaster(),
+  /* Sichtbarer Zustand: leuchtende Kontrolle am Erzeuger und an der Anlage, Lampenkopf mit Lichtkreis */
+  _baseLook(s) {
+    if (!s.head) {
+      s.head = new THREE.Group();
+      s.glow = new THREE.MeshBasicMaterial({ color: 0x333333 });
+      if (s.type === "lamp") {
+        const bulb = new THREE.Mesh(new THREE.BoxGeometry(.7, .28, .3), s.glow); s.head.position.y = 2.65; s.head.add(bulb);
+        s.pool = new THREE.Mesh(new THREE.CircleGeometry(5, 24), new THREE.MeshBasicMaterial({ color: 0xfff1b0, transparent: true, opacity: .16, depthWrite: false }));
+        s.pool.rotation.x = -Math.PI / 2; s.pool.position.y = .06; s.group.add(s.pool);
+      } else if (s.type === "turret") {
+        const body = new THREE.Mesh(new THREE.BoxGeometry(.34, .26, .5), new THREE.MeshStandardMaterial({ color: 0x3a4030, roughness: .8 }));
+        const barrel = new THREE.Mesh(new THREE.BoxGeometry(.08, .08, .55), new THREE.MeshStandardMaterial({ color: 0x1c1e1c, roughness: .6 }));
+        barrel.position.z = -.45;
+        const eye = new THREE.Mesh(new THREE.BoxGeometry(.07, .07, .03), s.glow); eye.position.set(.1, .1, -.26);
+        s.head.position.y = 1.05; s.head.add(body, barrel, eye);
+      } else {
+        const led = new THREE.Mesh(new THREE.BoxGeometry(.14, .14, .05), s.glow); led.position.set(.4, .7, .43); s.head.add(led);
+      }
+      s.group.add(s.head);
+    }
+    this._lightBase();
+  },
+  _lightBase() {
+    for (const s of this.structures) {
+      if (!s.head) continue;
+      const on = s.type === "generator" ? s.storage.fuelCan > 0 : this.powered(s);
+      s.glow.color.setHex(!on ? 0x333333 : s.type === "lamp" ? 0xfff6c8 : 0x7cff6a);
+      if (s.pool) s.pool.visible = on;
+    }
   },
 
   /* ---------- Basisverteidigung ---------- */

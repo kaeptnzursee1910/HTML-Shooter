@@ -29,6 +29,10 @@ const SURVIVAL_STRUCTURE_DEFS = {
     parts: [[1.8, .08, 1.8, 0, 0], [.12, .3, 1.6, -.55, 0], [.12, .3, 1.6, 0, 0], [.12, .3, 1.6, .55, 0]] },
   collector: { name: "Regensammler", width: 1.2, height: 1.1, depth: 1.2, color: 0x4f6f7a, hp: 80, cost: { wood: 4, cloth: 2 } },
   bed: { name: "Bett", width: 1.1, height: .5, depth: 2.1, color: 0x7b3f46, hp: 100, cost: { wood: 3, cloth: 3 } },
+  generator: { name: "Stromerzeuger", width: 1.3, height: .9, depth: .8, color: 0xb5622e, hp: 100, cost: { scrap: 6, stone: 2 } },
+  lamp: { name: "Flutlicht", width: .3, height: 2.6, depth: .3, color: 0x4a4e52, hp: 60, cost: { wood: 2, scrap: 2 } },
+  turret: { name: "Selbstschussanlage", width: .8, height: 1.15, depth: .8, color: 0x586048, hp: 90, cost: { scrap: 8, wood: 2 },
+    parts: [[.8, .2, .8, 0, 0], [.16, .92, .16, 0, 0]] },
 };
 const GRID = 4;
 
@@ -338,7 +342,8 @@ const SurvivalSys = {
     const use = action === "loot" && !this.pickupAt(pos) && this.useTarget(id, pos);
     if (use) {
       if (use.kind === "door") return this.handleAction(id, "door");
-      const msg = use.kind === "plot" ? this.usePlot(id, use.s) : use.kind === "collector" ? this.useCollector(id, use.s) : this.fish(id, pos);
+      const msg = use.kind === "plot" ? this.usePlot(id, use.s) : use.kind === "collector" ? this.useCollector(id, use.s)
+        : use.kind === "generator" ? this.useGenerator(id, use.s) : use.kind === "turret" ? this.useTurret(id, use.s) : this.fish(id, pos);
       this._notify(id, msg.replace(/^!/, ""));
       if (msg[0] === "!") return false;
       this.updateHud(); this._broadcastState(); this._savePersistentState();
@@ -625,6 +630,7 @@ const SurvivalSys = {
       record.group.add(flame);
     }
     if (record.type === "plot") this._growLook(record);
+    if (record.type === "lamp" || record.type === "turret" || record.type === "generator") this._baseLook(record);
     this._setStructureOpen(record, this._openable(record) && record.opened);
   },
 
@@ -775,7 +781,7 @@ const SurvivalSys = {
   },
   useTarget(id, pos) {
     let best = null, bd = Infinity;
-    for (const [kind, range] of [["door", 4], ["plot", 2.2], ["collector", 2.6]]) {
+    for (const [kind, range] of [["door", 4], ["plot", 2.2], ["collector", 2.6], ["generator", 2.6], ["turret", 2.6]]) {
       const s = this._nearestStructure(pos, kind);
       const d = s ? Math.hypot(s.x - pos.x, s.z - pos.z) : Infinity;
       if (d < range && d < bd) { best = { kind, s }; bd = d; }
@@ -840,9 +846,10 @@ const SurvivalSys = {
         if (existing.type !== type) continue;
         if (existing.type === "plot" && (existing.plantedAt || 0) !== (+r.plantedAt || 0)) { existing.plantedAt = +r.plantedAt || 0; this._growLook(existing); }
         if (this._openable(existing) && existing.opened !== (r.opened === true)) this._setStructureOpen(existing, r.opened === true);
-        if (existing.type === "storage" && r.storage && typeof r.storage === "object") {
+        if (["storage", "generator", "turret"].includes(existing.type) && r.storage && typeof r.storage === "object") {
           existing.storage = this._sanitizeStorage(r.storage);
         }
+        if (["lamp", "turret", "generator"].includes(existing.type)) this._baseLook(existing);
         this._updateStructureLook(existing);
         continue;
       }
@@ -855,6 +862,7 @@ const SurvivalSys = {
       this._createStructureModel(record);
       this.structures.push(record);
     }
+    for (const s of this.structures) if (s.type === "lamp" || s.type === "turret" || s.type === "generator") this._baseLook(s);
     this.scene.updateMatrixWorld(true);
   },
 
@@ -920,6 +928,7 @@ const SurvivalSys = {
     this.updateAirdrop(dt);
     this.updateLife(dt);
     this.updateTraps(dt);
+    this.updateBase(dt);
     this._flushDamage(dt);
     this.updateNodes(dt);
     for (const item of this.loot) {
@@ -1166,7 +1175,7 @@ const SurvivalSys = {
           : gate ? "K: Tor öffnen/schließen"
             : vehicle ? "O: einlagern · P: entnehmen · U: tanken · Y: reparieren"
           : this.nearTrader(Player.pos) ? "I: Handeln"
-          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : ({ door: "F: Tür öffnen/schließen", plot: "F: Beet bepflanzen/ernten", collector: "F: Wasser schöpfen", fish: "F: Angeln" })[(this.useTarget(this._localId(), pos) || {}).kind] || "I: Inventar, Crafting & Bauen";
+          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : ({ door: "F: Tür öffnen/schließen", plot: "F: Beet bepflanzen/ernten", collector: "F: Wasser schöpfen", generator: "F: Treibstoff nachfüllen", turret: "F: Sturmgewehrmunition laden", fish: "F: Angeln" })[(this.useTarget(this._localId(), pos) || {}).kind] || "I: Inventar, Crafting & Bauen";
       lootHint.textContent = this._touch() ? this._touchHint(hint) : hint;
     }
   },
