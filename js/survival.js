@@ -163,6 +163,7 @@ const SurvivalSys = {
         }
         // Fahrer aus der alten Sitzung gibt es nicht mehr, das Auto wäre sonst für immer besetzt
         if (Array.isArray(state.vehicles)) state.vehicles = state.vehicles.map(v => v && Object.assign({}, v, { driverId: null, speed: 0 }));
+        if (saved.terrain !== 2) this._settleStructures(state.structures);
         this.applyNetworkState(state);
         for (const key of Object.keys(saved.profiles || {}).slice(0, 16)) {
           const p = saved.profiles[key];
@@ -173,6 +174,21 @@ const SurvivalSys = {
       }
     } catch (error) {
       console.warn("Survival-Speicher konnte nicht geladen werden:", error);
+    }
+  },
+
+  /* Ältere Stände: Bauten auf das neue Gelände setzen – jede zusammenhängende Basis als Ganzes */
+  _settleStructures(list) {
+    if (!Array.isArray(list) || !World._openWorldZones) return;
+    const open = list.filter(r => r && [r.x, r.y, r.z].every(Number.isFinite));
+    while (open.length) {
+      const base = [open.pop()];
+      for (let i = 0; i < base.length; i++) for (let k = open.length - 1; k >= 0; k--) {
+        if (Math.hypot(open[k].x - base[i].x, open[k].z - base[i].z) <= 6) base.push(open.splice(k, 1)[0]);
+      }
+      const anchor = base.filter(r => r.type === "foundation").sort((a, b) => a.y - b.y)[0] || base.slice().sort((a, b) => a.y - b.y)[0];
+      const shift = World.heightAt(anchor.x, anchor.z) - World.oldHeightAt(anchor.x, anchor.z);
+      for (const r of base) r.y += shift;
     }
   },
 
@@ -199,6 +215,7 @@ const SurvivalSys = {
       state.players = { local: savedPlayer };
       localStorage.setItem(this._storageKey(), JSON.stringify({
         version: 2,
+        terrain: 2,                        // Geländestand mit weichen Regionsgrenzen
         state,
         profiles: this._storeProfiles(),
       }));

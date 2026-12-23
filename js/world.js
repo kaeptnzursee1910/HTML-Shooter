@@ -2168,7 +2168,7 @@ const World = {
     if (this._openWorldZones && !this._buildingOpenWorldZone) {
       const zone = this._openWorldZones.find(q =>
         x >= q.ox - q.half && x <= q.ox + q.half && z >= q.oz - q.half && z <= q.oz + q.half);
-      if (zone) return this._heightAtLocal(x - zone.ox, z - zone.oz, zone);
+      if (zone) return this._heightAtLocal(x - zone.ox, z - zone.oz, zone, true);
     }
     return this._heightAtLocal(x, z, {
       tp: this._tp,
@@ -2178,7 +2178,22 @@ const World = {
     });
   },
 
-  _heightAtLocal(x, z, terrain) {
+  /* Gelände ohne Übergangsblende: so wurden die Regionen erzeugt (und alte Spielstände gebaut) */
+  oldHeightAt(x, z) {
+    const zone = this._openWorldZones && this._openWorldZones.find(q =>
+      x >= q.ox - q.half && x <= q.ox + q.half && z >= q.oz - q.half && z <= q.oz + q.half);
+    return zone ? this._heightAtLocal(x - zone.ox, z - zone.oz, zone) : this.heightAt(x, z);
+  },
+
+  /* blend: Regionen der Open World laufen an ihren gemeinsamen Grenzen flach ineinander aus */
+  _heightAtLocal(x, z, terrain, blend) {
+    let soft = 1, softRidge = 1;
+    if (blend) {
+      const ease = (d, a, b) => { const t = Util.clamp((d - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+      const dx = Math.abs(x + terrain.ox), dz = Math.abs(z + terrain.oz);   // Abstand zu den inneren Grenzen
+      soft = ease(dx, 4, 120) * ease(dz, 4, 120);
+      softRidge = ease(dx, 20, 190) * ease(dz, 20, 190);
+    }
     const tp = terrain.tp || { amp: 1, ridgeStart: .58, ridgeAmp: 17 };
     const flatZones = terrain.flatZones || [];
     const grades = terrain.grades || [];
@@ -2196,8 +2211,8 @@ const World = {
     const rm = Util.clamp((r - tp.ridgeStart) / (1 - tp.ridgeStart), 0, 1);
     if (rm > 0) {
       const ridge = 1 - Math.abs(this._vnoise(x / 45 + 5.7, z / 45 - 3.1));
-      h += ridge * ridge * (rm * rm * (3 - 2 * rm)) * tp.ridgeAmp;
-    }
+      h = h * soft + ridge * ridge * (rm * rm * (3 - 2 * rm)) * tp.ridgeAmp * softRidge;
+    } else h *= soft;
     // Terrassen-Maske: innerhalb ebener Zonen 0, außen pro Zone geblendet
     let mask = 1;
     for (const zn of flatZones) {
@@ -2334,7 +2349,7 @@ const World = {
       return tmpC;
     };
     /* Gewicht der Seite „x > 0“: weicher Übergang von BLEND Metern beidseits der Regionsgrenze */
-    const BLEND = 38, side = d => { const t = Util.clamp(d / BLEND * .5 + .5, 0, 1); return t * t * (3 - 2 * t); };
+    const BLEND = 75, side = d => { const t = Util.clamp(d / BLEND * .5 + .5, 0, 1); return t * t * (3 - 2 * t); };
     for (let i = 0; i < pos.count; i++) {
       const h = pos.getZ(i);                       // lokale +Z = world +Y
       const wx = pos.getX(i), wz = -pos.getY(i);
@@ -2345,8 +2360,8 @@ const World = {
       const m1 = this._vnoise(wx * .021 + 31, wz * .021 - 17);          // [-1,1]
       const m2 = this._vnoise(wx * .075 - 5, wz * .075 + 9);
       let r = 0, g = 0, bl = 0, total = 0;
-      if (zones && terrainZone && (Math.abs(wx) < BLEND + 16 || Math.abs(wz) < BLEND + 16)) {
-        const fx = side(wx + this._vnoise(wx * .06 + 7, wz * .06) * 16), fz = side(wz + this._vnoise(wx * .06, wz * .06 - 3) * 16);
+      if (zones && terrainZone && (Math.abs(wx) < BLEND + 28 || Math.abs(wz) < BLEND + 28)) {
+        const fx = side(wx + this._vnoise(wx * .06 + 7, wz * .06) * 28), fz = side(wz + this._vnoise(wx * .06, wz * .06 - 3) * 28);
         for (const [sx, sz, weight] of [[-1, -1, (1 - fx) * (1 - fz)], [1, -1, fx * (1 - fz)], [-1, 1, (1 - fx) * fz], [1, 1, fx * fz]]) {
           const q = weight > 0 && zoneAt(sx * terrainZone.half, sz * terrainZone.half);
           if (!q) continue;
@@ -2596,6 +2611,7 @@ const World = {
         }
       }
       const region = new THREE.Group();
+      region.userData.region = true;
       region.position.set(zone.ox, 0, zone.oz);
       scene.add(region);
       this._buildingOpenWorldZone = true;
@@ -2616,6 +2632,7 @@ const World = {
     }
 
     for (const key of keys) this[key] = merged[key];
+    this._settleRegions(scene, zones);
     this.HALF = 400;
     this._tp = this.currentMap.terrain;
     this._palette = this.currentMap.palette;
@@ -2662,6 +2679,53 @@ const World = {
     this.safeZones.push({ x: -275, z: -235, radius: 24, name: "Waldlager" });
     this.addTrader(scene, -268, -229);
     this.addCampfire(scene, -260, -225);
+  },
+
+  /* Die Regionen wurden auf ihrem ursprünglichen Gelände erzeugt (gleiche Zufallsfolge, gleiche Plätze).
+     Jetzt wird alles auf die weich auslaufenden Höhen nachgesetzt. */
+  _settleRegions(scene, zones) {
+    const delta = (x, z) => this.heightAt(x, z) - this.oldHeightAt(x, z);
+    const anchorAt = (() => {                                  // Baumteile gemeinsam um die Höhe am Stamm verschieben
+      const cells = new Map(), key = (x, z) => Math.floor(x / 4) + ":" + Math.floor(z / 4);
+      for (const t of this.treeSpots) { const k = key(t.x, t.z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); }
+      return (x, z) => {
+        let best = null, bd = 1.6;
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const t of cells.get(key(x + i * 4, z + j * 4)) || []) {
+          const d = Math.max(Math.abs(t.x - x), Math.abs(t.z - z));
+          if (d < bd) { bd = d; best = t; }
+        }
+        return best || { x, z };
+      };
+    })();
+    const m4 = new THREE.Matrix4(), v = new THREE.Vector3();
+    scene.updateMatrixWorld(true);
+    for (const region of scene.children.filter(c => c.userData.region)) {
+      const { x: ox, z: oz } = region.position;
+      for (const child of region.children) {
+        const g = child.geometry;
+        if (child.isInstancedMesh) {
+          for (let i = 0; i < child.count; i++) {
+            child.getMatrixAt(i, m4); v.setFromMatrixPosition(m4);
+            m4.elements[13] += delta(v.x + child.position.x + ox, v.z + child.position.z + oz);
+            child.setMatrixAt(i, m4);
+          }
+          child.instanceMatrix.needsUpdate = true;
+        } else if (child.isMesh && g && child.position.x === 0 && child.position.z === 0 && g !== this.UNIT_BOX && g.attributes.position.count > 24) {
+          const p = g.attributes.position;                       // Straßenbänder: je Eckpunkt
+          for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + delta(p.getX(i) + ox, p.getZ(i) + oz));
+          p.needsUpdate = true; g.computeBoundingSphere();
+        } else {
+          const a = anchorAt(child.position.x + ox, child.position.z + oz);
+          child.position.y += delta(a.x, a.z);
+        }
+      }
+    }
+    for (const c of this.colliders) {
+      if (!Number.isFinite(c.minY)) continue;
+      const d = delta((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2);
+      c.minY += d; c.maxY += d;
+    }
+    scene.updateMatrixWorld(true);
   },
 
   /* Händlerstand: Tresen (mit Kollision), Person dahinter, Schild */

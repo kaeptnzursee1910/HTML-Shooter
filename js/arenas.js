@@ -358,10 +358,53 @@ Object.assign(World, {
     this._sign(scene, "Waldlager", -270, -243, 0);
   },
 
+  /* Kleinbewuchs einer Region – niedrig und ohne Kollision */
+  _sprig(scene, theme, x, z) {
+    const M = this.MAT, y = this.heightAt(x, z), s = Util.rand(.7, 1.3);
+    const add = (geo, mat, dx, dy, dz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x + dx, y + dy, z + dz); m.receiveShadow = true; scene.add(m); return m; };
+    const G = this._sprigGeo || (this._sprigGeo = this.withSeed(this._seedFromText("sprig"), () => ({
+      fir: new THREE.ConeGeometry(.55, 1.3, 7), leaf: new THREE.IcosahedronGeometry(.5, 0),
+      frond: new THREE.ConeGeometry(.14, 1.2, 4), pebble: new THREE.DodecahedronGeometry(.3, 0),
+    })));
+    if (theme === "alps") {                                       // Jungtannen und Geröll
+      add(G.fir, M.pine, 0, .65 * s, 0).scale.setScalar(s);
+      add(G.pebble, M.rock, Util.rand(-1.4, 1.4), .1, Util.rand(-1.4, 1.4)).scale.set(s, s * .6, s);
+    } else if (theme === "jungle") {                              // Farnwedel
+      for (let i = 0; i < 6; i++) {
+        const f = add(G.frond, i % 2 ? M.foliage : M.foliage2, Math.cos(i) * .35 * s, .45 * s, Math.sin(i) * .35 * s);
+        f.rotation.set(Math.sin(i) * .8, 0, -Math.cos(i) * .8); f.scale.setScalar(s);
+      }
+    } else if (theme === "stadt") {                               // Büsche
+      add(G.leaf, M.foliage2, 0, .35 * s, 0).scale.set(s, s * .8, s);
+      add(G.leaf, M.foliage, .45 * s, .25 * s, .3 * s).scale.setScalar(s * .7);
+    } else {                                                      // Downtown: aufgebrochene Gehwegplatten
+      for (let i = 0; i < 3; i++) {
+        const sx = x + Util.rand(-1.8, 1.8), sz = z + Util.rand(-1.8, 1.8), h = this.heightAt(sx, sz);
+        const slab = this.addBox(scene, M.rock, Util.rand(.8, 1.7), .08, Util.rand(.8, 1.7), sx, h + .02, sz, { castShadow: false });
+        slab.rotation.y = Util.rand(-.3, .3);
+      }
+    }
+  },
+
+  /* Die Themen greifen ineinander: Bewuchs der Nachbarregion wird mit dem Abstand zur Grenze dünner */
+  _dressBorders(scene) {
+    const themeAt = (x, z) => z < 0 ? (x < 0 ? "stadt" : "downtown") : (x < 0 ? "jungle" : "alps");
+    for (let i = 0; i < 2600; i++) {
+      const alongX = i % 2 === 0, t = Util.rand(-385, 385), side = Math.random() < .5 ? -1 : 1;
+      const d = 3 + Math.pow(Math.random(), 1.7) * 95;
+      const x = alongX ? t : side * d, z = alongX ? side * d : t;
+      const from = alongX ? themeAt(t, -side) : themeAt(-side, t);        // Region jenseits der Grenze
+      if (Math.abs(x) < 8 || Math.abs(z) < 8 || this.nearWater(x, z, 2) || this.heightAt(x, z) > 12) continue;
+      if (this.colliders.some(c => x > c.minX - 1 && x < c.maxX + 1 && z > c.minZ - 1 && z < c.maxZ + 1)) continue;
+      this._sprig(scene, from, x, z);
+    }
+  },
+
   _dressWild(scene) {
     this._dressRivers(scene);
     this._dressRoads(scene);
     this._dressCamp(scene);
+    this._dressBorders(scene);
   },
 });
 
@@ -421,4 +464,19 @@ Object.assign(World, {
       if (!this._buildingOpenWorldZone) this.withSeed(this._seedFromText("deko:stadt"), () => this._dressStadt(scene));
     },
   });
+}
+
+/* Open World: Die Skyline steigt von den Regionsgrenzen zur Innenstadt hin an, statt als Wand zu beginnen.
+   Nur die Optik wird gestaucht (keine neuen Objekte, Kollision und Zufallsfolge bleiben gleich). */
+{
+  const add = World.addSkyscraper;
+  World.addSkyscraper = function (scene, x, z, ...rest) {
+    const from = scene.children.length, out = add.call(this, scene, x, z, ...rest);
+    if (this._buildingOpenWorldZone && scene.userData.region) {
+      const d = Math.min(Math.abs(x + scene.position.x), Math.abs(z + scene.position.z));
+      const t = Util.clamp((d - 20) / 150, 0, 1), f = .28 + .72 * t * t * (3 - 2 * t);
+      for (const m of scene.children.slice(from)) { m.position.y *= f; m.scale.y *= f; }
+    }
+    return out;
+  };
 }
