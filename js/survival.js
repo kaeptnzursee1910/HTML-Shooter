@@ -12,10 +12,10 @@ const SURVIVAL_SOURCES = {
 };
 
 const SURVIVAL_STRUCTURE_DEFS = {
-  wall: { width: 3.2, height: 1.8, depth: .28, color: 0x71624d, slots: 0 },
-  bench: { width: 2.2, height: .9, depth: 1.2, color: 0x8c6842, slots: 0 },
-  storage: { width: 1.25, height: 1.2, depth: 1.25, color: 0x987044, slots: 12 },
-  gate: { width: 3.8, height: 2.1, depth: .3, color: 0x656d6a, slots: 0 },
+  wall: { name: "Schutzwand", width: 3.2, height: 1.8, depth: .28, color: 0x71624d, slots: 0, refund: { wood: 4, scrap: 2 } },
+  bench: { name: "Werkbank", width: 2.2, height: .9, depth: 1.2, color: 0x8c6842, slots: 0, refund: { wood: 6, scrap: 2 } },
+  storage: { name: "Lagerkiste", width: 1.25, height: 1.2, depth: 1.25, color: 0x987044, slots: 12, refund: { wood: 4, scrap: 1 } },
+  gate: { name: "Tor", width: 3.8, height: 2.1, depth: .3, color: 0x656d6a, slots: 0, refund: { wood: 5, scrap: 2 } },
   /* Rasterbau (4 m). parts: [Breite, Höhe, Tiefe, x, y] relativ zum Bauteil */
   foundation: { name: "Fundament", width: 4, height: .3, depth: 4, color: 0x8a8578, hp: 300, grid: "cell", cost: { wood: 4, stone: 2 } },
   housewall: { name: "Hauswand", width: 4, height: 2.7, depth: .22, color: 0x9a7346, hp: 200, grid: "edge", cost: { wood: 4 } },
@@ -331,13 +331,14 @@ const SurvivalSys = {
     }
     const allowed = ["loot", "eat", "drink", "bandage", "medkit", "filter", "build",
       "buildStation", "buildStorage", "buildGate", "toggleGate", "door", "storageStore", "storageTake",
-      "vehicleStore", "vehicleTake", "vehicleRefuel", "vehicleRepair", "repair", "quest", "mission", "dismantle"];
-    if (!allowed.includes(action)) return false;
+      "vehicleStore", "vehicleTake", "vehicleRefuel", "vehicleRepair", "repair", "quest", "mission"];
+    const scrapId = typeof action === "string" && /^dismantle:([\w-]{1,80})$/.exec(action);
+    if (!scrapId && !allowed.includes(action)) return false;
     const pos = this._positionFor(id);
     if (!pos) return false;
     const state = this._ensurePlayer(id);
-    if (action === "dismantle") {
-      const msg = this.dismantle(id);
+    if (scrapId) {
+      const msg = this.dismantle(id, scrapId[1]);
       if (!msg) return false;
       this._notify(id, msg.replace(/^!/, ""));
       if (msg[0] === "!") return false;
@@ -604,7 +605,7 @@ const SurvivalSys = {
     }
     const record = {
       id: type + "-" + id + "-" + (++this._structureCounter), type, x, y, z, yaw,
-      hp: 100, opened: false, storage: {}, collider,
+      hp: 100, opened: false, storage: {}, collider, owner: this._ownerKey(id),
       minimapRect: { x, z, w: def.width, d: def.depth, c: "#a18a69" },
     };
     this._createStructureModel(record);
@@ -816,15 +817,12 @@ const SurvivalSys = {
     if (n >= 0) World.minimapRects.splice(n, 1);
   },
 
-  /* Das Bauteil, das "Abreißen" treffen würde: das nächste in Reichweite */
-  dismantleTarget(pos) {
-    let best = null, bd = 3.2 * 3.2;
-    for (const s of this.structures) {
-      const d = (s.x - pos.x) ** 2 + (s.z - pos.z) ** 2;
-      if (d < bd && Math.abs((pos.y || 0) - s.y) < 3.2) { best = s; bd = d; }
-    }
-    return best;
+  /* Was sich gerade abreißen ließe: Teile in Reichweite, auf denen nichts steht, das nächste zuerst */
+  dismantleTargets(pos) {
+    const d = s => Math.hypot(s.x - pos.x, s.z - pos.z);
+    return this.structures.filter(s => this._reachable(s, pos) && !this._carries(s)).sort((a, b) => d(a) - d(b));
   },
+  _reachable(s, pos) { return Math.hypot(s.x - pos.x, s.z - pos.z) < 3.2 && Math.abs((pos.y || 0) - s.y) < 3.5; },
   /* Trägt das Teil noch etwas? */
   _carries(record) {
     const near = (o, r) => Math.abs(o.x - record.x) <= r && Math.abs(o.z - record.z) <= r;
@@ -836,15 +834,16 @@ const SurvivalSys = {
       && !others.some(o => (o.type === "doorframe" || o.type === "housewall") && Math.hypot(roof.x - o.x, roof.z - o.z) <= GRID / 2 + .1));
   },
   /* Eigenes Bauteil abbauen: halbes Material zurück, Inhalt und Übriges als Beutesack */
-  dismantle(id) {
-    const pos = this._positionFor(id), record = pos && this.dismantleTarget(pos);
-    if (!record) return "!Kein Bauteil in Reichweite";
+  dismantle(id, target) {
+    const pos = this._positionFor(id), record = this.structures.find(s => s.id === target);
+    if (!pos || !record || !this._reachable(record, pos)) return "!Kein Bauteil in Reichweite";
     const def = SURVIVAL_STRUCTURE_DEFS[record.type];
     if (record.owner !== this._ownerKey(id)) return "!Das hat jemand anderes gebaut";
     if (this._carries(record)) return "!Darauf steht noch etwas – erst das abbauen";
     const state = this._ensurePlayer(id), spill = Object.assign({}, record.storage);
-    for (const kind in def.cost || {}) {
-      let n = Math.floor(def.cost[kind] / 2);
+    const cost = def.cost || def.refund || {};
+    for (const kind in cost) {
+      let n = Math.floor(cost[kind] / 2);
       while (n > 0 && this.canCarry(state.inventory, kind, 1, state)) { this.give(state, kind, 1); n--; }
       if (n) spill[kind] = (spill[kind] || 0) + n;
     }
@@ -897,7 +896,7 @@ const SurvivalSys = {
         if (existing.type === "plot" && (existing.plantedAt || 0) !== (+r.plantedAt || 0)) { existing.plantedAt = +r.plantedAt || 0; this._growLook(existing); }
         if (this._openable(existing) && existing.opened !== (r.opened === true)) this._setStructureOpen(existing, r.opened === true);
         if (["storage", "generator", "turret"].includes(existing.type) && r.storage && typeof r.storage === "object") {
-          existing.storage = this._sanitizeStorage(r.storage);
+          existing.storage = this._sanitizeStorage(r.storage, type);
         }
         if (["lamp", "turret", "generator"].includes(existing.type)) this._baseLook(existing);
         this._updateStructureLook(existing);
@@ -906,7 +905,7 @@ const SurvivalSys = {
       const record = { id: r.id, x: r.x, y: r.y, z: r.z, yaw: r.yaw,
         type, opened: r.opened === true, owner: typeof r.owner === "string" ? r.owner.slice(0, 64) : "host",
         hp: Number.isFinite(r.hp) ? Util.clamp(r.hp, 1, 100) : 100,
-        storage: this._sanitizeStorage(r.storage || {}), plantedAt: Util.clamp(+r.plantedAt || 0, 0, Date.now()),
+        storage: this._sanitizeStorage(r.storage || {}, type), plantedAt: Util.clamp(+r.plantedAt || 0, 0, Date.now()),
         minimapRect: { x: r.x, z: r.z, w: SURVIVAL_STRUCTURE_DEFS[type].width,
           d: SURVIVAL_STRUCTURE_DEFS[type].depth, c: "#a18a69" } };
       this._createStructureModel(record);
@@ -921,13 +920,14 @@ const SurvivalSys = {
     record.mesh.material.color.setHex(def.color).multiplyScalar(.45 + .55 * record.hp / 100);
   },
 
-  _sanitizeStorage(storage) {
+  _sanitizeStorage(storage, type) {
     const safe = {};
     for (const kind of Object.keys(ITEM_DEFS)) {
       const amount = storage[kind];
       if (Number.isInteger(amount) && amount > 0) safe[kind] = Math.min(amount, 999);
     }
-    if (Object.values(safe).reduce((slots, amount) => slots + Math.ceil(amount / this.STACK_SIZE), 0)
+    // Fächergrenze gilt nur für die Kiste; Anlage und Erzeuger haben eigene Obergrenzen
+    if (type === "storage" && Object.values(safe).reduce((slots, amount) => slots + Math.ceil(amount / this.STACK_SIZE), 0)
         > SURVIVAL_STRUCTURE_DEFS.storage.slots) return {};
     return safe;
   },

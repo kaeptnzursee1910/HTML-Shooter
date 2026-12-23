@@ -1044,7 +1044,7 @@ const WeaponSys = {
     model.visible = !scoped;
     this._showMods(model, this.survival() ? SurvivalSys.modsOf(SurvivalSys._localId(), this.current) : []);
     if (this.zooming && !def.zoomFov && !def.aimFov) this.zooming = false;     // Visier abgenommen oder Waffe gewechselt
-    const aiming = this.zooming && !!def.aimFov && !this.reloading && this.switchAnim <= 0 && !Game.state.sprinting;
+    const aiming = this.zooming && !!def.aimFov && !(typeof VehicleSys !== "undefined" && (VehicleSys.driving || VehicleSys.riding)) && !this.reloading && this.switchAnim <= 0 && !Game.state.sprinting;
     this.aiming = aiming;
 
     // Zielansicht: Visier genau auf die Blickachse, ohne Wippen

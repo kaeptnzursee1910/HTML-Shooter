@@ -507,6 +507,8 @@ const Main = {
       EnemySys.update(dt, Game.camera.position);
       if (Game.state.dead) VehicleSys.update(dt, { x: 0, z: 0 }, false);
     }
+    // Rotpunkt nur, solange man wirklich zielt (nicht tot, pausiert, im Inventar oder am Steuer)
+    if (!Game.state.playing || Game.state.dead || InvUI.open || VehicleSys.driving || VehicleSys.riding) WeaponSys._setDot(false);
     if (typeof TouchSys !== "undefined") TouchSys.update();
     MapUI.update(dt);
     ChatSys.update();

@@ -15,6 +15,7 @@ for (let r = 70; r < 240 && !spot; r += 12) for (let a = 0; a < 6.3 && !spot; a 
 }
 check(!!spot, "freier Bauplatz gefunden");
 const put = (x, z, y) => Player.pos.set(x, y === undefined ? World.heightAt(x, z) : y, z);
+const scrapIt = (rec) => S.handleAction(id, "dismantle:" + rec.id);
 const count = k => me().inventory[k] || 0;
 const build = (type, x, z) => { put(x, z + 2.6); G.Game.state.yaw = 0; const ok = S.handleAction(id, "build:" + type); return ok ? S.structures[S.structures.length - 1] : null; };
 Object.assign(me().inventory, { scrap: 6, wood: 6, stone: 2 });
@@ -24,15 +25,15 @@ check(!!gen, "Stromerzeuger gebaut");
 gen.storage.fuelCan = 3;
 const scrap = count("scrap"), stone = count("stone");
 put(gen.x, gen.z + 1.5);
-check(S.handleAction(id, "dismantle") && !S.structures.length, "abgerissen");
+check(scrapIt(gen) && !S.structures.length, "abgerissen");
 check(count("scrap") === scrap + 3 && count("stone") === stone + 1, "halbes Material zurück");
 check(S.bags.length === 1 && S.bags[0].items.fuelCan === 3, "Treibstoff liegt als Beutesack da");
-check(!S.handleAction(id, "dismantle"), "ohne Bauteil passiert nichts");
+check(!scrapIt(gen), "ohne Bauteil passiert nichts");
 
 const other = build("generator", spot.x, spot.z) || (Object.assign(me().inventory, { scrap: 6, stone: 2 }), build("generator", spot.x, spot.z));
 other.owner = "fremd";
 put(other.x, other.z + 1.5);
-check(!S.handleAction(id, "dismantle") && S.structures.includes(other), "Fremdes bleibt stehen");
+check(!scrapIt(other) && S.structures.includes(other), "Fremdes bleibt stehen");
 
 other.storage.fuelCan = 2;
 const before = S.bags.length;
@@ -48,8 +49,50 @@ check(!!base && !!wall && wall.y > base.y, "Fundament mit Wand darauf");
 put(base.x, base.z, base.y + .3);
 check(S._carries(base), "Fundament trägt die Wand");
 check(!S._carries(wall), "die Wand trägt noch nichts");
-put(wall.x, wall.z + .5, wall.y);
-check(S.handleAction(id, "dismantle") && !S.structures.includes(wall), "erst die Wand");
-put(base.x, base.z, base.y + .3);
-check(S.handleAction(id, "dismantle") && !S.structures.length, "dann das Fundament");
+/* Ganzes Haus: Türrahmen, Tür und Dach dazu, dann alles wieder abbauen */
+const face = (dx, dz, yaw) => { put(base.x + dx, base.z + dz, base.y + .3); G.Game.state.yaw = yaw; };
+const add = type => { Object.assign(me().inventory, { wood: 6, scrap: 6, stone: 6 }); return S.handleAction(id, "build:" + type); };
+face(0, 0, Math.PI); add("doorframe"); add("door");
+face(0, 0, Math.PI / 2); add("housewall");
+face(0, 0, -Math.PI / 2); add("housewall");
+face(0, 2.6, 0); add("roof");
+const types = S.structures.map(s => s.type).sort().join();
+check(types === "door,doorframe,foundation,housewall,housewall,housewall,roof", "Haus steht (" + types + ")");
+face(0, 0, 0);
+const listed = S.dismantleTargets(Player.pos).map(s => s.type);
+check(listed.includes("roof") && listed.includes("door") && !listed.includes("foundation") && !listed.includes("doorframe"), "Dach und Tür wählbar, Tragendes nicht (" + listed.join() + ")");
+for (let round = 0; round < 12 && S.structures.length; round++) {
+  const next = S.structures.find(s => !S._carries(s));
+  put(next.x, next.z + .6, base.y + .3);
+  Object.assign(me(), { inventory: Object.assign(me().inventory, { wood: 0, scrap: 0, stone: 0 }) });
+  if (!scrapIt(next)) break;
+}
+check(!S.structures.length, "Haus vollständig abgebaut (" + S.structures.map(s => s.type).join() + ")");
+
+/* Kiste, Werkbank, Tor und Schutzwand: eigener Besitz, auch nach Speichern und Laden */
+for (const [action, type] of [["buildStorage", "storage"], ["buildStation", "bench"], ["buildGate", "gate"], ["build", "wall"]]) {
+  for (const reload of [false, true]) {
+    Object.assign(me().inventory, { wood: 6, scrap: 2 });
+    put(spot.x - 16, spot.z); G.Game.state.yaw = 0;
+    const built = S.handleAction(id, action) && S.structures[S.structures.length - 1];
+    if (!built || built.type !== type) { check(false, type + " gebaut"); continue; }
+    if (type === "storage") built.storage = { wood: 72 };
+    if (reload) { const data = JSON.parse(JSON.stringify(S.networkState().structures)); S._syncStructures([]); S._syncStructures(data); }
+    const rec = S.structures.find(s => s.id === built.id), had = count("wood"), bags = S.bags.length;
+    put(rec.x, rec.z + 1.6);
+    check(!!rec && scrapIt(rec) && !S.structures.length && count("wood") > had, type + (reload ? " nach Laden" : "") + " abgerissen, Holz zurück");
+    if (type === "storage") check(S.bags.length === bags + 1 && S.bags[bags].items.wood === 72, "voller Kisteninhalt als Beutesack");
+    me().inventory.wood = 0; me().inventory.scrap = 0;
+  }
+}
+
+/* Volle Anlage übersteht Speichern und Abgleich */
+Object.assign(me().inventory, { wood: 6, scrap: 10 });
+const gun = build("turret", spot.x, spot.z);
+gun.storage.ammo_rifle = 120;
+const saved = JSON.parse(JSON.stringify(S.networkState().structures));
+S._syncStructures(saved);
+check(S.structures.find(s => s.type === "turret").storage.ammo_rifle === 120, "Abgleich behält 120 Schuss");
+S._syncStructures([]); S._syncStructures(saved);
+check(S.structures.find(s => s.type === "turret").storage.ammo_rifle === 120, "Laden behält 120 Schuss");
 done("DISMANTLE");
