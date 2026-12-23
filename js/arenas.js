@@ -188,3 +188,93 @@ for (const [id, baseId, name, build, cover] of [
     cover, build,
   });
 }
+
+/* ---------- Rundenkarten einkleiden ----------
+   Nur Optik: Boden, Kulisse außerhalb der Mauern und Aufbauten über Kopfhöhe.
+   Kollider, Deckung und Laufwege bleiben, wie sie sind. */
+Object.assign(World, {
+  _deco(scene, mat, w, h, d, x, y, z) { return this.addBox(scene, mat, w, h, d, x, y, z, { castShadow: y > 3 }); },
+
+  /* Großer Zielort-Buchstabe aus Klötzen an der Ostmauer */
+  _siteLetter(scene, letter, z, mat) {
+    const rows = letter === "A" ? ["01110", "10001", "10001", "11111", "10001", "10001", "10001"]
+      : ["11110", "10001", "10001", "11110", "10001", "10001", "11110"];
+    const s = .5;
+    this._deco(scene, this.MAT.metalDark, .1, 4.3, 3.3, 60.45, 2.55, z);
+    rows.forEach((row, r) => { for (let c = 0; c < 5; c++) if (row[c] === "1") this._deco(scene, mat, .1, s, s, 60.35, 4.05 - r * s, z - 1 + c * s); });
+  },
+
+  /* Reihe von Bauten jenseits der Mauer */
+  _skyline(minH, maxH, fn) {
+    for (let x = -58; x <= 58; x += 13) for (const s of [-1, 1]) fn(x, s * 53, 10, 6, Util.rand(minH, maxH));
+    for (let z = -40; z <= 40; z += 13) for (const s of [-1, 1]) fn(s * 68, z, 6, 10, Util.rand(minH, maxH));
+  },
+
+  _dressDepot(scene) {
+    const M = this.MAT;
+    this._pave(scene, 0, 0, 121, 91, 0x8d8177, "brick", 6);                     // Kopfsteinpflaster
+    for (const z of [-31, 0, 31]) this._pave(scene, 0, z, 104, 9, 0x6f655c, "brick", 4, .03);
+    this._skyline(6, 11, (x, z, w, d, h) => {                                   // Gerberhäuser mit Satteldach
+      this._deco(scene, Math.random() < .5 ? M.brick : M.plaster2, w, h, d, x, h / 2, z);
+      this._deco(scene, M.roofRed, w + .6, .7, d + .6, x, h + .35, z);
+      this._deco(scene, M.roofRed, w * .7, .7, d * .7, x, h + 1.05, z);
+      for (let y = 3; y < h - 1; y += 3) this._deco(scene, M.glass, w + .1, 1, d + .1, x, y, z);
+    });
+    for (const [x, z] of [[66, 36], [56, -54], [-30, 54]]) {                     // Schornsteine
+      this._deco(scene, M.brick, 2.6, 22, 2.6, x, 11, z);
+      this._deco(scene, M.metalDark, 3.1, .8, 3.1, x, 22.4, z);
+    }
+    // Leinen mit Häuten über dem Lagerhof (über Kopfhöhe)
+    for (let x = 34; x <= 50; x += 8) {
+      this._deco(scene, M.woodDark, .12, .12, 20, x, 5.4, -30);
+      for (let z = -38; z <= -22; z += 4) this._deco(scene, M.wood, .08, 1.5, 1.6, x, 4.55, z);
+    }
+    this._siteLetter(scene, "A", -30, M.containerR); this._siteLetter(scene, "B", 30, M.containerB);
+  },
+
+  _dressYard(scene) {
+    const M = this.MAT, colors = [M.containerR, M.containerB, M.containerG, M.containerO];
+    this._pave(scene, 0, 0, 121, 91, 0x66696c, "concrete", 6);                  // Asphalt mit Fahrspuren
+    for (const z of [-31, 31]) for (const off of [-5, 5]) this._pave(scene, 0, z + off, 100, .22, 0xd9b23c, null, 1, .035);
+    for (let x = -36; x <= 36; x += 6) this._pave(scene, x, 0, 3, .22, 0xe6e6e6, null, 1, .035);
+    this._skyline(3, 9, (x, z, w, d) => {                                       // gestapelte Container
+      for (let level = 0, n = 1 + Math.floor(Math.random() * 3); level < n; level++) {
+        this._deco(scene, colors[Math.floor(Math.random() * 4)], w, 2.6, d, x + Util.rand(-.6, .6), 1.3 + level * 2.65, z);
+      }
+    });
+    for (const [z, mat] of [[-30, M.containerO], [30, M.containerB]]) {           // Portalkräne über den Zielorten
+      for (const x of [34, 66]) this._deco(scene, mat, .9, 14, .9, x, 7, z + (z < 0 ? -20 : 20));
+      for (const x of [34, 66]) this._deco(scene, mat, .7, .7, 22, x, 13.6, z + (z < 0 ? -10 : 10));
+      this._deco(scene, mat, 33, 1.1, 1.1, 50, 13.6, z);
+      this._deco(scene, M.metalDark, .1, 5, .1, 42, 10.6, z);
+      this._deco(scene, M.metal, 2.2, .4, 1.4, 42, 8, z);
+    }
+    this._siteLetter(scene, "A", -30, M.containerR); this._siteLetter(scene, "B", 30, M.containerG);
+  },
+
+  _dressQuarry(scene) {
+    const M = this.MAT;
+    this._pave(scene, 0, 0, 121, 91, 0xa4957a, "rock", 11, .03);                // Schotter
+    for (const z of [-30, 30]) this._pave(scene, 4, z, 96, 7, 0x8a7c64, "rock", 6, .04);
+    this._skyline(5, 9, (x, z, w, d, h) => {                                    // Abbauwände in Stufen
+      const out = v => v + Math.sign(v) * 4;
+      this._deco(scene, M.rock, w + 4, h, d + 1, x, h / 2, z);
+      if (Math.abs(z) > 50) this._deco(scene, M.rock, w + 3, h * .8, d, x + 3, h + h * .4, out(z));
+      else this._deco(scene, M.rock, w, h * .8, d + 3, out(x), h + h * .4, z + 3);
+    });
+    // Förderband vom Brecher nach draußen
+    for (let i = 0; i < 9; i++) this._deco(scene, M.metalDark, 3.4, .35, 1.6, 40 + i * 3, 6 + i * .55, -36 - i * 1.2);
+    for (const [x, z] of [[46, -38], [58, -43]]) this._deco(scene, M.metal, .3, 7, .3, x, 3.5, z - 3.4);
+    this._siteLetter(scene, "A", -28, M.containerR); this._siteLetter(scene, "B", 29, M.containerB);
+  },
+});
+
+for (const [id, dress] of [["rounds_depot", World._dressDepot], ["rounds_yard", World._dressYard], ["rounds_quarry", World._dressQuarry]]) {
+  const build = World.MAPS[id].build;
+  World.MAPS[id] = Object.assign({}, World.MAPS[id], {
+    build(scene) {
+      build.call(this, scene);
+      this.withSeed(this._seedFromText("deko:" + id), () => dress.call(this, scene));   // eigene Folge: Spielwelt unverändert
+    },
+  });
+}
