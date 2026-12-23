@@ -30,4 +30,27 @@ check(!S.weaponDef(id, "pistol").quiet && JSON.stringify(S.weaponDef(id, "pistol
 const copy = S._sanitizePlayer(Object.assign({}, p, { mods: { pistol: { muzzle: "extMag", sight: "sight" }, boese: { sight: "sight" }, axe: { sight: "sight" } } }));
 check(JSON.stringify(copy.mods) === '{"pistol":{"sight":"sight"}}', "ungültige Verweise fallen beim Laden weg");
 check(G.RECIPES === undefined || ["sight", "suppressor", "extMag"].every(k => G.RECIPES.some(r => r.id === k)), "herstellbar");
+/* Schuss eines Gasts auf einen Infizierten (Host-Weg): der Schalldämpfer gilt auch hier */
+const { NetSys, EnemySys, World } = G;
+p.inventory.suppressor = 1; p.mods = {};
+const gp = S._ensurePlayer("gast");
+Object.assign(gp.inventory, { w_pistol: 1, suppressor: 1 }); gp.mods = { pistol: { muzzle: "suppressor" } };
+Object.assign(NetSys, { active: true, isHost: true, connected: true, matchMode: "coop", peerId: id, stats: {} });
+EnemySys.enemies.slice().forEach(e => EnemySys.removeEnemy(e));
+const at = G.Player.pos.clone(); at.x += 30;
+const zed = EnemySys.spawn("infected", { x: at.x, z: at.z - 6 });
+G.Game.scene.updateMatrixWorld(true);
+const o = [at.x, zed.group.position.y + 1, at.z];
+let dealt = 0; const hit = EnemySys.applyHit; EnemySys.applyHit = (e, dmg) => { dealt = dmg; };
+const hitTest = EnemySys.hitTest; EnemySys.hitTest = () => ({ enemy: zed, distance: 6, head: false, point: zed.group.position.clone() });
+G.Game.state.started = true; NetSys._frozen = () => false; NetSys._sameTeam = () => false; NetSys._protected = () => false; NetSys.botHit = () => {};
+NetSys._ray = { set() {}, intersectObjects: () => [] };
+let quiet = null; NetSys._shotVisuals = (from, wid, o, d, q) => { quiet = q; };
+NetSys._onRemoteShot({ from: "gast", wid: "pistol", o, d: [0, 0, -1] });
+check(dealt === 31 && quiet === true, "Gast mit Schalldämpfer: " + dealt + " Schaden am Infizierten, leise");
+EnemySys.applyHit = hit;
+const hp = zed.hp;
+NetSys._onRemoteShot({ from: "gast", wid: "pistol", o, d: [0, 0, -1] });
+check(zed.hp === hp - 31, "echter Treffer zieht Leben ab (" + hp + " → " + zed.hp + ")");
+EnemySys.hitTest = hitTest;
 done("MODS");

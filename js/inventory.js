@@ -316,7 +316,14 @@ Object.assign(SurvivalSys, {
     const m = MISSIONS[state.mission];
     if (!m || !m.find || !this.zone || state.inventory[m.find] > 0 || state.hp <= 0) return false;
     if (Math.hypot(pos.x - this.zone.x, pos.z - this.zone.z) > MISSION_FIND_RADIUS) return false;
-    if (!this.canCarry(state.inventory, m.find, 1, state)) return false;
+    if (!this.canCarry(state.inventory, m.find, 1, state)) {
+      if (!(Date.now() - (state.fullNote || 0) < 8000)) {          // höchstens alle 8 s erinnern
+        state.fullNote = Date.now();
+        const full = "Inventar voll: Platz schaffen für " + ITEM_DEFS[m.find].name;
+        if (id === this._localId()) UISys.toast(full); else NetSys._sendToPeer(id, { t: "note", text: full });
+      }
+      return false;
+    }
     this.give(state, m.find, 1);
     const text = "Gefunden: " + ITEM_DEFS[m.find].name + " – zurück zum Händler";
     if (id === this._localId()) UISys.toast(text); else NetSys._sendToPeer(id, { t: "note", text });

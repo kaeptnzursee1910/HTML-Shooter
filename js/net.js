@@ -1900,11 +1900,11 @@ const NetSys = {
      Nur wenn nichts dazwischenkommt und der Schütze trifft, entsteht Schaden. */
   _onRemoteShot(m) {
     if (!Array.isArray(m.o) || !Array.isArray(m.d) || ![...m.o, ...m.d].every(Number.isFinite)) return;
-    const def = WEAPON_DEFS[m.wid] || WEAPON_DEFS.pistol;
+    const def = SurvivalSys.weaponDef(m.from, m.wid) || WEAPON_DEFS.pistol;
     const o = new THREE.Vector3(m.o[0], m.o[1], m.o[2]);
     const d = new THREE.Vector3(m.d[0], m.d[1], m.d[2]).normalize();
     if (d.lengthSq() < .5) return;
-    this._shotVisuals(m.from, m.wid, o, d);
+    this._shotVisuals(m.from, m.wid, o, d, !!def.quiet);
     if (!Game.state.started || this._frozen()) return;
     if (this._sameTeam(m.from, this.peerId) || this._protected(this.peerId)) return;
 
@@ -1915,7 +1915,8 @@ const NetSys = {
         this._ray.set(o, d); this._ray.far = botHit.distance;
         const blockers = this._ray.intersectObjects(VehicleSys.targetsFor(m.from), false);
         if (!blockers.length || blockers[0].distance >= botHit.distance) {
-          EnemySys.applyHit(botHit, m.from, def.dmg * (botHit.head ? 2 : 1) * (def.melee ? SurvivalSys.meleeBonus(m.from) : 1));
+          EnemySys.applyHit(botHit.enemy, Math.round(def.dmg * (botHit.head ? 2 : 1) * (def.melee ? SurvivalSys.meleeBonus(m.from) : 1)),
+            botHit.point, botHit.head, m.from);
           this.botHit(m.from, botHit.head);
           return;
         }

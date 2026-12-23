@@ -233,7 +233,12 @@ Object.assign(SurvivalSys, {
     this._hordeTimer -= dt;
     if (this._hordeTimer > 0) return;
     this._hordeTimer = 100;
-    const at = World.randomSpawnFar(Player.pos.x, Player.pos.z, 30);
+    let at = null;                                        // nicht im Flutlicht
+    for (let i = 0; i < 8 && !at; i++) {
+      const p = World.randomSpawnFar(Player.pos.x, Player.pos.z, 30);
+      if (!this.litAt(p)) at = p;
+    }
+    if (!at) return;
     if (World.inSafeZone(Player.pos.x, Player.pos.z) || EnemySys.enemies.length > 18) return;
     for (let i = 0; i < 6; i++) {
       const e = EnemySys.spawn(i === 0 ? "brute" : i < 3 ? "runner" : "infected", { x: at.x + (i % 3) * 1.5, z: at.z + Math.floor(i / 3) * 1.5 });

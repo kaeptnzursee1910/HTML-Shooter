@@ -3,9 +3,9 @@
 const { makeInstance, check, done } = require("./harness");
 const G = makeInstance("Blick");
 const { Main, NetSys, World, Game } = G;
-for (const map of ["tdm_city", "tdm_downtown", "tdm_jungle", "tdm_alps"]) {
+for (const map of ["tdm_city", "tdm_downtown", "tdm_jungle", "tdm_alps", "rounds_depot", "rounds_yard", "rounds_quarry"]) {
   Main.selectMap(map, 123456);
-  NetSys.peerId = "a"; NetSys.matchMode = "tdm";
+  NetSys.peerId = "a"; NetSys.matchMode = map.startsWith("rounds") ? "rounds" : "tdm";
   for (const team of ["red", "blue"]) {
     NetSys.stats = { a: { team } };
     const p = NetSys._findTeamSpawn("a", []);

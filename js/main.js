@@ -480,7 +480,7 @@ const Main = {
       WeaponSys.update(dt, Player.pos, moveAmount);
       AudioSys.setListener(Player.pos);
 
-      EnemySys.updatePods(dt);                               // Sporenkapseln fliegen auch beim Gast
+      EnemySys.updatePods(dt); SurvivalSys.updateLamp();                               // Sporenkapseln fliegen auch beim Gast
 
       // Singleplayer-Bots; kooperative Bots werden host-seitig unten simuliert.
       if (Game.state.mode !== "mp") EnemySys.update(dt, Game.camera.position);

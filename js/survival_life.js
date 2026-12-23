@@ -1,6 +1,6 @@
 "use strict";
 
-const POWER_RADIUS = 14, LIGHT_RADIUS = 18, FUEL_SECONDS = 240, TURRET_RANGE = 16, TURRET_DAMAGE = 16, TURRET_MAX = 120;
+const POWER_RADIUS = 14, LIGHT_RADIUS = 40, FUEL_SECONDS = 240, TURRET_RANGE = 16, TURRET_DAMAGE = 16, TURRET_MAX = 120;
 
 /* Survival-Leben: Wild, Lagerfeuer, Beete und Fertigkeiten (nach survival_world.js laden). */
 
@@ -102,7 +102,21 @@ Object.assign(SurvivalSys, {
   powered(s) {
     return this.structures.some(g => g.type === "generator" && g.storage.fuelCan > 0 && Math.hypot(g.x - s.x, g.z - s.z) <= POWER_RADIUS);
   },
-  /* Im Flutlicht erscheinen keine Infizierten */
+  /* Ein echtes Licht wandert zum nächsten brennenden Flutlicht (feste Anzahl Lichter, sonst neue Shader) */
+  updateLamp() {
+    if (!this.scene) return;
+    if (!this._lampLight) this._lampLight = new THREE.PointLight(0xfff1b0, 0, 26, 1.2);
+    if (this._lampLight.parent !== this.scene) this.scene.add(this._lampLight);
+    let best = null, bd = 90 * 90;
+    if (this.enabled()) for (const s of this.structures) {
+      if (s.type !== "lamp" || !this.powered(s)) continue;
+      const d = (s.x - Player.pos.x) ** 2 + (s.z - Player.pos.z) ** 2;
+      if (d < bd) { bd = d; best = s; }
+    }
+    this._lampLight.intensity = best ? 2.4 * (.25 + .75 * (World.nightLevel || 0)) : 0;
+    if (best) this._lampLight.position.set(best.x, best.y + 3, best.z);
+  },
+  /* Im Umkreis eines brennenden Flutlichts erscheinen keine Infizierten und formieren sich keine Horden */
   litAt(pos) {
     return this.structures.some(s => s.type === "lamp" && Math.hypot(s.x - pos.x, s.z - pos.z) <= LIGHT_RADIUS && this.powered(s));
   },
@@ -279,7 +293,7 @@ Object.assign(SurvivalSys, {
   },
   /* Erlegtes Tier hinterlässt Fleisch und Fell; Abschüsse geben Erfahrung */
   onCreatureDeath(enemy, source) {
-    if (!this.enabled()) return;
+    if (!this.enabled() || source === "turret") return;   // die Anlage sammelt keine Erfahrung
     const id = source === "local" || source === NetSys.peerId ? this._localId() : source;
     this.addXp(this._ensurePlayer(id), enemy.def.passive ? 8 : 10);
     if (enemy.def.passive) this.dropBag(enemy.group.position.x, enemy.group.position.z, enemy.def.drops);

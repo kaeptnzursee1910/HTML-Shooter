@@ -73,7 +73,7 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
 - **Handel:** Im Waldlager (und im Grenzland zusätzlich an beiden Häfen) kauft ein Händler Rohstoffe, Felle und Essen gegen Marken und verkauft Proviant, Medizin, Munition und Treibstoff (**I** am Stand).
 - **Waffenaufsätze:** Rotpunktvisier (weniger Streuung), Schalldämpfer (leise, ohne Mündungsfeuer, etwas weniger Schaden) und Großmagazin findest du bei Militär und Polizei, kaufst sie beim Händler oder baust sie an der Werkbank. Montiert wird im Inventar (**I**); ein Teil sitzt immer nur an einer Waffe.
 - **Auftragskette:** Im Waldlager oder beim Händler steht im Inventar oben rechts der nächste Schritt (★). Fünf Schritte führen von der Ausrüstung bis ins Zentrum des Sperrgebiets.
-- **Basistechnik:** Ein Stromerzeuger (**F** füllt Treibstoff nach) speist im Umkreis Flutlichter und Selbstschussanlagen. Im Flutlicht erscheinen keine Infizierten; die Anlage schießt nur mit geladener Sturmgewehrmunition (**F**) und lockt mit ihrem Lärm auch an.
+- **Basistechnik:** Ein Stromerzeuger (**F** füllt Treibstoff nach) speist im Umkreis Flutlichter und Selbstschussanlagen. Nachts leuchtet es den Hof aus; im Umkreis von 40 m erscheinen keine neuen Infizierten und formieren sich keine Horden (von weiter weg laufen sie trotzdem heran); die Anlage schießt nur mit geladener Sturmgewehrmunition (**F**) und lockt mit ihrem Lärm auch an.
 - **Aufträge:** Im Lager oder am Händler nacheinander Ware abliefern (**J** oder **I**), Lohn in Marken.
 - **Versorgung:** Rehe und Wildschweine liefern Fleisch und Fell, gebraten wird am Lagerfeuer; Saatgut ergibt Möhren.
 - **Tod:** Alles bleibt als Beutesack liegen; Erfahrung und Fertigkeiten bleiben.

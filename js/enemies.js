@@ -393,7 +393,7 @@ const EnemySys = {
     for (const m of enemy.parts.root.userData.mats) m.emissive.setHex(0xffffff);
 
     Effects.spawnBurst(point, headshot ? 0xffcc33 : 0xff5533, headshot ? 12 : 7, 6);
-    if (!NetSys.active || source === NetSys.peerId) {
+    if (source !== "turret" && (!NetSys.active || source === NetSys.peerId)) {
       UISys.damageNumber(point, dmg, headshot, enemy.hp <= 0);
       UISys.showHitmarker(headshot);
       AudioSys.hitmarker(false);
@@ -405,7 +405,7 @@ const EnemySys = {
       this.groups = this.groups.filter(g => g !== enemy.group);
       SurvivalSys.onCreatureDeath(enemy, source);
       if (enemy.def.blast) this.burstAt(enemy);
-      if (enemy.def.passive) { /* Wild zählt nicht als Abschuss */ }
+      if (enemy.def.passive || source === "turret") { /* Wild und Abschüsse der Anlage zählen für niemanden */ }
       else if (NetSys.active && NetSys.matchMode === "coop") {
         NetSys.awardBotKill(source, enemy.def.name, enemy.def.score);
       } else {

@@ -27,6 +27,13 @@ S.handleAction(id, "drop:sample"); atCamp();
 check(turnIn() === false, "ohne Probe kein Abschluss");
 inZone();
 check(me().inventory.sample === 1, "verlorene Probe liegt wieder bereit");
+/* Tod mitten in der Kette: Schritt und Aufsätze bleiben, die Probe liegt im Beutesack und erneut in der Zone */
+me().mods = { pistol: { sight: "sight" } };
+S.onDeath(id, { x: camp.x, z: camp.z }); S.onRespawn(id);
+check(me().mission === 2 && me().mods.pistol.sight === "sight" && !me().inventory.sample, "Tod behält den Kettenschritt");
+me().inventory.gasMask = 1; me().equip.head = "gasMask"; me().inventory.filterCartridge = 2;
+inZone();
+check(me().inventory.sample === 1, "nach dem Tod erneut zu holen");
 atCamp();
 check(turnIn() === true && me().mission === 3, "Schritt 3 abgegeben");
 Object.assign(me().inventory, { herbs: 6, antibiotics: 1 });

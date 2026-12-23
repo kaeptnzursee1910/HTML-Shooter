@@ -718,6 +718,7 @@ const SurvivalSys = {
     for (const k in def.cost) state.inventory[k] -= def.cost[k];
     this._createStructureModel(record);
     this.structures.push(record);
+    this._lightBase();
     this.scene.updateMatrixWorld(true);
     this.addXp(state, 5);
     return def.name + " gebaut";
@@ -815,6 +816,7 @@ const SurvivalSys = {
     if (record.hp <= 0) {
       this._removeStructure(record);
       this.structures.splice(this.structures.indexOf(record), 1);
+      this._lightBase();                        // ohne Erzeuger geht das Licht aus
     } else {
       this._updateStructureLook(record);
       this._damaged = true;                       // Horden treffen oft: gebündelt verschicken
