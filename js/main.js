@@ -357,7 +357,9 @@ const Main = {
       } catch (e) { /* storage may be unavailable */ }
     }
     if (mapSeed === null) mapSeed = World.newSeed();
-    if (id === "openworld" || id === "frontier") {
+    // Nur Welten dieses Browsers merken: nicht die eines Hosts und keine Deathmatch-Wegwerfwelt
+    const own = !NetSys.active || (NetSys.isHost && NetSys.matchMode === "coop");
+    if (own && (id === "openworld" || id === "frontier")) {
       try { localStorage.setItem("htmlshooter_seed_" + id, String(mapSeed)); }
       catch (e) { /* storage may be unavailable */ }
     }

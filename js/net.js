@@ -233,8 +233,12 @@ const NetSys = {
     this._manualTimeout = setTimeout(finish, 6000);
   },
 
+  /* Verlorene Gast-Sitzung aufgeben, bevor eine neue Verbindung beginnt */
+  _dropOldGuestSession() { if (this.active && !this.isHost) this.endSession(); },
+
   manualHost() {
     if (typeof RTCPeerConnection === "undefined") { this._setStatus("WebRTC ist in diesem Browser nicht verfügbar."); return; }
+    this._dropOldGuestSession();
     this.isHost = true;
     this.code = null;
     this._pc = new RTCPeerConnection(this._rtcConfig());
@@ -265,6 +269,7 @@ const NetSys = {
 
     if (msg.k === "offer") {
       // Gast-Seite: Angebot annehmen, Antwort erstellen
+      this._dropOldGuestSession();
       this.isHost = false;
       this._pc = new RTCPeerConnection(this._rtcConfig());
       this._pc.ondatachannel = (ev) => this._wireDataChannel(ev.channel, "manual");
@@ -295,6 +300,7 @@ const NetSys = {
   /* Host: eröffnet einen Raum. onCode(code) kommt, sobald der Code beim Vermittler registriert ist. */
   host(onCode) {
     if (!this._peerOk()) return;
+    this._dropOldGuestSession();
     this._closeTransport();
     this.isHost = true;
     this.code = null;
@@ -361,6 +367,7 @@ const NetSys = {
     if (!this._peerOk()) return;
     code = String(code || "").trim();
     if (!/^\d{4}$/.test(code)) { this._setStatus("Bitte einen vierstelligen Code eingeben."); return; }
+    if (!resume) this._dropOldGuestSession();
     this._closeTransport();
     this.isHost = false;
     this.code = code;
@@ -569,7 +576,7 @@ const NetSys = {
         : this.matchMode === "tdm" ? (arena && World.MAPS[arena.value] ? arena.value : "tdm_city")
         : Game.state.mapId;
       // Survival-Karten: die gespeicherte Welt hosten, sonst ginge die Basis verloren
-      const persistent = mapId === "openworld" || mapId === "frontier";
+      const persistent = this.matchMode === "coop";   // Deathmatch rührt den Speicherstand nicht an
       this.worldSeed = persistent ? null : World.newSeed();
       if (typeof Main !== "undefined") Main.selectMap(mapId, persistent ? undefined : this.worldSeed);
       if (persistent) this.worldSeed = World.generationSeed;
@@ -657,6 +664,8 @@ const NetSys = {
 
   endSession() {
     this._hostLost = false;
+    const survival = this.active && typeof SurvivalSys !== "undefined" && SurvivalSys.enabled();
+    if (survival && this.isHost) SurvivalSys._savePersistentState();    // Änderungen seit dem letzten Autosave
     if (this.isHost && this.active) this._send({ t: "bye", id: this.peerId });
     if (typeof MatchSys !== "undefined") MatchSys.reset();
     RoundSys.reset();
@@ -674,7 +683,9 @@ const NetSys = {
     this._closeTransport();
     this.connected = false; this.isHost = false; this.code = null;
     // zurück von der Modus-Arena auf die zuletzt gewählte Karte
-    if (/^(tdm|rounds)_/.test(Game.state.mapId) && typeof Main !== "undefined") Main.selectMap(Main._homeMap || "stadt");
+    if (typeof Main === "undefined") return;
+    if (/^(tdm|rounds)_/.test(Game.state.mapId)) Main.selectMap(Main._homeMap || "stadt");
+    else if (survival) Main.selectMap(Game.state.mapId);   // eigene Welt statt der gehosteten bzw. der des Hosts
   },
 
   /* ---------- Zustand senden (15 Hz, aus Main.frame) ---------- */

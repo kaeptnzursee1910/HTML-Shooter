@@ -85,7 +85,8 @@ const SurvivalSys = {
   profiles: {},                 // geheime Gast-Kennung → {pub, state}
   guestKeys: {},                // Netz-ID dieser Sitzung → Gast-Kennung
   bindGuest(id, key) {
-    if (typeof key !== "string" || !/^[a-z0-9]{16,40}$/.test(key) || this.guestKeys[id] === key) return;
+    if (typeof key !== "string" || !/^[a-z0-9]{16,40}$/.test(key)) return;
+    if (this.guestKeys[id] === key && this.profiles[key]) return;     // nach Weltwechsel fehlt das Profil
     for (const other in this.guestKeys) {
       if (other === id || this.guestKeys[other] !== key) continue;
       if (NetSys._guests.some(g => g.pid === other)) return;  // zweiter Tab desselben Browsers

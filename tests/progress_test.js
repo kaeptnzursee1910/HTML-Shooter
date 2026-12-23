@@ -285,4 +285,27 @@ for (const [id, def] of Object.entries(G.SURVIVAL_STRUCTURE_DEFS)) if (def.cost)
   check(!JSON.stringify(S.networkState("g2")).includes(key), "Kennung steht in keinem Netz-Zustand");
   N.active = false; N._guests = []; N.isHost = false;
 }
+/* Speicherstände beim Hosten und Beitreten */
+{
+  const N = G.NetSys, W = G.World;
+  N.active = false; N.isHost = false; N._guests = []; N.init();
+  G.Main.selectMap("openworld"); const own = W.generationSeed;
+  restore({ wood: 3 }); S._savePersistentState();
+  const host = mode => { N.isHost = true; N.connected = true; N.peerId = N.hostId = "host"; N.startSession(mode); };
+  host("coop"); check(W.generationSeed === own && have("wood") === 3, "Koop hostet die eigene Welt");
+  me().inventory.wood = 9; N.endSession();
+  check(W.generationSeed === own && have("wood") === 9, "Nach dem Koop bleibt alles, auch Ungespeichertes (" + have("wood") + ")");
+  host("coop"); check(W.generationSeed === own && have("wood") === 9, "Zweites Hosten: dieselbe Welt"); N.endSession();
+  host("ffa"); check(W.generationSeed !== own, "Deathmatch nimmt eine frische Welt"); me().inventory.wood = 1; N.endSession();
+  check(W.generationSeed === own && have("wood") === 9, "Deathmatch ändert den Speicherstand nicht");
+  N.active = true; N.isHost = false; N.peerId = "gast";
+  G.Main.selectMap("openworld", 4242); me().inventory.wood = 77; N.endSession();
+  check(W.generationSeed === own && have("wood") === 9, "Gast hat danach wieder die eigene Welt (" + W.generationSeed + ")");
+  /* Profil nach Weltwechsel neu anlegen */
+  const key = "zyxwvuts87654321zyxwvuts";
+  N.active = true; N.isHost = true; N._guests = [{ pid: "g9" }];
+  S.bindGuest("g9", key); S.profiles = {}; S.bindGuest("g9", key);
+  check(!!S.profiles[key], "Gast wird auch nach Weltwechsel gespeichert");
+  N.active = false; N.isHost = false; N._guests = [];
+}
 done("PROGRESS");

@@ -72,3 +72,8 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] I4 Gäste behalten Inventar, Ausrüstung und Fortschritt, wenn der Host neu lädt. *Test über WebRTC.*
 - [x] I6 Beim erneuten Hosten bleibt die Welt erhalten (vorher neuer Seed, Basis des Hosts weg).
 - [x] I5 Moduswechsel aus laufender Runde, Zufallstest mit >70 % Spielzeit (Tastatur und Touch), Alpen nach vielen Wechseln messen.
+- [x] I7 Ein Gast behält seine eigene Solo-Welt (Seed und Stand) nach dem Besuch beim Host. *Test.*
+- [x] I8 Lädt nur der Host neu, kommt der wartende Gast mit dem neuen Code wieder hinein. *WebRTC geprüft.*
+- [x] I9 Nach dem Koop bleibt beim Host auch der noch nicht automatisch gespeicherte Stand. *Test.*
+- [x] I10 Gäste werden auch nach einem Weltwechsel wieder gespeichert. *Test.*
+- [x] I11 Deathmatch auf Survival-Karten nimmt eine Wegwerfwelt und rührt den Speicherstand nicht an. *Test.*

@@ -546,6 +546,7 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
   check(standing !== null && ducked === null, "Schuss in Kopfhöhe geht über Geduckte hinweg");
   G2.Player.crouching = true; G2.NetSys._sendInput(); pump(); N._stepActor(a, a.input, 1 / 60, G2.NetSys.peerId);
   check(a.crouch === true, "Host übernimmt das Ducken des Gasts");
+  H.Player.canStand = () => true;                              // Zufallswelt: hier ist sicher Platz
   G2.Player.crouching = false; G2.NetSys._sendInput(); pump(); N._stepActor(a, a.input, 1 / 60, G2.NetSys.peerId);
   check(a.crouch === false, "… und das Aufstehen");
   check(H.WeaponSys.spreadFactor(0, true, false, true) < 1, "Geduckt ist die Streuung kleiner");
