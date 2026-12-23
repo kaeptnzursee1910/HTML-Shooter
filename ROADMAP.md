@@ -49,5 +49,5 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] F4 Taschenlampe für die Nacht (Taste und Touch). *Test.*
 - [x] F5 Versorgungsabwürfe mit Ansage und Kartenmarke. *Test: begehbarer Ort, Inhalt, Gast.*
 - [x] F6 Basisverteidigung: Infizierte beschädigen Gebautes, Stachelfalle, Regensammler, Reparieren. *Test inkl. Speichern und Gast.*
-- [ ] F7 Bogen mit Pfeilen (lautlos) und Angeln. *Test.*
+- [x] F7 Bogen mit Pfeilen (lautlos) und Angeln. *Test.*
 - [x] F8 Durchspiel-Test ab leeren Händen nur mit echten Aktionen; jedes Rezept, Bauteil und jeder Auftrag ist erreichbar und tragbar. *(vor F5 erledigen)* (Fund: Beutestapel ließen sich nur ganz aufheben – jetzt teilweise)

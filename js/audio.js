@@ -112,6 +112,7 @@ const AudioSys = {
   /* Schussgeräusch pro Waffentyp */
   shoot(type) {
     switch (type) {
+      case "bow":     this._tone(170, .12, "triangle", .2, 70); this._noise(.05, .1, 2600, 1.4); break;
       case "shotgun": this._noise(.28, .5, 900, .7); this._tone(140, .18, "square", .3, 40); break;
       case "sniper":  this._noise(.4, .55, 1400, .6); this._tone(220, .3, "sawtooth", .3, 30); break;
       case "smg":     this._noise(.07, .3, 2200, 1); this._tone(500, .06, "square", .18, 90); break;

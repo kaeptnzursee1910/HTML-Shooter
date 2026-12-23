@@ -115,6 +115,38 @@ check(act("build:foundation"), "Fundament");
   E.reset(); Object.assign(me().inventory, keep);
 }
 
+/* Bogen und Angeln */
+{
+  const keep = Object.assign({}, me().inventory), W = G.WeaponSys;
+  for (const k in me().inventory) me().inventory[k] = 0;
+  Object.assign(me().inventory, { wood: 9, cloth: 3, scrap: 1 });
+  check(act("craft:w_bow") && act("craft:ammo_arrow") && act("craft:fishingRod") && have("ammo_arrow") === 6, "Bogen, Pfeile und Angel herstellen");
+  W.reset(); W.syncSurvival(); W.switchTo("bow"); W.switchAnim = 0;
+  go(0, 0); W.startReload(); for (let i = 0; i < 100 && W.reloading; i++) W.update(.05, Player.pos, 0);
+  W.cooldown = 0; W.switchAnim = 0;
+  const heard = []; const hear = E.hear; E.hear = (p, r) => heard.push(r);
+  check(W.current === "bow" && W.fire() !== false && have("ammo_arrow") === 5 && heard.length === 1 && heard[0] <= 8, "Bogen verschießt einen Pfeil und bleibt leise (" + heard + " m)");
+  E.hear = hear;
+  check(W.ownedList().includes("bow"), "Bogen ist wählbar");
+
+  check(World.waterRects.length > 0, "Wasserflächen bekannt");
+  let bank = null;
+  for (const r of World.waterRects) for (let d = 1; d <= 3 && !bank; d += 1) for (const [x, z] of [[r.x + r.w / 2 + d, r.z], [r.x - r.w / 2 - d, r.z], [r.x, r.z + r.d / 2 + d], [r.x, r.z - r.d / 2 - d]]) {
+    const y = World.heightAt(x, z);
+    if (!bank && Math.abs(x) < World.HALF - 8 && Math.abs(z) < World.HALF - 8 && y > -1 && !World.colliders.some(c => x > c.minX - .4 && x < c.maxX + .4 && z > c.minZ - .4 && z < c.maxZ + .4 && c.maxY > y + .3 && c.minY < y + 1.5)) bank = { x, z };
+  }
+  check(bank, "Angelplatz am Ufer erreichbar");
+  go(bank.x, bank.z);
+  const near = S.loot.filter(l => l.active && Math.hypot(l.x - bank.x, l.z - bank.z) < 2); near.forEach(l => { l.active = false; });
+  const rnd = Math.random; Math.random = () => .5;
+  act("loot"); check(!have("rawFish") && S._casts[S._localId()], "Erst auswerfen");
+  act("loot"); check(!have("rawFish"), "Zu früh: noch nichts");
+  S._casts[S._localId()].at -= 20000; act("loot"); Math.random = rnd;
+  check(have("rawFish") === 1, "Fisch gefangen");
+  near.forEach(l => { l.active = true; });
+  Object.assign(me().inventory, keep); me().inventory.ammo_arrow = me().inventory.w_bow = me().inventory.fishingRod = me().inventory.rawFish = 0; W.reset();
+}
+
 /* Aufträge: am Händlerstand annehmen und abgeben */
 const trader = World.traders[0];
 const atTrader = () => { go(trader.x, trader.z + 1.5); Game.state.yaw = 0; };
@@ -166,7 +198,7 @@ check(me().orders === ORDERS.length, "Alle " + ORDERS.length + " Aufträge erfü
 
 /* Statisch: jede Zutat ist beschaffbar und tragbar */
 const found = new Set(S.loot.map(l => l.kind));
-["wood", "stone", "scrap", "rawMeat", "hide", "carrot"].forEach(k => found.add(k));
+["wood", "stone", "scrap", "rawMeat", "hide", "carrot", "rawFish"].forEach(k => found.add(k));
 Object.keys(G.TRADE_BUY).forEach(k => found.add(k));
 for (let changed = true; changed;) {
   changed = false;

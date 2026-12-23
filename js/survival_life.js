@@ -47,6 +47,23 @@ Object.assign(SurvivalSys, {
     this._growLook(plot);
     return "Geerntet: Möhren +" + amount;
   },
+  /* ---------- Angeln: F wirft aus, nach ein paar Sekunden F holt ein ---------- */
+  canFish(id, pos) { return (this._ensurePlayer(id).inventory.fishingRod || 0) > 0 && World.nearWater(pos.x, pos.z, 3.5); },
+  fish(id, pos) {
+    const state = this._ensurePlayer(id), casts = this._casts || (this._casts = {}), now = Date.now(), c = casts[id];
+    if (!c || Math.hypot(c.x - pos.x, c.z - pos.z) > 2 || now - c.at > 30000) {
+      casts[id] = { x: pos.x, z: pos.z, at: now, wait: 4000 + Math.random() * 5000 };
+      return "Angel ausgeworfen … gleich nochmal F";
+    }
+    if (now - c.at < c.wait) return "Noch zupft nichts";
+    delete casts[id];
+    if (Math.random() < .25) return "Der Fisch ist entwischt";
+    if (!this.canCarry(state.inventory, "rawFish", 1, state)) return "!Inventar voll";
+    this.give(state, "rawFish", 1);
+    this.addXp(state, 3);
+    return "Fisch gefangen";
+  },
+
   /* ---------- Regensammler: alle 90 s eine Ration, höchstens 5 ---------- */
   collected(tank) { return Util.clamp(Math.floor((Date.now() - (tank.plantedAt || Date.now())) / 90000), 0, 5); },
   useCollector(id, tank) {

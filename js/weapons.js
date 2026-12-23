@@ -14,6 +14,7 @@ const WEAPON_DEFS = {
   axe:     { name: "Axt",           dmg: 45,  rate: .75,  mag: 1,  reload: 0,   spread: 0, range: 2.6, auto: true,  pellets: 1, reserveMax: 0, recoilKick: 0, shakeAmt: .08, melee: true },
   pickaxe: { name: "Spitzhacke",    dmg: 38,  rate: .8,   mag: 1,  reload: 0,   spread: 0, range: 2.6, auto: true,  pellets: 1, reserveMax: 0, recoilKick: 0, shakeAmt: .08, melee: true },
   sniper:  { name: "Scharfschütze", dmg: 130, rate: .7,   mag: 5,  reload: 2.6, spread: .0015, range: 500, auto: false, pellets: 1, reserveMax: 40,       recoilKick: 1.5, shakeAmt: .2, zoomFov: 20 },
+  bow:     { name: "Bogen",         dmg: 55,  rate: .5,   mag: 1,  reload: .8,  spread: .008,  range: 80,  auto: false, pellets: 1, reserveMax: 40,       recoilKick: .2,  shakeAmt: .02, silent: true },
 };
 
 /* Rückstoß: up = Blick hebt sich je Schuss (rad), side = festes Seitenmuster (erlernbar) */
@@ -23,11 +24,12 @@ const RECOIL = {
   rifle:   { up: .009, side: [0, .1, .3, .5, .5, .2, -.2, -.5, -.6, -.3] },
   shotgun: { up: .035, side: [.2, -.2] },
   sniper:  { up: .05,  side: [.15, -.15] },
+  bow:     { up: .012, side: [.2, -.2] },
 };
 const SPREAD_MAX = 4;                       // größter Streuungsfaktor (auch Obergrenze beim Host)
 
 /* Munitionsart je Waffe auf Survival-Karten */
-const AMMO_OF = { pistol: "ammo_light", smg: "ammo_light", rifle: "ammo_rifle", shotgun: "ammo_shell", sniper: "ammo_heavy" };
+const AMMO_OF = { pistol: "ammo_light", smg: "ammo_light", rifle: "ammo_rifle", shotgun: "ammo_shell", sniper: "ammo_heavy", bow: "ammo_arrow" };
 
 const WeaponSys = {
   move: 0, shotIndex: 0, lastShotTime: 0, ejectTimer: 0,
@@ -319,6 +321,26 @@ const WeaponSys = {
         addHand(0, -.09, .12, -.09, false);
         addHand(.005, -.02, -.44, null, true);                   // linke Hand auf der Pumpe
         break;
+      case "bow": {                                              // Wurfarme in vier Stücken, Sehne, Pfeil
+        for (const side of [1, -1]) {
+          box(.022, .17, .03, 0, side * .09 + .02, -.3, woodMat).rotation.x = -side * .12;
+          box(.018, .15, .024, 0, side * .23 + .02, -.262, woodMat).rotation.x = -side * .42;
+        }
+        box(.032, .09, .045, 0, .02, -.31, darkPoly);            // Griff
+        box(.003, .56, .003, 0, .02, -.19, greyMetal);           // Sehne
+        box(.007, .007, .44, .022, .03, -.33, woodMat);          // Pfeil
+        box(.016, .016, .05, .022, .03, -.57, greyMetal);        // Spitze
+        box(.002, .022, .06, .022, .043, -.14, sleeve);          // Befiederung
+        box(.022, .002, .06, .034, .03, -.14, sleeve);
+        box(.022, .002, .06, .01, .03, -.14, sleeve);
+        box(.022, .03, .02, 0, .3, -.205, greyMetal);            // Sehnenkerben
+        box(.022, .03, .02, 0, -.26, -.205, greyMetal);
+        box(.036, .03, .05, 0, .075, -.31, glove);               // Griffwicklung
+        g.userData.mag = [];
+        muzzleZ = -.6;
+        addHand(0, .0, -.31, -.1, false);
+        break;
+      }
       case "sniper":
         box(.068, .095, .5, 0, 0, -.18);                         // Empfänger
         box(.02, .025, .09, .037, .01, -.1, greyMetal);          // Auswurffenster
@@ -353,7 +375,7 @@ const WeaponSys = {
     muzzle.position.set(0, id === "pistol" ? .045 : id === "shotgun" ? .035 : .015, muzzleZ);
     g.add(muzzle);
     g.userData.muzzle = muzzle;
-    const port = { pistol: [.04, .06, -.02], smg: [.05, .012, -.12], rifle: [.045, .045, -.1], shotgun: [.05, .012, -.06], sniper: [.045, .012, -.1] }[id];
+    const port = { pistol: [.04, .06, -.02], smg: [.05, .012, -.12], rifle: [.045, .045, -.1], shotgun: [.05, .012, -.06], sniper: [.045, .012, -.1], bow: [0, 0, 0] }[id];
     const eject = new THREE.Object3D(); eject.position.set(...port); g.add(eject); g.userData.eject = eject;
     for (const part of (g.userData.mag || []).concat(g.userData.leftHand || [])) part.userData.base = part.position.clone();
 
@@ -481,7 +503,7 @@ const WeaponSys = {
       return false;
     }
     this.ammo[this.current]--;
-    if (this.survival() && (!NetSys.active || NetSys.isHost)) EnemySys.hear(this.camera.position, this.current === "pistol" ? 55 : 95);
+    if (this.survival() && (!NetSys.active || NetSys.isHost)) EnemySys.hear(this.camera.position, def.silent ? 6 : this.current === "pistol" ? 55 : 95);
     // Survival: die Patrone verlässt das Inventar (bei Gästen bucht der Host sie beim Prüfen des Schusses ab)
     if (this.survival()) { const inv = SurvivalSys.localState().inventory; inv[AMMO_OF[this.current]] = Math.max(0, this.ammoStock(this.current) - 1); }
     this.cooldown = def.rate;
@@ -501,10 +523,10 @@ const WeaponSys = {
     mz.add(this.flashLight);
     mz.add(this.flashMesh);
     this.flashLight.position.set(0, 0, 0);
-    this.flashLight.intensity = 5;
+    this.flashLight.intensity = def.silent ? 0 : 5;
     this.flashMesh.position.set(0, 0, -.02);
     this.flashMesh.rotation.z = Math.random() * Math.PI;
-    for (const p of this.flashMesh.children) p.material.opacity = .9;
+    for (const p of this.flashMesh.children) p.material.opacity = def.silent ? 0 : .9;
 
     // Streuung: Kamera-Vorwärts + zufälliger Versatz im Kegel
     const cam = this.camera;
@@ -933,7 +955,7 @@ const WeaponSys = {
   },
 
   ownedList() {
-    const order = ["fists", "knife", "axe", "pickaxe", "pistol", "smg", "rifle", "shotgun", "sniper"];
+    const order = ["fists", "knife", "axe", "pickaxe", "pistol", "smg", "rifle", "shotgun", "sniper", "bow"];
     return order.filter(id => this.owned[id]);
   },
 };

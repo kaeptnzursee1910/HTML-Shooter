@@ -61,6 +61,7 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
 - **Nacht:** Taste **0** (Touch: LICHT) schaltet die Taschenlampe.
 - **Versorgungsabwurf:** Alle paar Minuten landet eine Kiste mit seltener Ausrüstung (gelber Rauch, gelbes Quadrat auf der Karte).
 - **Basis verteidigen:** Infizierte schlagen ein, was ihnen den Weg versperrt. **Stachelfallen** verletzen sie (und nutzen sich ab), **Regensammler** liefern Wasser (F), **Y** (oder Inventar → Reparieren) bessert mit Holz aus.
+- **Bogen & Angeln:** Der Bogen ist fast lautlos und lockt kaum Infizierte an. Mit der Angel am Wasser **F** zum Auswerfen, nach einigen Sekunden nochmal **F**; Fisch am Feuer braten.
 - **Handel:** Im Waldlager (und im Grenzland zusätzlich an beiden Häfen) kauft ein Händler Rohstoffe, Felle und Essen gegen Marken und verkauft Proviant, Medizin, Munition und Treibstoff (**I** am Stand).
 - **Aufträge:** Im Lager oder am Händler nacheinander Ware abliefern (**J** oder **I**), Lohn in Marken.
 - **Versorgung:** Rehe und Wildschweine liefern Fleisch und Fell, gebraten wird am Lagerfeuer; Saatgut ergibt Möhren.

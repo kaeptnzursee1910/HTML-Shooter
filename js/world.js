@@ -1440,7 +1440,13 @@ const World = {
   },
 
   // Wasserfläche (Teich, Reisfeld, Frostsee) – nur Deko, ohne Kollision
+  waterRects: [],
+  /* Wasser in Reichweite (zum Angeln) */
+  nearWater(x, z, range) {
+    return this.waterRects.some(r => Math.hypot(Math.max(Math.abs(x - r.x) - r.w / 2, 0), Math.max(Math.abs(z - r.z) - r.d / 2, 0)) <= range);
+  },
   addWaterPatch(scene, x, z, w, d, y) {
+    this.waterRects.push({ x, z, w, d });
     const wy = y !== undefined ? y : this.heightAt(x, z) + .05;
     const m = new THREE.Mesh(this.UNIT_BOX, this.MAT.water);
     m.scale.set(w, .1, d);
@@ -2516,7 +2522,7 @@ const World = {
     this.openWorldWater.length = 0; this.openWorldBridges.length = 0; this.lighthouses.length = 0;
     this._openWorldZones = null;
     this._helipads.length = 0; this.stiltHuts.length = 0;
-    this.furniture.length = 0; this._roads.length = 0; this.treeSpots.length = 0;
+    this.furniture.length = 0; this._roads.length = 0; this.treeSpots.length = 0; this.waterRects = [];
     this._clutterQueue.length = 0; this._grades.length = 0;
     this.ground = null;
     this.skyGroup = null;
@@ -2685,6 +2691,7 @@ const World = {
     mesh.receiveShadow = true;
     scene.add(mesh);
     this.openWorldWater.push(mesh);
+    if (mesh.material === this.MAT.water) this.waterRects.push({ x, z, w: width, d: depth });
     return mesh;
   },
 

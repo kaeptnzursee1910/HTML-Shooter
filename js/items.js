@@ -30,6 +30,7 @@ const ITEM_DEFS = {
   ammo_rifle: { name: "Gewehrmunition", cat: "ammo", weight: .03, color: 0xc88a3a, stack: 60 },
   ammo_shell: { name: "Schrotpatronen", cat: "ammo", weight: .05, color: 0xc0392b, stack: 24 },
   ammo_heavy: { name: "Präzisionsmunition", cat: "ammo", weight: .08, color: 0x9a7a2a, stack: 20 },
+  ammo_arrow: { name: "Pfeile", cat: "ammo", weight: .08, color: 0xb59a6a, stack: 24 },
 
   knife:      { name: "Messer", cat: "weapon", weight: .5, color: 0xcccccc, stack: 1, weapon: "knife" },
   axe:        { name: "Axt", cat: "weapon", weight: 2.5, color: 0x8a5a3a, stack: 1, weapon: "axe" },
@@ -38,6 +39,10 @@ const ITEM_DEFS = {
   w_smg:      { name: "SMG", cat: "weapon", weight: 2.6, color: 0x333840, stack: 1, weapon: "smg" },
   w_rifle:    { name: "Sturmgewehr", cat: "weapon", weight: 3.6, color: 0x333840, stack: 1, weapon: "rifle" },
   w_shotgun:  { name: "Schrotflinte", cat: "weapon", weight: 3.4, color: 0x333840, stack: 1, weapon: "shotgun" },
+  w_bow:      { name: "Bogen", cat: "weapon", weight: 1.4, color: 0x8a5a3a, stack: 1, weapon: "bow" },
+  fishingRod: { name: "Angel", cat: "res", weight: .7, color: 0x8a6a40, stack: 1 },
+  rawFish:    { name: "Roher Fisch", cat: "food", weight: .5, color: 0x8fa9b8, food: 12, sick: true },
+  cookedFish: { name: "Gebratener Fisch", cat: "food", weight: .4, color: 0xa9713a, food: 50 },
   w_sniper:   { name: "Scharfschützengewehr", cat: "weapon", weight: 5, color: 0x333840, stack: 1, weapon: "sniper" },
 
   cap:        { name: "Mütze", cat: "gear", weight: .2, color: 0x55606e, stack: 1, equip: "head", armor: .03 },
@@ -68,11 +73,15 @@ const RECIPES = [
   { id: "ammo_light", needs: { scrap: 1 }, gives: { ammo_light: 15 }, bench: true },
   { id: "ammo_rifle", needs: { scrap: 2 }, gives: { ammo_rifle: 15 }, bench: true },
   { id: "ammo_shell", needs: { scrap: 2 }, gives: { ammo_shell: 8 }, bench: true },
+  { id: "w_bow", needs: { wood: 3, cloth: 2 }, gives: { w_bow: 1 } },
+  { id: "ammo_arrow", needs: { wood: 2, scrap: 1 }, gives: { ammo_arrow: 6 } },
+  { id: "fishingRod", needs: { wood: 2, cloth: 1 }, gives: { fishingRod: 1 } },
+  { id: "cookedFish", needs: { rawFish: 1 }, gives: { cookedFish: 1 }, fire: true },
   { id: "cookedMeat", needs: { rawMeat: 1 }, gives: { cookedMeat: 1 }, fire: true },
 ];
 
 /* Händler: Ankauf je Stück, Verkauf als [Menge, Preis] – immer teurer als der Ankaufswert */
-const TRADE_SELL = { wood: 1, stone: 1, scrap: 2, cloth: 1, herbs: 2, hide: 5, rawMeat: 2, cookedMeat: 4, carrot: 2, berries: 1 };
+const TRADE_SELL = { wood: 1, stone: 1, scrap: 2, cloth: 1, herbs: 2, hide: 5, rawMeat: 2, cookedMeat: 4, carrot: 2, berries: 1, rawFish: 3, cookedFish: 5 };
 const TRADE_BUY = { water: [1, 4], cannedFood: [1, 8], bandage: [1, 6], splint: [1, 12], medkit: [1, 30], antibiotics: [1, 25],
   seeds: [3, 5], fuelCan: [1, 18], ammo_light: [12, 10], ammo_shell: [6, 14], ammo_rifle: [10, 18], ammo_heavy: [5, 20], packSmall: [1, 40] };
 

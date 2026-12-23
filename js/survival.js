@@ -262,6 +262,13 @@ const SurvivalSys = {
         return true;
       }
     }
+    if (action === "loot" && this.canFish(id, pos) && !this.nearestBag(pos)
+        && !this.loot.some(l => l.active && Math.hypot(l.x - pos.x, l.z - pos.z) < 2)) {
+      const msg = this.fish(id, pos);
+      this._notify(id, msg.replace(/^!/, ""));
+      this._broadcastState(); this._savePersistentState();
+      return true;
+    }
     if (action === "loot" && this._nearestStructure(pos, "door") && !this.loot.some(l => l.active && Math.hypot(l.x - pos.x, l.z - pos.z) < 2)
         && !this.nearestBag(pos)) return this.handleAction(id, "door");
     if (action === "loot" && !this.nearestBag(pos)) {
@@ -1014,7 +1021,7 @@ const SurvivalSys = {
           : gate ? "K: Tor öffnen/schließen"
             : vehicle ? "O: einlagern · P: entnehmen · U: tanken · Y: reparieren"
           : this.nearTrader(Player.pos) ? "I: Handeln"
-          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : this._nearestStructure(pos, "door") ? "F: Tür öffnen/schließen" : this._nearestStructure(pos, "plot") ? "F: Beet bepflanzen/ernten" : this._nearestStructure(pos, "collector") ? "F: Wasser schöpfen" : "I: Inventar, Crafting & Bauen";
+          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : this._nearestStructure(pos, "door") ? "F: Tür öffnen/schließen" : this._nearestStructure(pos, "plot") ? "F: Beet bepflanzen/ernten" : this._nearestStructure(pos, "collector") ? "F: Wasser schöpfen" : this.canFish(this._localId(), pos) ? "F: Angeln" : "I: Inventar, Crafting & Bauen";
     }
   },
 };
