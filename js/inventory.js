@@ -271,7 +271,7 @@ Object.assign(SurvivalSys, {
     const mods = this.modsOf(id, wid);
     if (!mods.length) return base;
     const def = Object.assign({}, base);
-    if (mods.includes("sight")) def.spread = base.spread * .7;
+    if (mods.includes("sight")) { def.spread = base.spread * .7; def.aimFov = 55; }
     if (mods.includes("suppressor")) { def.dmg = Math.round(base.dmg * .92); def.quiet = true; }
     if (mods.includes("extMag")) def.mag = Math.ceil(base.mag * 1.5);
     return def;

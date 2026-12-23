@@ -38,6 +38,13 @@ const SPREAD_MAX = 4;                       // größter Streuungsfaktor (auch O
 const AMMO_OF = { pistol: "ammo_light", smg: "ammo_light", rifle: "ammo_rifle", shotgun: "ammo_shell", sniper: "ammo_heavy", bow: "ammo_arrow",
   magnum: "ammo_light", dmr: "ammo_rifle", lmg: "ammo_rifle" };
 
+/* Visier: [Oberkante der Waffe, Höhe der Scheibenmitte (über Kimme und Korn), z] */
+const SIGHT_AT = { pistol: [.082, .122, -.03], smg: [.07, .118, -.14], rifle: [.088, .136, -.1], shotgun: [.052, .098, -.04],
+  magnum: [.067, .118, -.07], lmg: [.085, .14, -.12] };
+/* Verlängertes Magazin: [Breite, Höhe, Tiefe, x, y, z] unter dem vorhandenen */
+const EXTMAG_AT = { pistol: [.056, .07, .092, 0, -.258, .054], smg: [.05, .085, .078, 0, -.292, -.138], rifle: [.046, .085, .082, 0, -.315, -.09],
+  dmr: [.046, .08, .092, 0, -.185, -.138], lmg: [.138, .06, .148, -.01, -.23, -.14] };
+
 const WeaponSys = {
   move: 0, shotIndex: 0, lastShotTime: 0, ejectTimer: 0,
 
@@ -450,10 +457,50 @@ const WeaponSys = {
     const eject = new THREE.Object3D(); eject.position.set(...port); g.add(eject); g.userData.eject = eject;
     for (const part of (g.userData.mag || []).concat(g.userData.leftHand || [])) part.userData.base = part.position.clone();
 
+    this._buildAttachments(g, id, box, tube, muzzleZ);
+
     // Position wie im Referenzbild: unten rechts, leicht nach innen gedreht
     g.position.set(.25, -.205, -.5);
     g.rotation.y = -.07;
     return g;
+  },
+
+  /* Aufsätze sind fertig angebaut und unsichtbar; _showMods blendet sie ein */
+  _buildAttachments(g, id, box, tube, muzzleZ) {
+    const parts = g.userData.mods = {};
+    const fits = item => ATTACHMENTS[item].guns.includes(id);
+    const black = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: .55, metalness: .5 });
+    const olive = new THREE.MeshStandardMaterial({ color: 0x6a6a52, roughness: .7, metalness: .2 });
+    if (fits("sight")) {                                      // offener Rahmen mit klarer Scheibe
+      const [top, y, z] = SIGHT_AT[id];
+      const glass = new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: .1, depthWrite: false, side: THREE.DoubleSide });
+      const lens = new THREE.Mesh(new THREE.PlaneGeometry(.036, .032), glass);
+      lens.position.set(0, y, z); g.add(lens);
+      parts.sight = [box(.026, Math.max(.008, y - .018 - top), .04, 0, (top + y - .018) / 2, z, black), box(.046, .005, .012, 0, y - .0185, z, black),
+        box(.005, .036, .012, -.0205, y, z, black), box(.005, .036, .012, .0205, y, z, black), box(.046, .005, .012, 0, y + .0185, z, black), lens];
+      g.userData.sightY = y;
+    }
+    if (fits("suppressor")) {
+      const y = g.userData.muzzle.position.y;
+      parts.suppressor = [tube(.028, .17, 0, y, muzzleZ - .075, black), tube(.031, .02, 0, y, muzzleZ + .01, black)];
+      g.userData.muzzleBase = muzzleZ;
+    }
+    if (fits("extMag")) {
+      const [bw, bh, bd, x, y, z] = EXTMAG_AT[id];
+      const extra = box(bw, bh, bd, x, y, z, olive);
+      extra.userData.base = extra.position.clone();
+      g.userData.mag.push(extra);                             // wandert beim Nachladen mit
+      parts.extMag = [extra];
+    }
+    for (const item in parts) for (const m of parts[item]) m.visible = false;
+  },
+  _showMods(model, mounted) {
+    const parts = model.userData.mods;
+    if (!parts) return;
+    for (const item in parts) for (const m of parts[item]) m.visible = mounted.includes(item);
+    if (model.userData.muzzleBase !== undefined) {
+      model.userData.muzzle.position.z = model.userData.muzzleBase - (mounted.includes("suppressor") ? .16 : 0);
+    }
   },
 
   /* ---------- Zustand ---------- */
@@ -995,16 +1042,23 @@ const WeaponSys = {
     // Scope-Overlay ist zu sehen, wie bei regulären Scharfschützen-Waffen
     const scoped = this.zooming && !!def.zoomFov;
     model.visible = !scoped;
+    this._showMods(model, this.survival() ? SurvivalSys.modsOf(SurvivalSys._localId(), this.current) : []);
+    if (this.zooming && !def.zoomFov && !def.aimFov) this.zooming = false;     // Visier abgenommen oder Waffe gewechselt
+    const aiming = this.zooming && !!def.aimFov && !this.reloading && this.switchAnim <= 0 && !Game.state.sprinting;
+    this.aiming = aiming;
 
-    const targetX = .26 + bobX - sprint * .05 + breatheX - reloadTilt * .04;
-    const targetY = -.24 + bobY - switchDip - sprint * .07 + breatheY - reloadTilt * .13;
-    const targetZ = -.52 + this.recoil * .07 + sprint * .06;
+    // Zielansicht: Visier genau auf die Blickachse, ohne Wippen
+    const targetX = aiming ? 0 : .26 + bobX - sprint * .05 + breatheX - reloadTilt * .04;
+    const targetY = aiming ? -model.userData.sightY : -.24 + bobY - switchDip - sprint * .07 + breatheY - reloadTilt * .13;
+    const targetZ = aiming ? -.4 + this.recoil * .03 : -.52 + this.recoil * .07 + sprint * .06;
     model.position.x += (targetX - model.position.x) * Math.min(1, dt * 14);
     model.position.y += (targetY - model.position.y) * Math.min(1, dt * 14);
     model.position.z += (targetZ - model.position.z) * Math.min(1, dt * 18);
     model.rotation.x = this.recoil * .06 + reloadTilt * .5;
     model.rotation.y = -.07 + sprint * .3 + reloadTilt * .25;
     model.rotation.z = -sprint * .18;
+    if (aiming) model.rotation.set(this.recoil * .015, 0, 0);
+    this._setDot(aiming);
     if (this.swingT > 0) {                                   // Hieb: ausholen und durchziehen
       this.swingT -= dt;
       const s = Math.sin(Math.PI * Util.clamp(1 - this.swingT / .28, 0, 1));
@@ -1014,6 +1068,7 @@ const WeaponSys = {
     // FOV: Einstellungen + Sprint-Kick, Zoom überschreibt
     let targetFov = Game.settings.fov + (Game.state.sprintKick || 0);
     if (this.zooming && def.zoomFov) targetFov = def.zoomFov;
+    else if (aiming) targetFov = def.aimFov;
     if (Math.abs(this.camera.fov - targetFov) > .05) {
       this.curFov += (targetFov - this.curFov) * Math.min(1, dt * 12);
       this.camera.fov = this.curFov;
@@ -1025,6 +1080,15 @@ const WeaponSys = {
     }
 
     this.updatePickups(dt, playerPos);
+  },
+
+  /* Rotpunkt liegt fest in der Bildmitte: dorthin gehen die Schüsse */
+  _setDot(on) {
+    if (on === this._dot) return;
+    this._dot = on;
+    const dot = document.getElementById("redDot"), cross = document.getElementById("crosshair");
+    if (dot) dot.style.display = on ? "block" : "none";
+    if (cross) cross.style.display = on ? "none" : "";
   },
 
   ammoInfo() {

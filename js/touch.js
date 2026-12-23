@@ -128,7 +128,7 @@ const TouchSys = {
     this._tap(this.bTake, () => SurvivalSys.requestAction("loot"));
     this._tap(this.bReload, () => { if (Game.state.playing) WeaponSys.startReload(); });
     this._tap(this.bWeapon, () => { if (Game.state.playing) WeaponSys.cycle(1); });
-    this._tap(this.bAim, () => { if (Game.state.playing && WeaponSys.def().zoomFov) WeaponSys.zooming = !WeaponSys.zooming; });
+    this._tap(this.bAim, () => { if (Game.state.playing && (WeaponSys.def().zoomFov || WeaponSys.def().aimFov)) WeaponSys.zooming = !WeaponSys.zooming; });
     this._tap(this.bUse, () => { if (Game.state.playing && typeof VehicleSys !== "undefined") VehicleSys.toggle(); });   // ein-/aussteigen (Taste E)
     this._tap(this.bPause, () => this.pause());
     this._hold(this.bScore, d => { if (typeof NetSys !== "undefined") NetSys.showScoreboard(d); });
@@ -193,7 +193,7 @@ const TouchSys = {
 
   _look_(dx, dy) {
     if (!Game.state.playing) return;
-    const zoom = WeaponSys.zooming && WeaponSys.def().zoomFov ? .4 : 1;      // beim Zielen feiner
+    const zoom = WeaponSys.zooming && WeaponSys.def().zoomFov ? .4 : WeaponSys.aiming ? .7 : 1;      // beim Zielen feiner
     const s = this.LOOK * Game.settings.sens * zoom;
     Game.state.yaw -= dx * s;
     Game.state.pitch = Util.clamp(Game.state.pitch - dy * s, -1.5, 1.5);
@@ -269,7 +269,7 @@ const TouchSys = {
     const show = !!(Game.state.playing && !Game.state.dead);
     if (show !== this._shown) { this._shown = show; this.root.style.display = show ? "block" : "none"; if (!show) this.release(); }
     if (!show) return;
-    const z = !!WeaponSys.def().zoomFov;
+    const z = !!(WeaponSys.def().zoomFov || WeaponSys.def().aimFov);
     if (z !== this._z) { this._z = z; this.bAim.style.display = z ? "flex" : "none"; }
     const v = typeof VehicleSys !== "undefined" && VehicleSys.vehicles.length > 0;
     if (v !== this._v) { this._v = v; this.bUse.style.display = v ? "flex" : "none"; }

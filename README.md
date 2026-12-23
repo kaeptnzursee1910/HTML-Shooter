@@ -36,7 +36,7 @@ Alle vier Karten haben zusätzliche, begehbare Deckungsriegel und versetzte Durc
 | N / L / K | Lagerkiste / Tor bauen / Tor öffnen-schließen (Werkbank: Inventar) |
 | O / P / U / Y | Nahes Kisten- oder Fahrzeuglager ein-/ausräumen / tanken / reparieren |
 | 1–8, Mausrad, Q | Waffe wechseln |
-| Rechtsklick halten | Zielen (Sturmgewehr: Visierzoom, Scharfschütze: Zielfernrohr) |
+| Rechtsklick halten | Zielen (Zielfernrohr bei Scharfschütze und Präzisionsgewehr, Rotpunktvisier im Survival) |
 | Esc | Pause |
 
 ## Team-Deathmatch gegen Bots
@@ -71,7 +71,7 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
 - **Bogen & Angeln:** Der Bogen ist fast lautlos und lockt kaum Infizierte an. Mit der Angel am Wasser **F** zum Auswerfen, nach einigen Sekunden nochmal **F**; Fisch am Feuer braten.
 - **Erste Schritte:** Die Anzeige nennt das nächste Ziel, bis du eingerichtet bist. Pause → **Welt neu beginnen** verwirft den gespeicherten Stand.
 - **Handel:** Im Waldlager (und im Grenzland zusätzlich an beiden Häfen) kauft ein Händler Rohstoffe, Felle und Essen gegen Marken und verkauft Proviant, Medizin, Munition und Treibstoff (**I** am Stand).
-- **Waffenaufsätze:** Rotpunktvisier (weniger Streuung), Schalldämpfer (leise, ohne Mündungsfeuer, etwas weniger Schaden) und Großmagazin findest du bei Militär und Polizei, kaufst sie beim Händler oder baust sie an der Werkbank. Montiert wird im Inventar (**I**); ein Teil sitzt immer nur an einer Waffe.
+- **Waffenaufsätze:** Rotpunktvisier (weniger Streuung), Schalldämpfer (leise, ohne Mündungsfeuer, etwas weniger Schaden) und Großmagazin findest du bei Militär und Polizei, kaufst sie beim Händler oder baust sie an der Werkbank. Montiert wird im Inventar (**I**); ein Teil sitzt immer nur an einer Waffe. Montierte Teile sieht man an der eigenen Waffe; mit Visier zielst du per Rechtsklick (Touch: **ZOOM**) über den Rotpunkt.
 - **Auftragskette:** Im Waldlager oder beim Händler steht im Inventar oben rechts der nächste Schritt (★). Fünf Schritte führen von der Ausrüstung bis ins Zentrum des Sperrgebiets.
 - **Basistechnik:** Ein Stromerzeuger (**F** füllt Treibstoff nach) speist im Umkreis Flutlichter und Selbstschussanlagen. Nachts leuchtet es den Hof aus; im Umkreis von 40 m erscheinen keine neuen Infizierten und formieren sich keine Horden (von weiter weg laufen sie trotzdem heran); die Anlage schießt nur mit geladener Sturmgewehrmunition (**F**) und lockt mit ihrem Lärm auch an.
 - **Aufträge:** Im Lager oder am Händler nacheinander Ware abliefern (**J** oder **I**), Lohn in Marken.

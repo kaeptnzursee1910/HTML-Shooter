@@ -57,4 +57,36 @@ const hp2 = zed.hp;
 NetSys._onRemoteShot({ from: "gast", wid: "pistol", o, d: [0, 0, -1] });
 check(zed.hp === hp2 - 31, "Spawn-Schutz des Hosts verschluckt keine Gasttreffer");
 EnemySys.hitTest = hitTest;
+/* Sichtbare Teile und Zielansicht */
+Object.assign(NetSys, { active: false, isHost: false, connected: false });
+Main.selectMap("openworld", 123456); G.Game.state.started = true; G.Game.state.sprinting = false;
+const me = S._ensurePlayer(S._localId());
+me.mods = {};
+Object.assign(me.inventory, { w_pistol: 1, w_smg: 1, w_rifle: 1, w_shotgun: 1, w_magnum: 1, w_lmg: 1, sight: 6, suppressor: 1, extMag: 1 });
+const shown = (wid, part) => WeaponSys.models[wid].userData.mods[part].every(m => m.visible);
+const hidden = wid => Object.values(WeaponSys.models[wid].userData.mods).every(list => list.every(m => !m.visible));
+const frame = () => { for (let i = 0; i < 90; i++) WeaponSys.update(.016, G.Player.pos, 0); };
+const use = wid => { WeaponSys.owned[wid] = true; WeaponSys.current = wid; WeaponSys.switchAnim = 0; WeaponSys.reloading = false; WeaponSys.ammo[wid] = 1; frame(); };
+for (const wid of ["pistol", "smg", "rifle", "shotgun", "magnum", "lmg"]) {
+  S.handleAction(S._localId(), "attach:sight:" + wid); use(wid);
+  WeaponSys.zooming = true; frame();
+  const m = WeaponSys.models[wid], y = m.position.y + m.userData.sightY;
+  check(shown(wid, "sight") && WeaponSys.aiming && Math.abs(m.position.x) < .002 && Math.abs(y) < .002,
+    wid + ": Visier sichtbar, beim Zielen in der Bildmitte (" + m.position.x.toFixed(3) + "/" + y.toFixed(3) + ")");
+  WeaponSys.zooming = false;
+}
+use("pistol");
+const z0 = WeaponSys.models.pistol.userData.muzzle.position.z;
+S.handleAction(S._localId(), "attach:suppressor:pistol"); S.handleAction(S._localId(), "attach:extMag:pistol"); frame();
+check(shown("pistol", "suppressor") && shown("pistol", "extMag") && WeaponSys.models.pistol.userData.muzzle.position.z < z0 - .1, "Dämpfer und Magazin sichtbar, Mündung vorne");
+WeaponSys.zooming = true; frame(); S.handleAction(S._localId(), "detach:sight:pistol"); frame();
+check(!WeaponSys.zooming && !WeaponSys.aiming && !shown("pistol", "sight"), "Visier ab: Zielansicht endet");
+S.handleAction(S._localId(), "drop:suppressor"); frame();
+check(!shown("pistol", "suppressor") && Math.abs(WeaponSys.models.pistol.userData.muzzle.position.z - z0) < 1e-9, "abgelegt: unsichtbar, Mündung zurück");
+S.handleAction(S._localId(), "attach:sight:pistol"); frame(); S.onDeath(S._localId(), { x: 0, z: 0 }); me.inventory.w_pistol = 1; use("pistol");
+check(hidden("pistol"), "nach dem Tod nichts mehr angebaut");
+Object.assign(me.inventory, { w_pistol: 1, sight: 1, extMag: 1 }); S.handleAction(S._localId(), "attach:sight:pistol"); use("pistol");
+check(shown("pistol", "sight"), "vor dem Kartenwechsel sichtbar");
+Main.selectMap("tdm_city", 123456); G.Game.state.started = true; use("pistol");
+check(hidden("pistol") && WeaponSys.models.pistol.userData.muzzle.position.z === z0, "in der Arena nichts angebaut");
 done("MODS");

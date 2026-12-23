@@ -164,7 +164,7 @@ const Main = {
 
     document.addEventListener("mousemove", e => {
       if (!Game.state.playing || document.pointerLockElement !== Game.renderer.domElement) return;
-      const s = .0022 * Game.settings.sens;
+      const s = .0022 * Game.settings.sens * (WeaponSys.aiming ? .7 : 1);
       Game.state.yaw -= e.movementX * s;
       Game.state.pitch = Util.clamp(Game.state.pitch - e.movementY * s, -1.5, 1.5);
       WeaponSys.pulled(e.movementY * s);
@@ -179,7 +179,7 @@ const Main = {
         if (Game.state.playing && !WeaponSys.def().auto) WeaponSys.fire();
       } else if (e.button === 2) {
         e.preventDefault();
-        if (Game.state.playing && WeaponSys.def().zoomFov) {
+        if (Game.state.playing && (WeaponSys.def().zoomFov || WeaponSys.def().aimFov)) {
           WeaponSys.zooming = true;
         }
       }
@@ -209,6 +209,7 @@ const Main = {
         Game.state.playing = false;
         this.mouseDown = false;
         WeaponSys.zooming = false;
+        WeaponSys._setDot(false);
         UISys.setScope(false);
         UISys.showScreen("overlayPause");
       }

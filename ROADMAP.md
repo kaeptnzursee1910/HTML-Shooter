@@ -113,7 +113,7 @@ Netzwerkfolgen WebRTC als Host und Gast, Speichern/Laden vergleichen, erst bei g
 ## L – Feinschliff nach dem ersten Durchgang (ab 2026-12-23)
 
 - [x] L1 Gastschüsse auf Infizierte auch während des Spawn-Schutzes des Hosts. *Test: mods_test und WebRTC (Gast tötet, Abschuss und Erfahrung kommen an).*
-- [ ] L2 Aufsätze an der Waffe sichtbar, Zielansicht mit Rotpunktvisier. *Test: Teile erscheinen und verschwinden, nichts davon in den Arenen, Visierpunkt in der Bildmitte.*
+- [x] L2 Aufsätze an der Waffe sichtbar, Zielansicht mit Rotpunktvisier. *Test: Teile erscheinen und verschwinden, nichts davon in den Arenen, Visierpunkt in der Bildmitte.*
 - [ ] L3 Team-Deathmatch: Anzeige ohne Überlappung, Ende über das Abschussziel geprüft.
 - [ ] L4 Knollenträger platzt erst nach kurzer Warnung. *Test: in der Frist kann man Abstand gewinnen.*
 - [ ] L5 Eigene Bauten abreißen (Teil des Materials zurück); zerstörte oder abgerissene Kisten lassen ihren Inhalt als Beutesack liegen.
