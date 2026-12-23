@@ -42,7 +42,7 @@ THREE.WebGLRenderer.prototype.render = function(){};
 `;
 src += "\n;\n" + fs.readFileSync("js/main.js", "utf8");
 // top-level const sind nicht am Kontext-Objekt → explizit exportieren
-src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, ChatSys, MatchSys, RoundSys, InvUI, Effects, AudioSys, EnemySys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
+src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, ChatSys, WEAPON_DEFS, MatchSys, RoundSys, InvUI, Effects, AudioSys, EnemySys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
 const script = new vm.Script(src, { filename: "game-bundle.js" });
 
 function makeInstance(name) {
@@ -311,6 +311,19 @@ check(G2.NetSys.stats[H.NetSys.peerId].k === 1 && G2.NetSys.stats[G.NetSys.peerI
   G.NetSys._send({ t: "vehicleIntent", action: "ride", id: 0 }); pump();
   check(hv.riders.length === 3 && !hv.riders.includes(gid), "Volles Fahrzeug nimmt niemanden mehr auf");
   hv.riders.length = 0; hv.driverId = null;
+  H.Main.selectMap(map); pump(); if (G.Game.state.mapId !== map) G.Main.selectMap(map);
+}
+
+/* Schrot eines Gasts wirkt auf Fahrzeuge wie beim Host (jede Kugel zählt) */
+{
+  const V = H.VehicleSys, map = H.Game.state.mapId;
+  H.Main.selectMap("openworld"); pump();
+  const car = V.vehicles[0], V3 = H.Game.camera.position.constructor, y = H.World.heightAt(car.x, car.z) + .66;
+  car.group.updateMatrixWorld(true);
+  const side = new V3(Math.cos(car.yaw), 0, -Math.sin(car.yaw));
+  const origin = new V3(car.x, y, car.z).addScaledVector(side, 4), hp = car.hp;
+  H.NetSys._damageWorld(G.NetSys.peerId, origin, side.clone().negate(), H.WEAPON_DEFS.shotgun);
+  check(hp - car.hp === 8 * H.WEAPON_DEFS.shotgun.dmg, "Aus der Nähe treffen alle acht Kugeln (" + (hp - car.hp) + ")");
   H.Main.selectMap(map); pump(); if (G.Game.state.mapId !== map) G.Main.selectMap(map);
 }
 

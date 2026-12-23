@@ -94,3 +94,16 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] J4 Chat (Enter, Umschalt+Enter fürs Team) und Funkbefehle (Komma); Touch: CHAT. *Test.*
 - [x] J5 Mitfahren (E an besetztem Fahrzeug); Laster mit mehr Ladefläche und schneller Flitzer. *Test.*
 - [x] J6 Dritte eigene Arena „Steinbruch“ für Einsatz und Team-Deathmatch. *Test.*
+
+## K – Mittel- und Langzeitspiel (ab 2026-12-23)
+
+Eigene Namen, Gestaltung, Aufgaben und Klänge. Je Punkt: Test, Browser-Probe aus Spielersicht, bei
+Netzwerkfolgen WebRTC als Host und Gast, Speichern/Laden vergleichen, erst bei grünen Tests committen.
+
+- [x] K0 Altlasten: README berichtigen; Schrot eines Gasts trifft Fahrzeuge und Bauteile so stark wie beim Host. *Test: gleicher Schuss, gleicher Schaden.*
+- [ ] K1 Gefahrenzone um die Militärposten mit bester Beute; Schutzmaske und Filter. *Test: ohne Maske Schaden, mit Maske und Filter keiner; Filter verbraucht sich.*
+- [ ] K2 Zwei neue Infizierte: Spucker (Fernangriff) und Blähling (platzt beim Tod). *Test: Wände schützen vor beidem; nur der Host teilt Schaden aus.*
+- [ ] K3 Waffenaufsätze im Survival: Visier, Schalldämpfer, größeres Magazin. *Test: Wirkung gilt auch beim Host; Ablegen, Lagern und Tod verlieren und verdoppeln nichts.*
+- [ ] K4 Auftragskette beim Händler durch die Gefahrenzone bis zu einem Abschluss. *Test: vom ersten bis zum letzten Schritt mit echten Aktionen.*
+- [ ] K5 Basistechnik: Stromerzeuger mit Treibstoff, Lampe, Selbstschussanlage mit Munition. *Test: ohne Treibstoff oder Munition keine Wirkung; Speichern und Laden.*
+- [ ] K6 Team-Deathmatch als Host und Gast durchspielen und nur Fehlendes ergänzen. *Test: WebRTC in beiden Rollen.*

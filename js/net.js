@@ -1242,8 +1242,11 @@ const NetSys = {
       const bot = EnemySys.hitTest(origin, direction, def.range);
       if (bot && bot.distance < first.distance) return;
     }
-    if (first.object.userData.vehicle) VehicleSys.applyDamage(first.object.userData.vehicle.id, def.dmg, attacker);
-    else if (first.object.userData.structure && SurvivalSys.enabled()) SurvivalSys.damageStructure(first.object.userData.structure, def.dmg);
+    const spread = Math.max(1e-3, first.distance * def.spread);
+    const hits = def.pellets > 1                            // Schrot: Kugeln im Ziel wie bei Spielertreffern schätzen
+      ? Math.max(1, Math.round(def.pellets * Math.min(1, .4 / spread) * Math.min(1, .9 / spread))) : 1;
+    if (first.object.userData.vehicle) VehicleSys.applyDamage(first.object.userData.vehicle.id, def.dmg * hits, attacker);
+    else if (first.object.userData.structure && SurvivalSys.enabled()) SurvivalSys.damageStructure(first.object.userData.structure, def.dmg * hits);
   },
 
   _rayActor(origin, direction, actor) {
