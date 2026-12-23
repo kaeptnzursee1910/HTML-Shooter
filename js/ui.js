@@ -295,6 +295,13 @@ const UISys = {
       }
     }
 
+    // Wegpunkt: außerhalb des Ausschnitts am Rand
+    if (typeof MapUI !== "undefined" && MapUI.waypoint) {
+      const x = Util.clamp(px(MapUI.waypoint.x), 6, S - 6), y = Util.clamp(pz(MapUI.waypoint.z), 6, S - 6);
+      ctx.fillStyle = MapUI.COLORS.way; ctx.strokeStyle = "#1a1a1a"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, y, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+
     // Spieler (Dreieck in Blickrichtung)
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
     ctx.save();

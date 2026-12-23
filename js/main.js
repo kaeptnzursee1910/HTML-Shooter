@@ -61,6 +61,7 @@ const Main = {
     Player.init();
     VehicleSys.init(Game.scene);
     UISys.init();
+    MapUI.init();
     if (typeof DeviceSys !== "undefined") DeviceSys.init();
     SurvivalSys.init(Game.scene);
     SurvivalSys.reset();
@@ -93,6 +94,8 @@ const Main = {
       // Rangliste im Multiplayer (gedrückt halten)
       if (e.code === "Tab" && typeof NetSys !== "undefined" && NetSys.active) { e.preventDefault(); NetSys.showScoreboard(true); }
       if (e.code === "KeyI" && !e.repeat && InvUI.open) { InvUI.close(); return; }
+      if (MapUI.open) { if (!e.repeat && (e.code === "KeyM" || e.code === "Escape")) MapUI.close(e.code === "Escape"); return; }
+      if (e.code === "KeyM" && !e.repeat && Game.state.playing && !RoundSys.buyOpen && MapUI.show()) return;
       if (e.code === "KeyB" && !e.repeat && RoundSys.buyOpen) { RoundSys.closeBuy(); return; }
       if (RoundSys.buyKey(e.code)) return;
       if (e.code === "Space" && !e.repeat && RoundSys.cycleSpectate()) return;
@@ -125,7 +128,6 @@ const Main = {
           SurvivalSys.requestAction((!car || car.hp >= car.maxHp) && SurvivalSys.damagedNear(Player.pos) ? "repair" : "vehicleRepair");
         }
         if (e.code === "KeyJ") SurvivalSys.requestAction("quest");
-        if (e.code === "KeyM") SurvivalSys.requestAction("buildStation");
         if (e.code === "KeyN") SurvivalSys.requestAction("buildStorage");
         if (e.code === "KeyL") SurvivalSys.requestAction("buildGate");
         if (e.code === "KeyK" && SurvivalSys._nearestStructure(Player.pos, "gate")) {
@@ -195,7 +197,7 @@ const Main = {
         UISys.showScreen(null);
       } else if (!locked && alive && Game.state.started && !(typeof MatchSys !== "undefined" && MatchSys.holdsScreen())
                  && !NetSys._hostLost) {                          // Verbindungsabbruch zeigt sein eigenes Menü
-        if (InvUI.open || RoundSys.buyOpen) { Game.state.playing = false; this.mouseDown = false; return; }   // Inventar statt Pausenmenü
+        if (InvUI.open || MapUI.open || RoundSys.buyOpen) { Game.state.playing = false; this.mouseDown = false; return; }   // Inventar statt Pausenmenü
         Game.state.playing = false;
         this.mouseDown = false;
         WeaponSys.zooming = false;
@@ -292,7 +294,7 @@ const Main = {
     // Klick ins Bild → Pointer-Lock (z. B. direkt nach MP-Verbindung, wenn
     // kein Overlay mehr sichtbar ist)
     document.addEventListener("click", () => {
-      if (!Game.state.started || Game.state.playing || Game.state.dead || InvUI.open || RoundSys.buyOpen) return;   // Klicks im Inventar fangen die Maus nicht ein
+      if (!Game.state.started || Game.state.playing || Game.state.dead || InvUI.open || MapUI.open || RoundSys.buyOpen) return;   // Klicks im Inventar fangen die Maus nicht ein
       for (const id of ["overlayStart", "overlayPause", "overlayGameOver", "overlaySettings", "overlayNet", "overlayLobby", "overlayMatch"]) {
         const el = document.getElementById(id);
         if (el && el.style.display === "flex") return;
@@ -429,6 +431,7 @@ const Main = {
     Game.state.playing = false;
     SurvivalSys.onDeath(SurvivalSys._localId(), Player.pos);
     if (InvUI.open) InvUI.close();
+    MapUI.close(true);
     document.exitPointerLock();
     const isNew = UISys.submitScore(Game.state.score);
     UISys.el.finalStats.innerHTML =
@@ -488,6 +491,7 @@ const Main = {
       if (Game.state.dead) VehicleSys.update(dt, { x: 0, z: 0 }, false);
     }
     if (typeof TouchSys !== "undefined") TouchSys.update();
+    MapUI.update(dt);
 
     // Netzwerk auch im Todeszustand laufen lassen (Respawn-Timer in MP)
     SurvivalSys.update(dt);

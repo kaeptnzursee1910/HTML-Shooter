@@ -211,6 +211,10 @@
   #minimapLegend { color: #e6edf5; display: flex; gap: 7px; justify-content: center; font-size: 9px; padding: 3px 2px; background: rgba(16,20,26,.82); }
   #minimapLegend b { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 2px; }
   #streetName { max-width: 170px; font-size: 10px; text-align: center; background: rgba(16,20,26,.82); min-height: 13px; color: #cfd8e3; }
+  #mapScreen { display: none; position: fixed; inset: 0; z-index: 12; flex-direction: column; align-items: center; gap: 6px; padding: 8px; background: rgba(8,11,16,.93); color: #eef2f6; font-size: 13px; }
+  #mapScreen .mapHeader { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  #mapScreen button { padding: 5px 9px; font-size: 12px; margin: 0; }
+  #bigMap { flex: 1; min-height: 0; aspect-ratio: 1; max-width: 100%; border: 2px solid rgba(255,255,255,.25); cursor: crosshair; touch-action: none; }
   #invScreen { display: none; position: fixed; inset: 0; z-index: 12; flex-direction: column; gap: 8px; padding: 12px; background: rgba(8,11,16,.93); color: #eef2f6; font-size: 13px; }
   .invHeader { display: flex; gap: 14px; align-items: center; } .invHeader span { flex: 1; opacity: .8; }
   .invCols { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); gap: 14px; overflow: hidden; flex: 1; min-height: 0; }
@@ -327,7 +331,7 @@
     <div id="survivalInventory"></div>
     <div id="ailments" style="color:#ff9a8a"></div>
     <div id="lootHint"></div>
-    <div id="survivalControls">F Sammeln · G Essen · T Trinken · C Verband · H Umschlag · V Filter · B Wand · M Werkbank · N Kiste · L Tor · K Tor schalten · J Auftrag<br>O/P: Lager/Fahrzeug ein-/ausräumen · U Tanken · Y Reparieren</div>
+    <div id="survivalControls">F Sammeln · G Essen · T Trinken · C Verband · H Umschlag · V Filter · B Wand · M Karte · N Kiste · L Tor · K Tor schalten · J Auftrag<br>O/P: Lager/Fahrzeug ein-/ausräumen · U Tanken · Y Reparieren</div>
   </div>
 
   <div class="panel" id="ammoPanel">
@@ -341,6 +345,11 @@
 
 <div id="damageFlash"></div>
 <div id="scopeOverlay"></div>
+
+<div id="mapScreen">
+  <div class="mapHeader"><b>Karte</b><span>Tippen oder klicken: Wegpunkt setzen</span><button id="btnMapClear">Wegpunkt löschen</button><button id="btnMapClose">Schließen (M)</button></div>
+  <canvas id="bigMap" width="900" height="900"></canvas>
+</div>
 
 <div id="invScreen">
   <div class="invHeader"><b>Inventar</b><span id="invHead"></span><button id="btnInvClose">Schließen (I)</button></div>
@@ -359,6 +368,7 @@
   <div class="keysGrid">
     <b>W A S D</b><span>Bewegen</span>
     <b>Maus</b><span>Umsehen</span>
+    <b>M</b><span>Große Karte mit Wegpunkt</span>
     <b>Klick / halten</b><span>Schießen (Halbschockler: Klick)</span>
     <b>R</b><span>Nachladen</span>
     <b>Shift</b><span>Sprinten</span>
@@ -597,6 +607,7 @@
 <script src="js/survival_world.js"></script>
 <script src="js/survival_life.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/map.js"></script>
 <script src="js/net.js"></script>
 <script src="js/rounds.js"></script>
 <script src="js/match.js"></script>

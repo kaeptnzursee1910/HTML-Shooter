@@ -83,7 +83,7 @@ check(act("build:foundation"), "Fundament");
   check(sent === 1, "Abwurf wird an die Gäste verschickt");
   const air = S.bags.find(b => b.id.startsWith("air-"));
   check(air && !World.inSafeZone(air.x, air.z) && !World.colliders.some(c => air.x > c.minX && air.x < c.maxX && air.z > c.minZ && air.z < c.maxZ && c.maxY > air.y + .25 && c.minY < air.y + 1.2), "Abwurf auf begehbarer Stelle");
-  check(air && air.items.ammo_rifle === 30 && ["w_rifle", "w_sniper", "w_smg", "vest", "packLarge"].some(k => air.items[k]), "… mit seltener Ausrüstung");
+  check(air && air.items.ammo_rifle === 30 && ["w_rifle", "w_sniper", "w_smg", "w_dmr", "w_lmg", "vest", "packLarge"].some(k => air.items[k]), "… mit seltener Ausrüstung");
   S.airdrop(); check(S.bags.filter(b => b.id.startsWith("air-")).length === 1, "Immer nur eine Kiste");
   const snap = JSON.parse(JSON.stringify(S.networkState()));
   S._removeBag(S.bags.find(b => b.id.startsWith("air-"))); S.applyNetworkState(snap);

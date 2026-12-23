@@ -62,6 +62,7 @@ const TouchSys = {
       #tTorch { right: 124px; top: 12px; width: 44px; height: 44px; font-size: 9px; }
       #tUse { right: 170px; bottom: 180px; width: 58px; height: 58px; display: none; }
       #tScore { right: 70px; top: 12px; width: 44px; height: 44px; display: none; }
+      #tMap { right: 178px; top: 12px; width: 44px; height: 44px; font-size: 9px; display: none; }
       #touchRotate { display: none; position: fixed; inset: 0; z-index: 30; background: rgba(5,7,10,.94); color: #fff;
         align-items: center; justify-content: center; text-align: center; font: 600 20px system-ui, Arial, sans-serif; padding: 30px; }
       #touchUI .tb { transform: scale(var(--tscale, 1)); }
@@ -82,7 +83,7 @@ const TouchSys = {
         #tTake, #tNade { right: 182px; bottom: 66px; } #tAct { right: 182px; bottom: 122px; }
         #tUse { right: 126px; bottom: 162px; } #touchUI #tDrop { right: 182px; bottom: 178px; width: 44px; height: 44px; }
         #tBag, #tBuy { right: 12px; top: 62px; }
-        #touchUI #tPause, #touchUI #tTorch, #touchUI #tScore { width: 44px; height: 44px; }
+        #touchUI #tPause, #touchUI #tTorch, #touchUI #tScore, #touchUI #tMap { width: 44px; height: 44px; }
         body.lefty #tFire { left: 12px; } body.lefty #tJump { left: 104px; } body.lefty #tDuck { left: 164px; }
         body.lefty #tReload { left: 14px; } body.lefty #tWeapon { left: 70px; } body.lefty #tAim { left: 126px; }
         body.lefty #tTake, body.lefty #tNade, body.lefty #tAct, body.lefty #tDrop { right: auto; left: 182px; }
@@ -105,7 +106,7 @@ const TouchSys = {
     const btn = (id, label) => { const b = mk("div", id, "tb", label); root.appendChild(b); return b; };
     this.bFire = btn("tFire", "FEUER"); this.bJump = btn("tJump", "SPRUNG"); this.bReload = btn("tReload", "R");
     this.bWeapon = btn("tWeapon", "WAFFE"); this.bAim = btn("tAim", "ZOOM"); this.bUse = btn("tUse", "AUTO");
-    this.bDuck = btn("tDuck", "DUCKEN"); this.bBag = btn("tBag", "TASCHE"); this.bBuy = btn("tBuy", "KAUF"); this.bNade = btn("tNade", "WURF"); this.bAct = btn("tAct", "AKTION"); this.bDrop = btn("tDrop", "ABLEGEN"); this.bTake = btn("tTake", "NEHMEN"); this.bPause = btn("tPause", "II"); this.bScore = btn("tScore", "≡"); this.bTorch = btn("tTorch", "LICHT");
+    this.bDuck = btn("tDuck", "DUCKEN"); this.bBag = btn("tBag", "TASCHE"); this.bBuy = btn("tBuy", "KAUF"); this.bNade = btn("tNade", "WURF"); this.bAct = btn("tAct", "AKTION"); this.bDrop = btn("tDrop", "ABLEGEN"); this.bTake = btn("tTake", "NEHMEN"); this.bPause = btn("tPause", "II"); this.bScore = btn("tScore", "≡"); this.bTorch = btn("tTorch", "LICHT"); this.bMap = btn("tMap", "KARTE");
     document.body.appendChild(root);
     const rot = mk("div", "touchRotate", null, "Bitte das Gerät quer halten");
     document.body.appendChild(rot);
@@ -121,6 +122,7 @@ const TouchSys = {
     this._tap(this.bDrop, () => RoundSys.request({ a: "drop" }));
     this._hold(this.bAct, d => { Game.keys.KeyE = d; });
     this._tap(this.bBag, () => { if (InvUI.show()) { Game.state.playing = false; this.release(); } });
+    this._tap(this.bMap, () => { if (Game.state.playing) MapUI.show(); });
     this._tap(this.bTake, () => SurvivalSys.requestAction("loot"));
     this._tap(this.bReload, () => { if (Game.state.playing) WeaponSys.startReload(); });
     this._tap(this.bWeapon, () => { if (Game.state.playing) WeaponSys.cycle(1); });
@@ -270,7 +272,7 @@ const TouchSys = {
     const v = typeof VehicleSys !== "undefined" && VehicleSys.vehicles.length > 0;
     if (v !== this._v) { this._v = v; this.bUse.style.display = v ? "flex" : "none"; }
     const sv = typeof SurvivalSys !== "undefined" && SurvivalSys.enabled();
-    if (sv !== this._sv) { this._sv = sv; this.bBag.style.display = this.bTake.style.display = sv ? "flex" : "none"; }
+    if (sv !== this._sv) { this._sv = sv; this.bBag.style.display = this.bTake.style.display = this.bMap.style.display = sv ? "flex" : "none"; }
     const rd = RoundSys.enabled();
     if (rd !== this._rd) { this._rd = rd; this.bBuy.style.display = this.bNade.style.display = this.bAct.style.display = this.bDrop.style.display = rd ? "flex" : "none"; }
     const mp = typeof NetSys !== "undefined" && NetSys.active;

@@ -60,7 +60,7 @@ Object.assign(SurvivalSys, {
     if (!state.equip.backpack) return inv.packSmall || inv.packLarge ? "Lege den Rucksack an (I)" : "Baue einen Tagesrucksack (I): " + need(recipe("packSmall"));
     if (!inv.axe) return "Baue eine Axt (I): " + need(recipe("axe"));
     if (!built("campfire")) return "Baue ein Lagerfeuer (I): " + need(SURVIVAL_STRUCTURE_DEFS.campfire.cost);
-    if (!built("bench")) return "Baue eine Werkbank (M): Holz " + Math.min(inv.wood || 0, 6) + "/6, Metallteile " + Math.min(inv.scrap || 0, 2) + "/2";
+    if (!built("bench")) return "Baue eine Werkbank (" + (touchOn() ? "TASCHE" : "I") + "): Holz " + Math.min(inv.wood || 0, 6) + "/6, Metallteile " + Math.min(inv.scrap || 0, 2) + "/2";
     if (!built("bed")) return "Baue ein Bett (I), dort startest du neu: " + need(SURVIVAL_STRUCTURE_DEFS.bed.cost);
     if (!state.orders && !state.quest) return "Hol dir beim Händler einen Auftrag (J)";
     return "";
