@@ -620,6 +620,18 @@ const NetSys = {
     if (typeof Main !== "undefined") Main.lockPointer();
   },
 
+  /* Der Host ist gegangen: nicht herrenlos weiterspielen, sondern zurück ins Menü */
+  _hostGone() {
+    const text = "Host hat die Sitzung beendet";
+    this.endSession();
+    InvUI.close();
+    Game.state.started = false; Game.state.playing = false;
+    if (document.exitPointerLock) document.exitPointerLock();
+    UISys.showScreen("overlayNet");
+    this._setStatus(text);
+    UISys.toast(text);
+  },
+
   endSession() {
     if (this.isHost && this.active) this._send({ t: "bye", id: this.peerId });
     if (typeof MatchSys !== "undefined") MatchSys.reset();
@@ -1340,8 +1352,7 @@ const NetSys = {
       case "incompatible": if (m.to === this.peerId) this._setStatus("Spielversion inkompatibel – beide Spieler müssen dieselbe Version verwenden."); break;
       case "bye":
         if (!this.isHost && m.from === this.hostId) {
-          UISys.toast("Host hat die Sitzung beendet");
-          this.endSession();
+          this._hostGone();
         }
         break;
       case "peerLeft":
