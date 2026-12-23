@@ -10,7 +10,9 @@ Fallstricke:
 - Bots im Rundenmodus sind Actors des Hosts (`NetSys._actors`), Obergrenze `NET_MAX_ENTITIES`.
 - Solo-Einsatz = lokaler Host ohne Transport (`NetSys.startLocal`); `_send` läuft ins Leere.
 - Nie mit echten Geräten getestet: PeerJS-Verbindung zwischen zwei Geräten, Touch-Bedienung der neuen Tasten, Balance (Preise, Schaden, Bot-Stärke, Beutemengen).
-- Offene Ideen: Fahrzeuge im Raster-Bau, Handel/NPCs, weitere Rundenkarten, Zuschauer-Wechsel zwischen Mitspielern.
+- Zuschauer-Wechsel, zweite Rundenkarte (Frachthof) und Händler sind eingebaut (ROADMAP Teil D).
+- `tests/menu_test.js` klickt die Menüknöpfe wirklich an. Nach Änderungen an `bindInput` laufen lassen: Eine zeilenbasierte Ersetzung hatte die Kartenwahl unbemerkt stillgelegt.
+- Offene Ideen: Fahrzeuge im Raster-Bau, Aufträge beim Händler, weitere Gegnertypen.
 
 ## Neu (2026-12-22): Netcode auf PeerJS, Runden, Touch
 - `js/net.js`: PeerJS statt MQTT (Peer-ID `htmlshooter-v1-<Code>`), je Gast zuverlässiger Kanal + ungeordneter Kanal (`label:'state'`) für `input`/`snap`; `snapshot` (Rangliste, Fahrzeuge) 10 Hz; Protokoll 3; Host bleibt autoritativ, max. 4 Spieler.

@@ -40,6 +40,32 @@ Object.assign(SurvivalSys, {
     return usage.slots <= max.slots && usage.weight <= max.weight + 1e-9;
   },
 
+  nearTrader(pos) { return !!pos && World.traders.some(t => Math.hypot(pos.x - t.x, pos.z - t.z) < 4.5); },
+  /* Verkauft bis zu 5 Stück oder kauft ein Angebot; der Host entscheidet */
+  trade(state, pos, verb, kind) {
+    if (!this.nearTrader(pos)) return "!Hier ist kein Händler";
+    if (verb === "sell") {
+      if (!Object.prototype.hasOwnProperty.call(TRADE_SELL, kind)) return "!Das kauft der Händler nicht";
+      const n = Math.min(5, state.inventory[kind] || 0);
+      if (n <= 0) return "!Davon hast du nichts";
+      const after = Object.assign({}, state.inventory);
+      after[kind] -= n;
+      if (!this.canCarry(after, "token", n * TRADE_SELL[kind], state)) return "!Kein Platz für die Marken";
+      state.inventory[kind] -= n;
+      this.give(state, "token", n * TRADE_SELL[kind]);
+      return "Verkauft: " + ITEM_DEFS[kind].name + " x" + n + " für " + n * TRADE_SELL[kind] + " Marken";
+    }
+    if (!Object.prototype.hasOwnProperty.call(TRADE_BUY, kind)) return "!Das führt der Händler nicht";
+    const [amount, price] = TRADE_BUY[kind];
+    if ((state.inventory.token || 0) < price) return "!Zu wenig Marken";
+    const after = Object.assign({}, state.inventory);
+    after.token -= price;
+    if (!this.canCarry(after, kind, amount, state)) return "!Kein Platz im Inventar";
+    state.inventory.token -= price;
+    this.give(state, kind, amount);
+    return "Gekauft: " + ITEM_DEFS[kind].name + " x" + amount;
+  },
+
   give(state, kind, amount) {
     if (!ITEM_DEFS[kind] || amount <= 0) return false;
     state.inventory[kind] = (state.inventory[kind] || 0) + amount;
@@ -68,6 +94,7 @@ Object.assign(SurvivalSys, {
     if (verb === "harvest") return this.harvest(id, arg);
     if (verb === "build") return this.buildPiece(id, arg);
     if (verb === "skill") return this.learnSkill(id, arg);
+    if (verb === "buy" || verb === "sell") return this.trade(state, pos, verb, arg);
     const local = id === this._localId();
     if (verb === "craft") {
       const r = RECIPES.find(x => x.id === arg);
@@ -359,7 +386,8 @@ const InvUI = {
     if (!this.open) return;
     const state = SurvivalSys.localState();
     const bench = SurvivalSys.nearBench(Player.pos), fire = SurvivalSys.nearFire(Player.pos);
-    const key = JSON.stringify([state.inventory, state.equip, bench, fire, state.xp, state.skills]);
+    const trader = SurvivalSys.nearTrader(Player.pos);
+    const key = JSON.stringify([state.inventory, state.equip, bench, fire, state.xp, state.skills, trader]);
     if (key === this._key) return;
     this._key = key;
     const inv = this.$("invItems"), eq = this.$("invEquip"), craft = this.$("invCraft"), head = this.$("invHead");
@@ -387,6 +415,17 @@ const InvUI = {
       this._row(inv, d.name + " × " + n, buttons);
     }
     if (!inv.firstChild) this._row(inv, "Nichts dabei", []);
+    if (trader) {
+      const money = state.inventory.token || 0;
+      for (const kind in TRADE_SELL) {
+        const n = Math.min(5, state.inventory[kind] || 0);
+        if (n) this._row(craft, "⚖ " + ITEM_DEFS[kind].name + " × " + n, [["Verkaufen (+" + n * TRADE_SELL[kind] + ")", "sell:" + kind]]);
+      }
+      for (const kind in TRADE_BUY) {
+        const [amount, price] = TRADE_BUY[kind];
+        this._row(craft, "⚖ " + ITEM_DEFS[kind].name + (amount > 1 ? " × " + amount : "") + " — " + price + " Marken", [["Kaufen", "buy:" + kind, money < price]]);
+      }
+    }
     for (const type in SURVIVAL_STRUCTURE_DEFS) {
       const d = SURVIVAL_STRUCTURE_DEFS[type];
       if (!d.cost) continue;

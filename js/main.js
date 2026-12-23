@@ -271,15 +271,15 @@ const Main = {
     for (const id of Object.keys(World.MAPS)) {
       const btn = document.getElementById("btnMap_" + id);
       if (!btn) continue;
-    document.getElementById("btnRestartPause").addEventListener("click", () => {
-      if (RoundSys.enabled() && !NetSys.code) RoundSys.startSolo(); else this.startGame();
-    });
+      btn.addEventListener("click", () => this.selectMap(id));
     }
 
     document.getElementById("btnStart").addEventListener("click", () => this.startGame());
     document.getElementById("btnResume").addEventListener("click", () => this.lockPointer());
     document.getElementById("btnRestart").addEventListener("click", () => this.startGame());
-    document.getElementById("btnRestartPause").addEventListener("click", () => this.startGame());
+    document.getElementById("btnRestartPause").addEventListener("click", () => {
+      if (RoundSys.enabled() && !NetSys.code) RoundSys.startSolo(); else this.startGame();
+    });
     document.getElementById("btnSettingsStart").addEventListener("click", () => {
       this._settingsReturn = "overlayStart";
       UISys.showScreen("overlaySettings");

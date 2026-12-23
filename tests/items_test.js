@@ -202,4 +202,24 @@ check(S.requestAction("skill:strength") && c.xp === 10 && S.limits(c).weight ===
 check(!S.requestAction("skill:strength"), "Ohne Erfahrung kein Aufstieg");
 S._savePersistentState(); S.reset();
 check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
+/* D3: Händler */
+{
+  G.Main.selectMap("openworld");
+  const W = G.World, st = S.localState(), t = W.traders[0];
+  check(W.traders.length >= 1 && W.inSafeZone(t.x, t.z), "Händler steht im sicheren Lager");
+  st.inventory = { wood: 8, hide: 2 }; G.Game.state.dead = false; G.Game.state.started = true;
+  G.Player.pos.set(0, 0, 0);
+  check(!S.requestAction("sell:wood") && st.inventory.wood === 8, "Fern vom Händler kein Handel");
+  G.Player.pos.set(t.x, W.heightAt(t.x, t.z), t.z + 1.5);
+  check(S.requestAction("sell:wood") && st.inventory.wood === 3 && st.inventory.token === 5, "Verkaufen: bis zu 5 Stück gegen Marken");
+  check(!S.requestAction("buy:medkit") && !S.requestAction("buy:token") && !S.requestAction("sell:token"), "Zu teuer oder nicht im Angebot");
+  check(S.requestAction("sell:hide") && S.requestAction("buy:bandage") && st.inventory.bandage === 1 && st.inventory.token === 9, "Kaufen zieht den Preis ab");
+  for (const kind in G.TRADE_BUY) {
+    const [n, price] = G.TRADE_BUY[kind];
+    if (price <= n * (G.TRADE_SELL[kind] || 0)) check(false, "Endlos-Gewinn mit " + kind);
+  }
+  G.Main.selectMap("frontier");
+  check(W.traders.length === 3, "Grenzland: Lager und zwei Häfen haben Händler");
+}
+
 done("ITEMS");

@@ -227,7 +227,7 @@ const SurvivalSys = {
   },
 
   handleAction(id, action) {
-    const item = typeof action === "string" && /^(use|equip|unequip|drop|craft|harvest|build|skill):([a-zA-Z_0-9]{1,24})$/.exec(action);
+    const item = typeof action === "string" && /^(use|equip|unequip|drop|craft|harvest|build|skill|buy|sell):([a-zA-Z_0-9]{1,24})$/.exec(action);
     if (item) {
       const msg = this.itemAction(id, item[1], item[2]);
       if (!msg) return false;
@@ -965,6 +965,7 @@ const SurvivalSys = {
           + this.storageSlots(storage) + "/" + SURVIVAL_STRUCTURE_DEFS.storage.slots + " Stapel"
           : gate ? "K: Tor öffnen/schließen"
             : vehicle ? "O: einlagern · P: entnehmen · U: tanken · Y: reparieren"
+          : this.nearTrader(Player.pos) ? "I: Handeln"
           : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : this._nearestStructure(pos, "door") ? "F: Tür öffnen/schließen" : this._nearestStructure(pos, "plot") ? "F: Beet bepflanzen/ernten" : "I: Inventar, Crafting & Bauen";
     }
   },

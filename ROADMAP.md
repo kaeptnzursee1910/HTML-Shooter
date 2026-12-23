@@ -36,4 +36,4 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 ## D. Weiterer Ausbau (ab „Fahre fort“)
 - [x] D1 Zuschauen: Wer tot ist, wechselt per Klick/Leertaste/Feuer-Taste zwischen lebenden Mitspielern und sieht, wen er beobachtet. *Test: rounds_test.*
 - [x] D2 Zweite Rundenkarte „Frachthof“, wählbar allein und beim Hosten. *Test: Wege zu allen Zielorten, Bot-Partie endet auf beiden Karten.*
-- [ ] D3 Händler im Survival: verkaufen und kaufen gegen Marken, vom Host geprüft. *Test: items_test.*
+- [x] D3 Händler im Survival: verkaufen und kaufen gegen Marken, vom Host geprüft. *Test: items_test.*

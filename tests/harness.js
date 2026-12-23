@@ -17,7 +17,7 @@ function makeEl(id) {
   return {
     id, style: {}, textContent: "", innerHTML: "", value: "", className: "",
     width: 170, height: 170, offsetWidth: 0, children: [], firstChild: null, parentNode: null,
-    addEventListener() {}, removeEventListener() {}, focus() {},
+    on: {}, addEventListener(type, fn) { this.on[type] = fn; }, removeEventListener() {}, focus() {},
     appendChild(c) { this.children.push(c); c.parentNode = this; this.firstChild = this.children[0]; },
     removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); this.firstChild = this.children[0] || null; c.parentNode = null; },
     remove() { if (this.parentNode) this.parentNode.removeChild(this); },
@@ -39,7 +39,7 @@ THREE.WebGLRenderer.prototype.render = function(){};
 `;
 src += "\n;\n" + fs.readFileSync("js/main.js", "utf8");
 // top-level const sind nicht am Kontext-Objekt → explizit exportieren
-src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, MatchSys, RoundSys, InvUI, THREE, ITEM_DEFS, RECIPES, Effects, AudioSys, EnemySys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
+src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, MatchSys, RoundSys, InvUI, THREE, ITEM_DEFS, RECIPES, TRADE_BUY, TRADE_SELL, Effects, AudioSys, EnemySys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
 const script = new vm.Script(src, { filename: "game-bundle.js" });
 
 function makeInstance(name) {
@@ -66,6 +66,7 @@ function makeInstance(name) {
   const api = sandbox.__api;
   api.Game.clock.getDelta = () => 0.05;
   api.els = els;
+  api.document = sandbox.document;
   api.localStorageSet = (k, v) => { store[k] = v; };
   return api;
 }

@@ -21,6 +21,7 @@ const World = {
   furniture: [],             // registrierte Möbel {y0} – Tests prüfen, dass alles geerdet ist
   tacticalCover: [],         // zusätzliche Deckung/Sichtlinienbrecher pro Map
   vehicleSpawns: [],         // fahrbare Fahrzeuge, die beim Kartenladen erzeugt werden
+  traders: [],
   safeZones: [],         // fahrbare Fahrzeuge, die beim Kartenladen erzeugt werden
   openWorldWater: [],
   openWorldBridges: [],
@@ -2502,6 +2503,7 @@ const World = {
     this.tacticalCover.length = 0;
     this.vehicleSpawns.length = 0;
     this.safeZones.length = 0;
+    this.traders.length = 0;
     this.openWorldWater.length = 0; this.openWorldBridges.length = 0; this.lighthouses.length = 0;
     this._openWorldZones = null;
     this._helipads.length = 0; this.stiltHuts.length = 0;
@@ -2605,7 +2607,21 @@ const World = {
       { x: 275, z: 315, yaw: Math.PI }
     );
     this.safeZones.push({ x: -275, z: -235, radius: 24, name: "Waldlager" });
+    this.addTrader(scene, -268, -229);
     this.addCampfire(scene, -260, -225);
+  },
+
+  /* Händlerstand: Tresen (mit Kollision), Person dahinter, Schild */
+  addTrader(scene, x, z) {
+    const h = this.heightAt(x, z), M = this.MAT, deco = { castShadow: false };
+    this.addBox(scene, M.wood, 2.2, 1, .7, x, h + .5, z, { collide: true, blocker: true, shootTarget: true });
+    for (const dx of [-1.2, 1.2]) this.addBox(scene, M.woodDark, .12, 2.6, .12, x + dx, h + 1.3, z - 1, deco);
+    this.addBox(scene, M.roofRed, 2.8, .12, 1.8, x, h + 2.65, z - .5, deco);
+    this.addBox(scene, M.containerG, .6, .85, .35, x, h + 1.05, z - .8, deco);
+    this.addBox(scene, M.plaster, .36, .36, .36, x, h + 1.7, z - .8, deco);
+    this.addBox(scene, M.hay, .7, .1, .5, x, h + 1.94, z - .8, deco);
+    this.traders.push({ x, z });
+    this.minimapRects.push({ x, z, w: 6, d: 6, c: "#f2c14e" });
   },
 
   inSafeZone(x, z) {
@@ -2633,6 +2649,7 @@ const World = {
         this.addBox(scene, this.MAT.wood, 12, .5, 2, site.x, y + .25, site.z + 10, { collide: true });
       }
       this.pickupSpots.push({ x: site.x + 4, z: site.z + 12, type: "supply", source: site.type });
+      if (site.type === "port") this.addTrader(scene, site.x - 4, site.z + 13);
       this.minimapRects.push({ x: site.x, z: site.z, w: 18, d: 18, c: site.type === "farm" ? "#8f9458" : "#547785" });
       this.vehicleSpawns.push({ x: site.x - 9, z: site.z + 2, yaw: site.type === "farm" ? 0 : Math.PI / 2 });
     }

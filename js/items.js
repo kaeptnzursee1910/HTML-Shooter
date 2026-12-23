@@ -4,6 +4,7 @@
    equip = Ausrüstungsplatz · armor = Anteil, um den Schaden sinkt · slots/kg = zusätzliche Tragfähigkeit. */
 const ITEM_DEFS = {
   // Rohstoffe (die ersten Kennungen stammen aus Speicherstand v1 und bleiben gleich)
+  token:      { name: "Marken", cat: "res", weight: .01, color: 0xf2c14e, stack: 500 },
   wood:       { name: "Holz", cat: "res", weight: 2, color: 0x9a6b3f },
   scrap:      { name: "Metallteile", cat: "res", weight: 2.5, color: 0x9da7a8 },
   cloth:      { name: "Stoff", cat: "res", weight: .5, color: 0xc3bca5 },
@@ -69,3 +70,8 @@ const RECIPES = [
   { id: "ammo_shell", needs: { scrap: 2 }, gives: { ammo_shell: 8 }, bench: true },
   { id: "cookedMeat", needs: { rawMeat: 1 }, gives: { cookedMeat: 1 }, fire: true },
 ];
+
+/* Händler: Ankauf je Stück, Verkauf als [Menge, Preis] – immer teurer als der Ankaufswert */
+const TRADE_SELL = { wood: 1, stone: 1, scrap: 2, cloth: 1, herbs: 2, hide: 5, rawMeat: 2, cookedMeat: 4, carrot: 2, berries: 1 };
+const TRADE_BUY = { water: [1, 4], cannedFood: [1, 8], bandage: [1, 6], splint: [1, 12], medkit: [1, 30], antibiotics: [1, 25],
+  seeds: [3, 5], fuelCan: [1, 18], ammo_light: [12, 10], ammo_shell: [6, 14], ammo_rifle: [10, 18], ammo_heavy: [5, 20], packSmall: [1, 40] };

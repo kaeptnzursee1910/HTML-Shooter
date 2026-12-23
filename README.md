@@ -53,6 +53,7 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
 - **Rohstoffe:** Bäume geben Holz (mit Axt doppelt), Felsen mit Spitzhacke Stein und Metall; beides wächst nach.
 - **Bauen im 4-m-Raster:** Fundament, Wand, Türrahmen, Tür (nur der Besitzer öffnet sie), Dach, Bett (Neustartpunkt), Lagerfeuer, Beet.
 - **Gefahren:** Infizierte (normal, schnell, Koloss) hören Schüsse, nachts kommen Horden; geduckt wirst du später bemerkt. Blutung (Verband), Beinbruch (Schiene), Infektion (Antibiotika).
+- **Handel:** Im Waldlager (und im Grenzland zusätzlich an beiden Häfen) kauft ein Händler Rohstoffe, Felle und Essen gegen Marken und verkauft Proviant, Medizin, Munition und Treibstoff (**I** am Stand).
 - **Versorgung:** Rehe und Wildschweine liefern Fleisch und Fell, gebraten wird am Lagerfeuer; Saatgut ergibt Möhren.
 - **Tod:** Alles bleibt als Beutesack liegen; Erfahrung und Fertigkeiten bleiben.
 
@@ -164,6 +165,7 @@ node tests/tower_test.js  # Prüft Treppen und Etagen der Downtown-Türme (TOWER
 node tests/peer_test.js   # Prüft den PeerJS-Transport mit simuliertem PeerJS (PEER_OK)
 node tests/net_test.js    # Prüft Autorität, Sequenzen, Join, Lag/Verlust und Reconnect (NET_OK)
 node tests/items_test.js   # Survival: Inventar, Crafting, Beute, Zombies, Bauen, Tiere (ITEMS_OK)
+node tests/menu_test.js    # Menüknöpfe: Kartenwahl, Start, Neustart, Einsatz (MENU_OK)
 node tests/rounds_test.js  # Einsatz: Kaufen, Bots, Granaten, Sprengsatz, Gast (ROUNDS_OK)
 ```
 
