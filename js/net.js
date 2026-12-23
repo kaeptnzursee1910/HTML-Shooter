@@ -875,8 +875,8 @@ const NetSys = {
     const point = World.randomSpawnFar(anchor.x, anchor.z, 8, true);
     return this._actors[id] = {
       x: point.x, y: World.heightAt(point.x, point.z), z: point.z,
-      yaw: Math.atan2(-point.x, -point.z), pitch: 0, hp: 100, w: "pistol",
-      velY: 0, onGround: true, input: { x: 0, z: 0, yaw: Math.atan2(-point.x, -point.z),
+      yaw: Math.atan2(point.x, point.z), pitch: 0, hp: 100, w: "pistol",
+      velY: 0, onGround: true, input: { x: 0, z: 0, yaw: Math.atan2(point.x, point.z),
         pitch: 0, sprint: false, jump: false, vehicle: null, throttle: 0, steer: 0, w: "pistol" },
       lastInputAt: Date.now(), ack: 0, moving: false, sprinting: false,
       lastShotAt: 0, lastShotSeq: 0, lastHitBy: null,
@@ -2112,7 +2112,7 @@ const NetSys = {
       }
     }
     if (!best) return null;
-    best.yaw = Math.atan2(-anchor.x, -anchor.z);
+    best.yaw = Math.atan2(anchor.x, anchor.z);                  // Blick zur Kartenmitte
     return best;
   },
 
