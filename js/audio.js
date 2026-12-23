@@ -126,6 +126,8 @@ const AudioSys = {
 
   swing()         { this._noise(.12, .14, 900, .8); },
   enemyShoot()    { this._noise(.1, .3, 1800, 1); this._tone(380, .09, "sawtooth", .18, 70); },
+  sporeThrow()    { this._noise(.14, .25, 420, 2); this._tone(210, .16, "sine", .2, 340); },
+  sporeBurst()    { this._noise(.35, .4, 650, .7); this._tone(120, .3, "sine", .25, 50); },
   otherStep()     { this._noise(.07, .35, 500, 1.4); },   // Schritte anderer: lauter, dafür mit Entfernung
   reload()        { this._tone(500, .05, "square", .12); setTimeout(() => this._tone(850, .06, "square", .12), 220); },
   reloadDone()    { this._tone(1100, .05, "square", .1); },

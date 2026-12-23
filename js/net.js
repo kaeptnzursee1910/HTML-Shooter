@@ -16,7 +16,7 @@ const NET_MAX_ENTITIES = 14;                // Spieler + Bots im Rundenmodus
 const NET_REWIND_MAX = 250;                 // Lag-Kompensation: höchstens so weit zurück (ms)
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
-const NET_PROTOCOL_VERSION = 9;
+const NET_PROTOCOL_VERSION = 10;
 const NET_WORLD_VERSION = 1;
 const NET_SIM_HZ = 60;
 const NET_SNAPSHOT_HZ = 60;               // Positionen (unzuverlässiger Kanal)
@@ -1363,6 +1363,9 @@ const NetSys = {
       case "shotReq": if (this.isHost) this._onShotRequest(m, fromId); break;
       case "shotFx":
         if (!this.isHost && m.from === this.hostId) this._onShotFx(m);
+        break;
+      case "spore":
+        if (!this.isHost && m.from === this.hostId) EnemySys.onSpore(m);
         break;
       case "playerDamage":
         if (!this.isHost && m.from === this.hostId) this._onPlayerDamage(m);

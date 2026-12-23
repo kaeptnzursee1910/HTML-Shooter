@@ -111,7 +111,7 @@ check(z.alerted && z.lastSeen.x === 0, "Ein Schuss lockt Infizierte an");
 G.Player.crouching = true; const quiet = E.sightRange({ id: "local" }); G.Player.crouching = false;
 check(quiet < E.sightRange({ id: "local" }) / 2, "Geduckt wird man viel später bemerkt");
 const kinds = new Set(); for (let i = 0; i < 300; i++) kinds.add(E.pickType());
-check([...kinds].sort().join() === "brute,infected,runner", "Survival-Karten: nur Infizierte, drei Arten");
+check([...kinds].sort().join() === "brute,infected,runner,sporer,tuber", "Survival-Karten: nur Infizierte, fünf Arten");
 E.reset(); S._hordeTimer = 0; G.World.nightLevel = 1; S.updateHordes(.1);
 check(E.enemies.length === 6 && E.enemies.every(e => e.alerted), "Nachts kommt eine Horde");
 G.World.nightLevel = 0;

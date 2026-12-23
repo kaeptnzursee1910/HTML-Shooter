@@ -40,6 +40,17 @@ const ENEMY_TYPES = {
     range: 1.6, minDist: .8, accuracy: 1, score: 110, scale: .9, melee: true,
     color: 0x9a8f6a, accent: 0x6b3a34,
   },
+  /* Pilzbefallene: eigene Arten mit Fernwurf bzw. platzenden Knollen */
+  sporer: {
+    name: "Sporenschleuderer", hp: 70, speed: 2.7, dmg: 12, fireRate: 3.4, burst: 1, burstGap: .1,
+    range: 15, minDist: 6, accuracy: 1, score: 130, scale: 1, melee: true, lob: true,
+    color: 0x5f7a72, accent: 0x33282f,
+  },
+  tuber: {
+    name: "Knollenträger", hp: 150, speed: 2.4, dmg: 14, fireRate: 1.6, burst: 1, burstGap: .1,
+    range: 1.8, minDist: .9, accuracy: 1, score: 160, scale: 1.1, melee: true, blast: { r: 4.5, dmg: 35 },
+    color: 0x8b8a5e, accent: 0x6a4a3a,
+  },
   brute: {
     name: "Koloss", hp: 480, speed: 2.1, dmg: 30, fireRate: 1.9, burst: 1, burstGap: .1,
     range: 2.2, minDist: 1, accuracy: 1, score: 300, scale: 1.45, melee: true,
@@ -57,6 +68,7 @@ const EnemySys = {
     for (const e of this.enemies) { this.scene.remove(e.group); Util.disposeGroup(e.group); }
     for (const c of this.corpses) { this.scene.remove(c.group); Util.disposeGroup(c.group); }
     this.enemies = []; this.corpses = []; this.groups = [];
+    for (const pod of this.pods.slice()) this._removePod(pod);
     this.spawnTimer = 1.5;
   },
 
@@ -165,6 +177,23 @@ const EnemySys = {
         addBox(elbow, .17, .4, .18, 0, -.2, 0, cloth);
         return { shoulder, elbow };
       };
+      if (T.lob || T.blast) {                              // Pilzbewuchs macht die Art von weitem erkennbar
+        const fungus = new THREE.MeshStandardMaterial({ color: T.lob ? 0x4f2a63 : 0x8f7a2c, roughness: .7 });
+        root.userData.mats.push(fungus);
+        const bulb = (r, x, y, z, flat) => {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(r * s, 8, 6), fungus);
+          m.position.set(x * s, y * s, z * s); m.scale.y = flat || 1; m.castShadow = true; root.add(m);
+        };
+        if (T.lob) {                                       // Sporensack auf der linken Schulter, schiefe Fruchtstängel
+          bulb(.27, -.34, 1.72, -.14, 1.25);
+          for (const [x, y, z, h, lean] of [[-.5, 2.02, -.1, .5, .45], [-.24, 2.08, -.22, .62, .15], [.1, 1.72, -.24, .42, -.3]]) {
+            const stalk = new THREE.Mesh(new THREE.ConeGeometry(.05 * s, h * s, 5), fungus);
+            stalk.position.set(x * s, y * s, z * s); stalk.rotation.z = lean; stalk.castShadow = true; root.add(stalk);
+            bulb(.07, x - Math.sin(lean) * h / 2, y + h / 2, z);
+          }
+        }
+        else { bulb(.3, 0, 1.36, -.3); bulb(.22, -.26, 1.12, -.24); bulb(.2, .25, 1.56, -.22); bulb(.13, .2, 1.0, .2); }
+      }
       return { root, legL: makeLeg(-1), legR: makeLeg(1), armL: makeArm(-1), armR: makeArm(1), head };
     }
 
@@ -252,7 +281,8 @@ const EnemySys = {
     // Survival-Karten: nur Infizierte (normal, schnell, selten ein Koloss)
     if (Game.state.mapId === "openworld" || Game.state.mapId === "frontier") {
       const night = World.nightLevel || 0;
-      return r < .04 + night * .06 ? "brute" : r < .22 + night * .2 ? "runner" : "infected";
+      const brute = .04 + night * .06, tuber = brute + .07, sporer = tuber + .09;
+      return r < brute ? "brute" : r < tuber ? "tuber" : r < sporer ? "sporer" : r < sporer + .18 + night * .2 ? "runner" : "infected";
     }
     if (k >= 12 && r < .2) return "heavy";
     if (k >= 5 && r < .45) return "scout";
@@ -373,6 +403,7 @@ const EnemySys = {
       enemy.deathTimer = 0;
       this.groups = this.groups.filter(g => g !== enemy.group);
       SurvivalSys.onCreatureDeath(enemy, source);
+      if (enemy.def.blast) this.burstAt(enemy);
       if (enemy.def.passive) { /* Wild zählt nicht als Abschuss */ }
       else if (NetSys.active && NetSys.matchMode === "coop") {
         NetSys.awardBotKill(source, enemy.def.name, enemy.def.score);
@@ -551,9 +582,14 @@ const EnemySys = {
         if (e.coverT <= 0) e.coverPoint = null;
       } else if (e.alerted) {
         const sp = T.speed * e.speedVar;
-        if (T.melee) {
+        if (T.lob && e.hasLOS && dist < T.range && dist > 2.5) {     // stehen bleiben und werfen
+          e.lastSeen = { x: targetPos.x, z: targetPos.z };
+          e.fireCd -= dt;
+          if (e.fireCd <= 0) { e.fireCd = T.fireRate; e.attackAnim = .45; this.lobSpore(e, targetPos); }
+        } else if (T.melee) {
           if (e.hasLOS && dist < T.range * 8) e.lastSeen = { x: dx + p.x, z: dz + p.z };
-          if (e.hasLOS && dist > T.range * .8) {
+          const reach = T.lob ? 1.7 : T.range;                    // Werfer schlagen nur aus der Nähe
+          if (e.hasLOS && dist > reach * .8) {
             moveX = dirX * sp;
             moveZ = dirZ * sp;
           } else if (e.hasLOS) {
@@ -662,6 +698,71 @@ const EnemySys = {
       // Animationen
       this.animate(e, dt);
     }
+  },
+
+  /* ---------- Sporen (Wurf und Platzen) ---------- */
+  pods: [],
+  lobSpore(enemy, targetPos) {
+    const p = enemy.group.position;
+    const from = { x: p.x, y: p.y + 1.9 * enemy.def.scale, z: p.z };
+    const to = { x: targetPos.x, y: World.heightAt(targetPos.x, targetPos.z) + .15, z: targetPos.z };
+    const dur = .8 + Math.hypot(to.x - from.x, to.z - from.z) * .035;
+    this.addPod(from, to, dur, enemy.def.dmg);
+    if (NetSys.active && NetSys.isHost) NetSys._send({ t: "spore", o: [from.x, from.y, from.z], d: [to.x, to.y, to.z], dur });
+  },
+  addPod(from, to, dur, dmg) {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(.22, 8, 6), new THREE.MeshStandardMaterial({ color: 0x9a5fb0, emissive: 0x3a1750 }));
+    mesh.position.set(from.x, from.y, from.z);
+    this.scene.add(mesh);
+    this.pods.push({ mesh, from, to, dur, t: 0, dmg });
+    AudioSys.spatial(mesh.position, () => AudioSys.sporeThrow(), 60);
+  },
+  _removePod(pod) { this.scene.remove(pod.mesh); Util.disposeGroup(pod.mesh); this.pods.splice(this.pods.indexOf(pod), 1); },
+  updatePods(dt) {
+    for (const pod of this.pods.slice()) {
+      pod.t += dt / pod.dur;
+      const t = Math.min(1, pod.t), a = pod.from, b = pod.to;
+      const next = new THREE.Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t + Math.sin(t * Math.PI) * 2.6, a.z + (b.z - a.z) * t);
+      const blocked = World.losBlocked(pod.mesh.position.clone(), next);      // Wand oder Decke im Weg
+      if (!blocked) pod.mesh.position.copy(next);
+      if (blocked || t >= 1) {
+        const at = pod.mesh.position.clone();
+        this.cloud(at);
+        if (pod.dmg) this.blast(at, 2.2, pod.dmg);                           // nur beim Host gesetzt
+        this._removePod(pod);
+      }
+    }
+  },
+  cloud(at) {
+    Effects.spawnBurst(at, 0x9a5fb0, 18, 5);
+    AudioSys.spatial(at, () => AudioSys.sporeBurst(), 70);
+  },
+  /* Schaden im Umkreis – Wände schützen. Nur Host bzw. Solo. */
+  blast(at, radius, dmg) {
+    if (NetSys.active && !NetSys.isHost) return;
+    const targets = [];
+    if (Player.hp > 0 && !Game.state.dead) targets.push([NetSys.peerId, Player.pos]);
+    if (NetSys.active) for (const [id, peer] of Object.entries(NetSys.peers)) if (peer.hp > 0) targets.push([id, peer.group.position]);
+    const from = new THREE.Vector3(at.x, at.y + .5, at.z);
+    for (const [id, pos] of targets) {
+      if (Math.hypot(pos.x - at.x, pos.z - at.z) > radius || Math.abs(pos.y - at.y) > 3 || World.inSafeZone(pos.x, pos.z)) continue;
+      if (World.losBlocked(from, new THREE.Vector3(pos.x, pos.y + 1.2, pos.z))) continue;
+      NetSys.damagePlayer(id, dmg, from);
+    }
+  },
+  burstAt(enemy) {
+    if (NetSys.active && !NetSys.isHost) return;
+    const p = enemy.group.position, at = new THREE.Vector3(p.x, p.y + .8, p.z);
+    this.cloud(at);
+    this.blast(at, enemy.def.blast.r, enemy.def.blast.dmg);
+    if (NetSys.active) NetSys._send({ t: "spore", burst: [at.x, at.y, at.z] });
+  },
+  /* Gast: nur Bild und Ton, den Schaden rechnet der Host */
+  onSpore(m) {
+    const v = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite) ? { x: a[0], y: a[1], z: a[2] } : null;
+    const burst = v(m.burst), o = v(m.o), d = v(m.d);
+    if (burst) this.cloud(new THREE.Vector3(burst.x, burst.y, burst.z));
+    else if (o && d && this.pods.length < 24) this.addPod(o, d, Util.clamp(+m.dur || 1, .3, 3), 0);
   },
 
   /* Wild: äst, streunt und flieht vor Menschen und nach Treffern */
