@@ -562,8 +562,10 @@ const NetSys = {
     this.matchMode = this.isHost && (chosen === "tdm" || chosen === "coop" || chosen === "rounds") ? chosen : "ffa";
     if (this.isHost) {
       const arena = document.getElementById("tdmMap");
+      const pick = document.getElementById("roundMap");
+      if (this.matchMode === "rounds" && !forceMode && pick) RoundSys.cfg.map = pick.value;
       const mapId = this.matchMode === "coop" ? "openworld"
-        : this.matchMode === "rounds" ? "rounds_depot"
+        : this.matchMode === "rounds" ? RoundSys.mapId()
         : this.matchMode === "tdm" ? (arena && World.MAPS[arena.value] ? arena.value : "tdm_city")
         : Game.state.mapId;
       this.worldSeed = World.newSeed();

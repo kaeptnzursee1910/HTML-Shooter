@@ -3965,6 +3965,48 @@ World.MAPS.rounds_depot = Object.assign({}, World.MAPS.stadt, {
   cover: [[-30, -8, 6, 1], [-30, 10, 1, 6], [18, -2, 1, 7], [40, -40, 6, 1]], build: World._buildDepot,
 });
 
+/* Zweite Rundenkarte: Containerhafen. Gleiche Maße, andere Wegführung (breite Mitte, enge Außengassen). */
+World._buildYard = function (scene) {
+  this._addFlatRect(-80, 80, -60, 60, 14);
+  const block = (x, z, w, d, h, mat, color) => this.addBox(scene, mat, w, h, d, x, h / 2, z,
+    { collide: true, blocker: true, shootTarget: true, minimap: color || "#6d6258" });
+  const M = this.MAT, fence = M.metalDark;
+  block(0, -46, 122, 1, 5, fence); block(0, 46, 122, 1, 5, fence); block(-61, 0, 1, 93, 5, fence); block(61, 0, 1, 93, 5, fence);
+  const box = (x, z, along, mat, color) => block(x, z, along === "x" ? 8 : 2.6, along === "x" ? 2.6 : 8, 2.7, mat, color);
+  const red = [M.containerR, "#8a4038"], blue = [M.containerB, "#3c5a80"], green = [M.containerG, "#48704c"], orange = [M.containerO, "#9a6432"];
+  // Startbereiche abschirmen
+  for (const x of [-41, 41]) { box(x, -8, "z", ...blue); box(x, 8, "z", ...red); }
+  box(-41, -28, "z", ...green); box(-41, 28, "z", ...orange);
+  // Zwei Containerreihen trennen Mitte und Außengassen
+  for (const x of [-26, -18, -2, 6, 22]) { box(x, -17, "x", ...(x < 0 ? green : orange)); box(x, 17, "x", ...(x < 0 ? blue : red)); }
+  // Mitte: versetzte Stapel
+  box(-14, -4, "z", ...orange); box(0, 7, "z", ...green); box(14, -6, "z", ...blue); box(28, 4, "z", ...red);
+  block(6, -2, 2.6, 2.6, 5.4, M.containerB, "#3c5a80");
+  // Außengassen und Zielorte
+  box(-10, -33, "z", ...red); box(12, -40, "z", ...blue); box(30, -38, "x", ...green); box(46, -22, "x", ...orange);
+  box(-6, 38, "z", ...orange); box(16, 30, "z", ...green); box(34, 37, "x", ...blue); box(48, 20, "x", ...red);
+  for (const [x, z, s] of [[35, -28, 1.7], [43, -33, 1.4], [36, 31, 1.5], [44, 26, 1.7], [-28, -32, 1.5], [-28, 33, 1.3],
+    [4, -30, 1.3], [2, 27, 1.5], [20, 1, 1.4], [-30, 2, 1.6], [52, -12, 1.4], [52, 9, 1.3], [-50, -12, 1.2], [-50, 12, 1.2]]) {
+    this.addCrate(scene, x, z, s);
+  }
+  for (const [x, z] of [[24, -30], [25, -29], [28, 33], [-20, 36], [-18, -38], [8, 11], [-8, 10], [54, 34]]) this.addBarrel(scene, x, z);
+  // Zwei Büroschuppen als begehbare Stellungen
+  this.buildHouse(scene, -19, -31, 9, 7, { wallMat: this.MAT.plaster, roofMat: this.MAT.roofGrey });
+  this.buildHouse(scene, -19, 30, 9, 7, { wallMat: this.MAT.brick, roofMat: this.MAT.roofRed });
+  this.pickupSpots.length = 0;                          // (im Rundenmodus ausgeblendet)
+  for (const [x, z] of [[-52, -20], [-52, 20], [-7, 0], [8, -34], [8, 34], [21, -9], [52, -22], [52, 22]]) this.pickupSpots.push({ x, z, type: "ammo" });
+  for (const [x, z, color] of [[39, -30, 0xc8553d], [40, 30, 0x3d7fc8]]) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(5.4, 6, 40), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(x, .06, z); scene.add(ring);
+    this.minimapRects.push({ x, z, w: 10, d: 10, c: color === 0xc8553d ? "#a4503c" : "#3c6a9c" });
+  }
+};
+World.MAPS.rounds_yard = Object.assign({}, World.MAPS.rounds_depot, {
+  id: "rounds_yard", name: "Frachthof", desc: "Rundenkarte zwischen Containern",
+  bombSites: [{ name: "A", x: 39, z: -30, r: 6 }, { name: "B", x: 40, z: 30, r: 6 }],
+  cover: [[-30, -8, 1, 5], [-22, 26, 6, 1], [20, -24, 1, 5], [30, 18, 5, 1]], build: World._buildYard,
+});
+
 /* kleine Hilfe für Farben in buildHouse (Matratze) */
 const _MCACHE = {};
 function M(color) {

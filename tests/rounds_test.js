@@ -127,6 +127,24 @@ R._botThink = botThink;
 R.round = 3; R.nextRound();
 check(R.swapped && R.attackers() === "blue" && R.me().money === 800, "Seitenwechsel nach Runde 3 (bis 4)");
 N.endSession();
+// Zweite Karte: Wege und eine komplette Bot-Partie
+R.startSolo({ size: 3, skill: 1, win: 4, map: "rounds_yard" });
+check(Game.state.mapId === "rounds_yard", "Frachthof ist wählbar");
+const yard = World.MAPS.rounds_yard;
+for (const from of [yard.teamSpawns.red, yard.teamSpawns.blue]) for (const site of yard.bombSites) {
+  const path = R.findPath(from, site), end = path[path.length - 1];
+  check(path.length > 5 && Math.hypot(end.x - site.x, end.z - site.z) < 3, "Frachthof: Weg von x=" + from.x + " zu Ziel " + site.name);
+}
+M.startAt = 0; M.update(.01);
+N._authoritativeShot = orig; reasons.length = 0;
+G.UISys.toast = t => { if (/gewinnt die Runde/.test(t)) reasons.push(t.split("– ")[1]); };
+for (let t = 0; t < 2000 && M.st === "run"; t += .05) { Date.now = () => realNow() + (skew += 50); step(.05); }
+Date.now = realNow;
+console.log("Frachthof:", R.round, JSON.stringify(R.score), JSON.stringify(reasons));
+check(M.st === "end" && reasons.some(r => !/Zeit/.test(r)), "Frachthof: Bot-Partie endet mit Gefechten");
+R.cfg.map = "rounds_depot";
+N.endSession();
+
 // Gast über einen simulierten Datenkanal
 const H = makeInstance("Hosti"), C = makeInstance("Gasti");
 const queue = [];

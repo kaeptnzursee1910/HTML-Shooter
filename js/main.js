@@ -195,7 +195,8 @@ const Main = {
     const soloBtn = document.getElementById("btnSoloRounds");
     if (soloBtn) soloBtn.addEventListener("click", () => {
       const val = (id, d) => { const e = document.getElementById(id); return e && e.value !== "" ? +e.value : d; };
-      RoundSys.startSolo({ size: val("soloSize", 3), skill: val("soloSkill", 1), win: val("soloWin", 8) });
+      const map = document.getElementById("soloMap");
+      RoundSys.startSolo({ size: val("soloSize", 3), skill: val("soloSkill", 1), win: val("soloWin", 8), map: map ? map.value : "rounds_depot" });
     });
     const buyClose = document.getElementById("btnBuyClose");
     if (buyClose) buyClose.addEventListener("click", () => RoundSys.closeBuy());

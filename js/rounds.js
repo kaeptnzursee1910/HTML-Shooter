@@ -28,7 +28,7 @@ const BOT_SKILL = [
 ];
 
 const RoundSys = {
-  cfg: { win: 8, size: 3, skill: 1 },
+  cfg: { win: 8, size: 3, skill: 1, map: "rounds_depot" },
   phase: "off", left: 0, round: 0, score: { red: 0, blue: 0 }, swapped: false,
   bomb: null, data: {}, drops: [], nades: [], bots: {},
   buyOpen: false, _sync: 0, _loadoutKey: "", _lossStreak: { red: 0, blue: 0 }, _meshes: {},
@@ -50,6 +50,10 @@ const RoundSys = {
   sites() { const m = this._map(); return (m && m.bombSites) || []; },
 
   /* ---------- Start / Ende ---------- */
+  mapId() {                                   // gewählte Rundenkarte (nur Karten mit Zielorten)
+    const m = World.MAPS[this.cfg.map];
+    return m && m.bombSites ? m.id : "rounds_depot";
+  },
   startSolo(cfg) {
     Object.assign(this.cfg, cfg || {});
     NetSys.startLocal("rounds");

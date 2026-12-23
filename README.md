@@ -43,7 +43,8 @@ Zwei Teams, kein Wiedereinstieg in der laufenden Runde. **Angreifer** tragen ein
 
 - **Allein:** Startmenü → „Einsatz gegen Bots“ (2–5 je Team, drei Bot-Stärken) – ganz ohne Netz.
 - **Mit Freunden:** Multiplayer → Spielmodus „Einsatz“; Bots füllen die Teams auf (max. 4 Menschen).
-- Karte: **Alte Gerberei** (eigene Karte mit drei Wegen und zwei Zielorten).
+- Karten: **Alte Gerberei** (drei Wege zwischen Mauern) und **Frachthof** (Containerhafen), wählbar neben „Einsatz gegen Bots“ und vor dem Hosten.
+- Tot? Klick, Leertaste oder Feuer-Taste wechselt zum nächsten lebenden Mitspieler.
 
 ## Survival (Open World und Grenzland)
 
