@@ -2188,14 +2188,17 @@ const World = {
   },
 
   /* Gelände ohne Übergangsblende: so wurden die Regionen erzeugt (und alte Spielstände gebaut) */
-  oldHeightAt(x, z) {
+  oldHeightAt(x, z) { return this._legacy(() => this._hardHeight(x, z)); },
+  _legacy(fn) { const was = this._legacyGrades; this._legacyGrades = true; const h = fn(); this._legacyGrades = was; return h; },
+  _hardHeight(x, z) {
     const zone = this._openWorldZones && this._openWorldZones.find(q =>
       x >= q.ox - q.half && x <= q.ox + q.half && z >= q.oz - q.half && z <= q.oz + q.half);
     return zone ? this._heightAtLocal(x - zone.ox, z - zone.oz, zone) : this._wildHeight(x, z);
   },
 
   /* Geländestand 2 älterer Spielstände: weiche Regionsgrenzen, aber noch ohne den weichen Wildnisrand */
-  midHeightAt(x, z) {
+  midHeightAt(x, z) { return this._legacy(() => this._softHeight(x, z)); },
+  _softHeight(x, z) {
     const zone = this._openWorldZones && this._openWorldZones.find(q =>
       x >= q.ox - q.half && x <= q.ox + q.half && z >= q.oz - q.half && z <= q.oz + q.half);
     return zone ? this._heightAtLocal(x - zone.ox, z - zone.oz, zone, true) : this._wildHeight(x, z);
@@ -2246,7 +2249,22 @@ const World = {
     h *= mask;
     // Trassen (z. B. Serpentinen): Gelände auf die Straßenneigung ziehen –
     // nächstgelegenes Segment gewinnt, mit weichem Böschungsübergang
-    if (grades.length) {
+    if (grades.length && !this._legacyGrades) {
+      // Alle Trassen überblenden (nah zählt stärker); die Böschung wird mit dem Höhenunterschied breiter
+      let sum = 0, gsum = 0, K = 0;
+      for (const g of grades) {
+        const dx = g.x2 - g.x1, dz = g.z2 - g.z1, l2 = dx * dx + dz * dz;
+        const tt = l2 > 1e-9 ? Util.clamp(((x - g.x1) * dx + (z - g.z1) * dz) / l2, 0, 1) : 0;
+        const d = Math.hypot(x - (g.x1 + dx * tt), z - (g.z1 + dz * tt));
+        const gh = g.h1 + (g.h2 - g.h1) * tt, core = g.w / 2;
+        const blend = Math.max(g.blend, Math.abs(gh - h) * 1.5);
+        if (d >= core + blend) continue;
+        const u = d <= core ? 0 : (d - core) / blend;
+        const k = 1 - u * u * (3 - 2 * u), e = Math.max(0, d - core) + .05, wgt = k / (e * e);
+        sum += wgt; gsum += wgt * gh; if (k > K) K = k;
+      }
+      if (sum > 0) h += (gsum / sum - h) * K;
+    } else if (grades.length) {                       // Stand 3: nur die nächste Trasse (für alte Spielstände)
       let best = null, bd = Infinity, bt = 0;
       for (const g of grades) {
         const dx = g.x2 - g.x1, dz = g.z2 - g.z1, l2 = dx * dx + dz * dz;
@@ -2631,10 +2649,12 @@ const World = {
       region.position.set(zone.ox, 0, zone.oz);
       scene.add(region);
       this._buildingOpenWorldZone = true;
+      this._legacyGrades = true;                // Verteilung wie bisher erzeugen, danach auf die neuen Höhen nachsetzen
       zone.map.build.call(this, region);
       this._buildTacticalCover(region, zone.map);
       this._flushClutter();
       this._buildingOpenWorldZone = false;
+      this._legacyGrades = false;
 
       const local = Object.fromEntries(keys.map(key => [key, this[key]]));
       this._openWorldZones.push({
@@ -2775,6 +2795,7 @@ const World = {
   _buildFrontier(scene) {
     this._buildOpenWorld(scene);
     const fromMesh = scene.children.length, fromCollider = this.colliders.length;
+    this._legacyGrades = true;
     this._rawEdge = true;                       // wie bisher erzeugen (gleiche Zufallsfolge), danach nachsetzen
     this.HALF = 600;
     this._tp = { amp: 1.35, ridgeStart: .72, ridgeAmp: 48 };
@@ -2814,6 +2835,7 @@ const World = {
       { x: 480, z: 210, type: "supply", source: "port" }
     );
     this._rawEdge = false;
+    this._legacyGrades = false;
     this._settleObjects(scene.children.slice(fromMesh), this.colliders.slice(fromCollider), this._anchorTrees());
   },
 

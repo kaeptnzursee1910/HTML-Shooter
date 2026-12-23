@@ -81,4 +81,31 @@ for (const [marker, fn] of [[undefined, "oldHeightAt"], [2, "midHeightAt"]]) {
   S._savePersistentState(); S._loadPersistentState();
   check(ys().every((v, i) => Math.abs(v - first[i]) < .01), "zweites Laden verschiebt nichts");
 }
+/* Alpenpass: keine senkrechten Wände neben der Serpentine */
+Main.selectMap("openworld", 123456);
+{
+  const z = W._openWorldZones.find(q => q.grades && q.grades.length);
+  const slope = (x, dz) => { const h = W.heightAt(z.ox + x, z.oz + dz);
+    return Math.max(Math.abs(W.heightAt(z.ox + x + 1, z.oz + dz) - h), Math.abs(W.heightAt(z.ox + x, z.oz + dz + 1) - h)); };
+  const spots = [];
+  for (let x = -40; x <= 60; x++) for (let dz = 120; dz <= 155; dz++) spots.push([x, dz, slope(x, dz)]);
+  const grades = z.grades.splice(0);
+  let worst = 0;                                            // steiler als das Naturgelände daneben?
+  for (const [x, dz, s] of spots) worst = Math.max(worst, s - Math.max(1.6, slope(x, dz)));
+  z.grades.push(...grades);
+  check(worst < .5, "Gipfel des Passes ohne künstliche Steilwand (Überschuss " + worst.toFixed(2) + " m je m)");
+}
+/* Spielstand 3: Bauten am Pass ziehen mit den neuen Böschungen mit */
+{
+  Main.selectMap("openworld", 123456);
+  let bx = 0, bz = 0, most = 0;
+  const z = W._openWorldZones.find(q => q.grades && q.grades.length);
+  for (let x = -90; x <= 90; x += 3) for (let dz = -10; dz <= 165; dz += 3) {
+    const d = Math.abs(W.heightAt(z.ox + x, z.oz + dz) - W._legacy(() => W.heightAt(z.ox + x, z.oz + dz)));
+    if (d > most) { most = d; bx = z.ox + x; bz = z.oz + dz; }
+  }
+  const rec = { id: "p3", type: "foundation", x: bx, y: W._legacy(() => W.heightAt(bx, bz)), z: bz, yaw: 0, hp: 100 };
+  S._settleStructures([rec], 3);
+  check(most > 5 && Math.abs(rec.y - W.heightAt(bx, bz)) < .01, "Stand 3 zieht am Pass mit (" + most.toFixed(1) + " m)");
+}
 done("BORDER");

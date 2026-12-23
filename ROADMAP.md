@@ -117,3 +117,8 @@ Netzwerkfolgen WebRTC als Host und Gast, Speichern/Laden vergleichen, erst bei g
 - [x] L3 Team-Deathmatch: Anzeige ohne Überlappung, Ende über das Abschussziel geprüft.
 - [x] L4 Knollenträger platzt erst nach kurzer Warnung. *Test: in der Frist kann man Abstand gewinnen.*
 - [x] L5 Eigene Bauten abreißen (Teil des Materials zurück); zerstörte oder abgerissene Kisten lassen ihren Inhalt als Beutesack liegen. *Test: dismantle_test.*
+
+## M – Gelände und Durchspielen (ab 2026-12-23)
+
+- [x] M1 Alpenpass ohne senkrechte Böschungen (vorher bis zu 49 m); Grundrisse unverändert, alte Spielstände ziehen mit. *Test: border_test, world_test (nur Höhen neu).*
+- [ ] M2 Eine ganze Sitzung als Gast über WebRTC ohne direktes Setzen des Inventars; gefundene Fehler beheben.
