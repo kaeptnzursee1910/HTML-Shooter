@@ -358,45 +358,68 @@ Object.assign(World, {
     this._sign(scene, "Waldlager", -270, -243, 0);
   },
 
-  /* Kleinbewuchs einer Region – niedrig und ohne Kollision */
-  _sprig(scene, theme, x, z) {
-    const M = this.MAT, y = this.heightAt(x, z), s = Util.rand(.7, 1.3);
-    const add = (geo, mat, dx, dy, dz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x + dx, y + dy, z + dz); m.receiveShadow = true; scene.add(m); return m; };
-    const G = this._sprigGeo || (this._sprigGeo = this.withSeed(this._seedFromText("sprig"), () => ({
-      fir: new THREE.ConeGeometry(.55, 1.3, 7), leaf: new THREE.IcosahedronGeometry(.5, 0),
-      frond: new THREE.ConeGeometry(.14, 1.2, 4), pebble: new THREE.DodecahedronGeometry(.3, 0),
-    })));
-    if (theme === "alps") {                                       // Jungtannen und Geröll
-      add(G.fir, M.pine, 0, .65 * s, 0).scale.setScalar(s);
-      add(G.pebble, M.rock, Util.rand(-1.4, 1.4), .1, Util.rand(-1.4, 1.4)).scale.set(s, s * .6, s);
-    } else if (theme === "jungle") {                              // Farnwedel
+  /* Bewuchs einer Region als Teile {Form, Material, Lage} – ohne Kollision */
+  _sprig(put, theme, x, z, s) {
+    const M = this.MAT, y = this.heightAt(x, z), R = Util.rand;
+    if (theme === "alps") {                                       // junge Tannen und Geröll
+      put("trunk", M.trunk, x, y + .25 * s, z, s, s, s);
+      put("fir", M.pine, x, y + .95 * s, z, s, s, s);
+      put("pebble", M.rock, x + R(-1.4, 1.4), y + .1, z + R(-1.4, 1.4), s, s * .6, s);
+    } else if (theme === "jungle") {                              // junge Urwaldbäume und Farn
+      if (s > 1.1) {
+        put("trunk", M.trunk, x, y + .7 * s, z, s * .7, s * 2.6, s * .7);
+        put("leaf", M.foliage, x, y + 1.6 * s, z, s * 1.5, s * .7, s * 1.5);
+      }
       for (let i = 0; i < 6; i++) {
-        const f = add(G.frond, i % 2 ? M.foliage : M.foliage2, Math.cos(i) * .35 * s, .45 * s, Math.sin(i) * .35 * s);
-        f.rotation.set(Math.sin(i) * .8, 0, -Math.cos(i) * .8); f.scale.setScalar(s);
+        put("frond", i % 2 ? M.foliage : M.foliage2, x + Math.cos(i) * .35 * s, y + .45 * s, z + Math.sin(i) * .35 * s,
+          s, s, s, Math.sin(i) * .8, -Math.cos(i) * .8);
       }
     } else if (theme === "stadt") {                               // Büsche
-      add(G.leaf, M.foliage2, 0, .35 * s, 0).scale.set(s, s * .8, s);
-      add(G.leaf, M.foliage, .45 * s, .25 * s, .3 * s).scale.setScalar(s * .7);
+      put("leaf", M.foliage2, x, y + .35 * s, z, s, s * .8, s);
+      put("leaf", M.foliage, x + .45 * s, y + .25 * s, z + .3 * s, s * .7, s * .7, s * .7);
     } else {                                                      // Downtown: aufgebrochene Gehwegplatten
       for (let i = 0; i < 3; i++) {
-        const sx = x + Util.rand(-1.8, 1.8), sz = z + Util.rand(-1.8, 1.8), h = this.heightAt(sx, sz);
-        const slab = this.addBox(scene, M.rock, Util.rand(.8, 1.7), .08, Util.rand(.8, 1.7), sx, h + .02, sz, { castShadow: false });
-        slab.rotation.y = Util.rand(-.3, .3);
+        const sx = x + R(-1.8, 1.8), sz = z + R(-1.8, 1.8);
+        const tilt = Math.abs(this.heightAt(sx + 1, sz) - this.heightAt(sx - 1, sz)) + Math.abs(this.heightAt(sx, sz + 1) - this.heightAt(sx, sz - 1));
+        if (tilt > .25) continue;                                   // Platten liegen nur auf ebenem Boden
+        put("slab", M.rock, sx, this.heightAt(sx, sz) + .02, sz, R(.8, 1.7), 1, R(.8, 1.7), 0, 0, R(-.3, .3));
       }
     }
   },
 
-  /* Die Themen greifen ineinander: Bewuchs der Nachbarregion wird mit dem Abstand zur Grenze dünner */
+  /* Die Themen greifen ineinander: Nahe der Grenze dicht und hoch, mit dem Abstand klein und licht */
   _dressBorders(scene) {
     const themeAt = (x, z) => z < 0 ? (x < 0 ? "stadt" : "downtown") : (x < 0 ? "jungle" : "alps");
-    for (let i = 0; i < 2600; i++) {
+    const forms = {
+      trunk: new THREE.CylinderGeometry(.07, .1, .5, 5), fir: new THREE.ConeGeometry(.55, 1.3, 7),
+      leaf: new THREE.IcosahedronGeometry(.5, 0), frond: new THREE.ConeGeometry(.14, 1.2, 4),
+      pebble: new THREE.DodecahedronGeometry(.3, 0), slab: new THREE.BoxGeometry(1, .08, 1),
+    };
+    const bins = new Map(), o = new THREE.Object3D();
+    const put = (form, mat, x, y, z, sx, sy, sz, rx, rz, ry) => {
+      const key = form + "|" + mat.uuid + "|" + Math.floor(x / 160) + "|" + Math.floor(z / 160);
+      let bin = bins.get(key);
+      if (!bin) bins.set(key, bin = { form, mat, cx: (Math.floor(x / 160) + .5) * 160, cz: (Math.floor(z / 160) + .5) * 160, list: [] });
+      o.position.set(x, y, z); o.rotation.set(rx || 0, ry || 0, rz || 0); o.scale.set(sx, sy, sz); o.updateMatrix();
+      bin.list.push(o.matrix.clone());
+    };
+    for (let i = 0; i < 3000; i++) {
       const alongX = i % 2 === 0, t = Util.rand(-385, 385), side = Math.random() < .5 ? -1 : 1;
       const d = 3 + Math.pow(Math.random(), 1.7) * 95;
       const x = alongX ? t : side * d, z = alongX ? side * d : t;
       const from = alongX ? themeAt(t, -side) : themeAt(-side, t);        // Region jenseits der Grenze
       if (Math.abs(x) < 8 || Math.abs(z) < 8 || this.nearWater(x, z, 2) || this.heightAt(x, z) > 12) continue;
       if (this.colliders.some(c => x > c.minX - 1 && x < c.maxX + 1 && z > c.minZ - 1 && z < c.maxZ + 1)) continue;
-      this._sprig(scene, from, x, z);
+      if (this._roads.some(r => UISys.onRoad(r, { x, z }))) continue;
+      this._sprig(put, from, x, z, (2.1 - 1.5 * d / 100) * Util.rand(.75, 1.2));
+    }
+    for (const bin of bins.values()) {
+      const geo = forms[bin.form].clone();                        // eigene Hülle je Abschnitt fürs Aussortieren
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(bin.cx, 6, bin.cz), 130);
+      const mesh = new THREE.InstancedMesh(geo, bin.mat, bin.list.length);
+      bin.list.forEach((m, i) => mesh.setMatrixAt(i, m));
+      mesh.receiveShadow = true;
+      scene.add(mesh);
     }
   },
 
@@ -471,11 +494,12 @@ Object.assign(World, {
 {
   const add = World.addSkyscraper;
   World.addSkyscraper = function (scene, x, z, ...rest) {
-    const from = scene.children.length, out = add.call(this, scene, x, z, ...rest);
+    const from = scene.children.length, fromC = this.colliders.length, out = add.call(this, scene, x, z, ...rest);
     if (this._buildingOpenWorldZone && scene.userData.region) {
       const d = Math.min(Math.abs(x + scene.position.x), Math.abs(z + scene.position.z));
       const t = Util.clamp((d - 20) / 150, 0, 1), f = .28 + .72 * t * t * (3 - 2 * t);
       for (const m of scene.children.slice(from)) { m.position.y *= f; m.scale.y *= f; }
+      for (const c of this.colliders.slice(fromC)) if (Number.isFinite(c.maxY)) { c.minY *= f; c.maxY *= f; }
     }
     return out;
   };

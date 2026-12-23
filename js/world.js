@@ -2168,21 +2168,37 @@ const World = {
     if (this._openWorldZones && !this._buildingOpenWorldZone) {
       const zone = this._openWorldZones.find(q =>
         x >= q.ox - q.half && x <= q.ox + q.half && z >= q.oz - q.half && z <= q.oz + q.half);
-      if (zone) return this._heightAtLocal(x - zone.ox, z - zone.oz, zone, true);
+      if (zone) return this._heightAtLocal(x - zone.ox, z - zone.oz, zone, true) * this._rim(x, z);
     }
-    return this._heightAtLocal(x, z, {
-      tp: this._tp,
-      flatZones: this._flatZones,
-      grades: this._grades,
-      half: this.HALF,
-    });
+    const h = this._wildHeight(x, z);
+    if (!this._openWorldZones || this._buildingOpenWorldZone || this._rawEdge) return h;
+    return h * this._rim(x, z);
+  },
+
+  /* Grenzland: an der Nahtstelle zur Wildnis (±400 m) läuft das Gelände beidseits flach aus */
+  _rim(x, z) {
+    if (!this.currentMap || this.currentMap.id !== "frontier" || this._rawEdge) return 1;
+    const out = Math.max(Math.abs(x), Math.abs(z)) - 400;
+    const t = Util.clamp(Math.abs(out) / (out > 0 ? 180 : 110), 0, 1);
+    return t * t * (3 - 2 * t);
+  },
+
+  _wildHeight(x, z) {
+    return this._heightAtLocal(x, z, { tp: this._tp, flatZones: this._flatZones, grades: this._grades, half: this.HALF });
   },
 
   /* Gelände ohne Übergangsblende: so wurden die Regionen erzeugt (und alte Spielstände gebaut) */
   oldHeightAt(x, z) {
     const zone = this._openWorldZones && this._openWorldZones.find(q =>
       x >= q.ox - q.half && x <= q.ox + q.half && z >= q.oz - q.half && z <= q.oz + q.half);
-    return zone ? this._heightAtLocal(x - zone.ox, z - zone.oz, zone) : this.heightAt(x, z);
+    return zone ? this._heightAtLocal(x - zone.ox, z - zone.oz, zone) : this._wildHeight(x, z);
+  },
+
+  /* Geländestand 2 älterer Spielstände: weiche Regionsgrenzen, aber noch ohne den weichen Wildnisrand */
+  midHeightAt(x, z) {
+    const zone = this._openWorldZones && this._openWorldZones.find(q =>
+      x >= q.ox - q.half && x <= q.ox + q.half && z >= q.oz - q.half && z <= q.oz + q.half);
+    return zone ? this._heightAtLocal(x - zone.ox, z - zone.oz, zone, true) : this._wildHeight(x, z);
   },
 
   /* blend: Regionen der Open World laufen an ihren gemeinsamen Grenzen flach ineinander aus */
@@ -2684,21 +2700,8 @@ const World = {
   /* Die Regionen wurden auf ihrem ursprünglichen Gelände erzeugt (gleiche Zufallsfolge, gleiche Plätze).
      Jetzt wird alles auf die weich auslaufenden Höhen nachgesetzt. */
   _settleRegions(scene, zones) {
+    const anchorAt = this._anchorTrees(), m4 = new THREE.Matrix4(), v = new THREE.Vector3();
     const delta = (x, z) => this.heightAt(x, z) - this.oldHeightAt(x, z);
-    const anchorAt = (() => {                                  // Baumteile gemeinsam um die Höhe am Stamm verschieben
-      const cells = new Map(), key = (x, z) => Math.floor(x / 4) + ":" + Math.floor(z / 4);
-      for (const t of this.treeSpots) { const k = key(t.x, t.z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); }
-      return (x, z) => {
-        let best = null, bd = 1.6;
-        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const t of cells.get(key(x + i * 4, z + j * 4)) || []) {
-          const d = Math.max(Math.abs(t.x - x), Math.abs(t.z - z));
-          if (d < bd) { bd = d; best = t; }
-        }
-        return best || { x, z };
-      };
-    })();
-    const m4 = new THREE.Matrix4(), v = new THREE.Vector3();
-    scene.updateMatrixWorld(true);
     for (const region of scene.children.filter(c => c.userData.region)) {
       const { x: ox, z: oz } = region.position;
       for (const child of region.children) {
@@ -2720,12 +2723,36 @@ const World = {
         }
       }
     }
-    for (const c of this.colliders) {
+    this._settleObjects([], this.colliders, anchorAt);
+    scene.updateMatrixWorld(true);
+  },
+
+  /* Baumteile gehören zusammen: alle um die Höhenänderung am Stamm verschieben */
+  _anchorTrees() {
+    const cells = new Map(), key = (x, z) => Math.floor(x / 4) + ":" + Math.floor(z / 4);
+    for (const t of this.treeSpots) { const k = key(t.x, t.z); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(t); }
+    return (x, z) => {
+      let best = null, bd = 1.6;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const t of cells.get(key(x + i * 4, z + j * 4)) || []) {
+        const d = Math.max(Math.abs(t.x - x), Math.abs(t.z - z));
+        if (d < bd) { bd = d; best = t; }
+      }
+      return best || { x, z };
+    };
+  },
+
+  _settleObjects(meshes, colliders, anchorAt) {
+    const delta = (x, z) => this.heightAt(x, z) - this.oldHeightAt(x, z);
+    for (const m of meshes) {
+      if (!m.isMesh) continue;
+      const a = anchorAt(m.position.x, m.position.z);
+      m.position.y += delta(a.x, a.z);
+    }
+    for (const c of colliders) {
       if (!Number.isFinite(c.minY)) continue;
       const d = delta((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2);
       c.minY += d; c.maxY += d;
     }
-    scene.updateMatrixWorld(true);
   },
 
   /* Händlerstand: Tresen (mit Kollision), Person dahinter, Schild */
@@ -2747,6 +2774,8 @@ const World = {
 
   _buildFrontier(scene) {
     this._buildOpenWorld(scene);
+    const fromMesh = scene.children.length, fromCollider = this.colliders.length;
+    this._rawEdge = true;                       // wie bisher erzeugen (gleiche Zufallsfolge), danach nachsetzen
     this.HALF = 600;
     this._tp = { amp: 1.35, ridgeStart: .72, ridgeAmp: 48 };
     const sites = [
@@ -2784,6 +2813,8 @@ const World = {
       { x: -480, z: 180, type: "supply", source: "farm" },
       { x: 480, z: 210, type: "supply", source: "port" }
     );
+    this._rawEdge = false;
+    this._settleObjects(scene.children.slice(fromMesh), this.colliders.slice(fromCollider), this._anchorTrees());
   },
 
   _addWaterPlane(scene, x, z, width, depth, y, material) {
@@ -2809,7 +2840,10 @@ const World = {
     const sand = M(0xd4c19a);
     for (const [x, z, w, d] of [
       [0, -390, 800, 18], [0, 390, 800, 18], [-390, 0, 18, 800], [390, 0, 18, 800],
-    ]) this._addWaterPlane(scene, x, z, w, d, .025, sand);
+    ]) {
+      const strip = this._addWaterPlane(scene, x, z, w, d, .025, sand);
+      if (half > 400) strip.visible = false;       // Grenzland: dort ist kein Ufer, sondern Wiese
+    }
   },
 
   _addLighthouse(scene, x, z) {

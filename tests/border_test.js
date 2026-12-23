@@ -45,4 +45,40 @@ S._settleStructures(list.concat(far));
 check(Math.abs(list[0].y - W.heightAt(x, z)) < .01, "Fundament steht auf dem neuen Boden");
 check(Math.abs(list[1].y - list[0].y) < .01 && Math.abs(list[2].y - list[0].y - 3.2) < .01, "Wand und Dach bleiben am Fundament");
 check(Math.abs(far.y - W.heightAt(-300, -300)) < .01, "Ferne Basis eigenständig");
+/* Grenzland: keine Wand an der Nahtstelle zur Wildnis */
+Main.selectMap("frontier", 123456);
+let step = 0, at = "";
+for (let a = -396; a <= 396; a += 6) for (let o = 360; o < 440; o += 5) {
+  for (const [x1, z1, x2, z2] of [[o, a, o + 5, a], [-o, a, -o - 5, a], [a, o, a, o + 5], [a, -o, a, -o - 5]]) {
+    const d = Math.abs(W.heightAt(x2, z2) - W.heightAt(x1, z1)) / 5;
+    const was = Math.abs(W.oldHeightAt(x2, z2) - W.oldHeightAt(x1, z1)) / 5;
+    const excess = d - Math.max(.8, was);                 // Gebirgsflanken waren schon immer steil
+    if (excess > step) { step = excess; at = x1 + "/" + z1; }
+  }
+}
+check(step < .15, "Grenzland: sanfter Wildnisrand (Überschuss " + step.toFixed(2) + " bei " + at + ")");
+
+/* Echter Ladeweg: alte Spielstände ziehen genau einmal um */
+for (const [marker, fn] of [[undefined, "oldHeightAt"], [2, "midHeightAt"]]) {
+  Main.selectMap("frontier", 123456);
+  let bx = 0, bz = 0, most = 0;
+  for (let i = -420; i <= 420; i += 6) for (let j = -60; j <= 420; j += 6) {
+    const d = Math.abs(W.heightAt(i, j) - W[fn](i, j));
+    if (d > most) { most = d; bx = i; bz = j; }
+  }
+  const y = W[fn](bx, bz);
+  const structures = [["a", "foundation", 0], ["b", "wall", 0], ["c", "roof", 3.2]].map(([id, type, dy]) => ({ id: id + (marker || 0), type, x: bx, y: y + dy, z: bz, yaw: 0, hp: 100 }));
+  S._savePersistentState();
+  const saved = JSON.parse(G.localStorageGet(S._storageKey()));
+  saved.state.structures = structures;
+  if (marker === undefined) delete saved.terrain; else saved.terrain = marker;
+  G.localStorageSet(S._storageKey(), JSON.stringify(saved));
+  const ys = () => structures.map(r => (S.structures.find(q => q.id === r.id) || {}).y);
+  S._loadPersistentState();
+  const first = ys(), ground = W.heightAt(bx, bz);
+  check(most > 2 && first.length === 3 && first.every(Number.isFinite) && Math.abs(first[0] - ground) < .01 && Math.abs(first[2] - ground - 3.2) < .01,
+    "Stand " + (marker || "ohne Marke") + " zieht als Ganzes um (" + most.toFixed(1) + " m)");
+  S._savePersistentState(); S._loadPersistentState();
+  check(ys().every((v, i) => Math.abs(v - first[i]) < .01), "zweites Laden verschiebt nichts");
+}
 done("BORDER");
