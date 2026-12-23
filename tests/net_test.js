@@ -289,6 +289,31 @@ check(G2.NetSys.nameOf(G.NetSys.peerId) === "Gasti" && G.NetSys.nameOf(G2.NetSys
 check(G2.NetSys.stats[H.NetSys.peerId].k === 1 && G2.NetSys.stats[G.NetSys.peerId].d === 1,
       "Neuer Spieler übernimmt die bisherige Bilanz");
 
+/* Mitfahren: Host bestätigt den Sitz, Figur fährt mit, Aussteigen gibt ihn frei */
+{
+  const gid = G.NetSys.peerId, V = H.VehicleSys, map = H.Game.state.mapId;
+  H.Main.selectMap("openworld"); pump();
+  const hv = V.vehicles[0], actor = H.NetSys._actors[gid];
+  if (G.Game.state.mapId !== "openworld") G.Main.selectMap("openworld");
+  const gv = G.VehicleSys.vehicles[0];
+  actor.hp = 100; actor.x = hv.x + 2; actor.z = hv.z; hv.driverId = H.NetSys.peerId;
+  G.Player.pos.set(gv.x + 2, G.Player.pos.y, gv.z); gv.driverId = H.NetSys.peerId;
+  G.VehicleSys.toggle(); pump();
+  check(G.VehicleSys.riding === gv && hv.riders.join() === gid && gv.riders.join() === gid, "Gast fährt mit (" + hv.riders + ")");
+  hv.x += 3; H.NetSys._stepActor(actor, { vehicle: 0, yaw: 0, pitch: 0, x: 0, z: 0 }, .05, gid);
+  const seat = V.seatPos(hv, 0);
+  check(Math.abs(actor.x - seat.x) < .01 && Math.abs(actor.z - seat.z) < .01, "Beim Host sitzt die Figur im Fahrzeug");
+  H.NetSys.sendVehicleState(hv); pump(); G.VehicleSys.update(.016, { x: 0, z: 0 }, true);
+  check(Math.abs(G.Player.pos.x - seat.x) < .3, "Gast bewegt sich mit");
+  G.VehicleSys.exit(true); pump();
+  check(!G.VehicleSys.riding && !hv.riders.length && hv.driverId === H.NetSys.peerId, "Aussteigen gibt nur den Sitz frei");
+  hv.riders.push("a", "b", "c"); actor.x = hv.x + 2; actor.z = hv.z;
+  G.NetSys._send({ t: "vehicleIntent", action: "ride", id: 0 }); pump();
+  check(hv.riders.length === 3 && !hv.riders.includes(gid), "Volles Fahrzeug nimmt niemanden mehr auf");
+  hv.riders.length = 0; hv.driverId = null;
+  H.Main.selectMap(map); pump(); if (G.Game.state.mapId !== map) G.Main.selectMap(map);
+}
+
 /* Chat: Host bestimmt Absender und Empfänger */
 {
   const texts = X => X.ChatSys.lines.map(l => l.text);

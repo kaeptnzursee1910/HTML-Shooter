@@ -2,7 +2,19 @@
 
 /* Driveable open-world cars. The driver remains at the vehicle position and
    therefore uses the normal player damage and respawn path. */
+/* Fahrzeugtypen. Zuordnung nach Fahrzeugnummer (nicht nach Zufall), damit Spielstände passen.
+     seats: Plätze samt Fahrer; riders: Sitzversatz [rechts, hinten] der Mitfahrer. */
+const VEHICLE_TYPES = {
+  car:   { name: "Geländewagen", hp: 180, max: 19, accel: 13, turn: .72, cargo: 8,  burn: .035, riders: [[.45, 0], [-.45, .9], [.45, .9]] },
+  truck: { name: "Laster",       hp: 300, max: 14, accel: 8,  turn: .55, cargo: 16, burn: .06,  riders: [[.5, -1.1], [-.5, 1.2]] },
+  buggy: { name: "Flitzer",      hp: 130, max: 26, accel: 19, turn: .95, cargo: 8,  burn: .028, riders: [[.45, .2]] },
+};
+const VEHICLE_ORDER = ["car", "truck", "buggy"];
+
 const VehicleSys = {
+  riding: null,
+  _rideYaw: 0,
+  _rideWait: 0,
   scene: null,
   vehicles: [],
   driving: null,
@@ -19,10 +31,12 @@ const VehicleSys = {
     if ((Game.state.mapId !== "openworld" && Game.state.mapId !== "frontier") || !World.root) return;
     const colors = [0x9b3c32, 0x315c83, 0x63814b, 0x777d84, 0xb28b44, 0x704d7d];
     World.vehicleSpawns.forEach((spawn, i) => {
+      const kind = VEHICLE_ORDER[i % VEHICLE_ORDER.length], type = VEHICLE_TYPES[kind];
       const vehicle = {
+        kind, type, riders: [], color: colors[i % colors.length],
         id: i, x: spawn.x, z: spawn.z, yaw: spawn.yaw, speed: 0,
-        hp: 180, maxHp: 180, driverId: null, disabled: false,
-        fuel: 100, maxFuel: 100, cargo: {}, cargoSlots: 8,
+        hp: type.hp, maxHp: type.hp, driverId: null, disabled: false,
+        fuel: 100, maxFuel: 100, cargo: {}, cargoSlots: type.cargo,
         group: new THREE.Group(), cooldowns: new Map(),
       };
       vehicle.group.position.set(vehicle.x, World.heightAt(vehicle.x, vehicle.z), vehicle.z);
@@ -53,29 +67,76 @@ const VehicleSys = {
       color: 0x688493, roughness: .2, metalness: .35, transparent: true, opacity: .42, depthWrite: false,
     });
     const dark = new THREE.MeshStandardMaterial({ color: 0x202429, roughness: .9 });
-    const body = box(1.9, .7, 4.2, 0, .66, 0, bodyMat, true);
+    const truck = vehicle.kind === "truck", buggy = vehicle.kind === "buggy";
+    const width = truck ? 2.1 : buggy ? 1.6 : 1.9, length = truck ? 5 : buggy ? 3.2 : 4.2;
+    const radius = truck ? .44 : buggy ? .4 : .34, axle = length / 2 - .75;
+    const body = box(width, buggy ? .42 : .7, length, 0, buggy ? .58 : .66, 0, bodyMat, true);
     vehicle.body = body;
-    box(1.52, .68, 2.15, 0, 1.28, .12, glass, false);
-    for (const x of [-.98, .98]) for (const z of [-1.32, 1.32]) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(.34, .34, .24, 12), dark);
+    if (truck) {
+      box(1.95, 1.05, 1.5, 0, 1.52, -1.6, bodyMat, true);                      // Führerhaus
+      box(1.7, .5, .08, 0, 1.72, -2.34, glass, false);
+      for (const x of [-1, 1]) box(.1, .6, 2.9, x, 1.3, .9, dark, true);        // Bordwände
+      box(2.1, .6, .1, 0, 1.3, 2.4, dark, true);
+    } else if (buggy) {
+      for (const x of [-.7, .7]) for (const z of [-.3, .9]) box(.09, .8, .09, x, 1.15, z, dark, false);   // Überrollbügel
+      for (const x of [-.7, .7]) box(.09, .09, 1.3, x, 1.55, .3, dark, false);
+      box(1.5, .09, .09, 0, 1.55, -.3, dark, false);
+    } else {
+      box(1.52, .68, 2.15, 0, 1.28, .12, glass, false);
+    }
+    for (const x of [-width / 2 - .03, width / 2 + .03]) for (const z of [-axle, axle]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, buggy ? .32 : .24, 12), dark);
       wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(x, .35, z);
+      wheel.position.set(x, radius, z);
       wheel.castShadow = true;
       vehicle.group.add(wheel);
     }
-    for (const x of [-.62, .62]) {
-      box(.32, .16, .08, x, .67, -2.12, new THREE.MeshStandardMaterial({
+    for (const x of [-width / 3, width / 3]) {
+      box(.32, .16, .08, x, .67, -length / 2 - .02, new THREE.MeshStandardMaterial({
         color: 0xffe6a1, emissive: 0xffb52e, emissiveIntensity: .65,
       }), false);
-      box(.32, .16, .08, x, .67, 2.12, new THREE.MeshStandardMaterial({
+      box(.32, .16, .08, x, .67, length / 2 + .02, new THREE.MeshStandardMaterial({
         color: 0xd83932, emissive: 0x8e1210, emissiveIntensity: .35,
       }), false);
+    }
+  },
+
+  /* Sitzposition eines Mitfahrers in der Welt */
+  seatPos(v, seat) {
+    const [right, back] = v.type.riders[Math.max(0, Math.min(seat, v.type.riders.length - 1))];
+    const c = Math.cos(v.yaw), s = Math.sin(v.yaw);
+    return { x: v.x + c * right + s * back, z: v.z - s * right + c * back };
+  },
+  localId() { return NetSys.active ? NetSys.peerId : "local"; },
+
+  /* Als Mitfahrer einsteigen: frei umsehen und schießen, der Fahrer lenkt */
+  ride(v) {
+    if (!v || v.disabled || v.riders.length >= v.type.riders.length) return false;
+    this.riding = v;
+    v.riders.push(this.localId());
+    this._rideYaw = v.yaw;
+    this._rideWait = Date.now() + 2000;           // so lange darf die Bestätigung des Hosts dauern
+    Player.onGround = true; Player.velY = 0;
+    if (NetSys.active) {
+      if (NetSys.isHost) NetSys.sendVehicleState(v);
+      else NetSys._send({ t: "vehicleIntent", action: "ride", id: v.id });
+    }
+    UISys.toast("Du fährst mit · E aussteigen");
+    return true;
+  },
+  dropRider(id) {
+    for (const v of this.vehicles) {
+      const i = v.riders.indexOf(id);
+      if (i < 0) continue;
+      v.riders.splice(i, 1);
+      if (NetSys.active && NetSys.isHost) NetSys.sendVehicleState(v);
     }
   },
 
   reset() {
     if (this.driving) this.driving.driverId = null;
     this.driving = null;
+    this.riding = null;
     for (const v of this.vehicles) {
       if (v.group.parent) v.group.parent.remove(v.group);
       World.shootTargets = World.shootTargets.filter(m => m.userData.vehicle !== v);
@@ -85,14 +146,15 @@ const VehicleSys = {
   },
 
   toggle() {
-    if (this.driving) { this.exit(); return; }
+    if (this.driving || this.riding) { this.exit(); return; }
     let best = null, bestDist = 3.6;
     for (const v of this.vehicles) {
-      if (v.disabled || v.driverId) continue;
+      if (v.disabled || (v.driverId && v.riders.length >= v.type.riders.length)) continue;
       const dist = Math.hypot(Player.pos.x - v.x, Player.pos.z - v.z);
       if (dist < bestDist) { best = v; bestDist = dist; }
     }
-    if (best) this.enter(best);
+    if (best && best.driverId) this.ride(best);
+    else if (best) this.enter(best);
     else UISys.toast("Nähere dich einem freien Fahrzeug");
   },
 
@@ -115,8 +177,9 @@ const VehicleSys = {
   },
 
   exit(force) {
-    const v = this.driving;
+    const v = this.driving || this.riding;
     if (!v) return false;
+    const rider = this.riding === v;
     const sideX = Math.cos(v.yaw) * 2.1, sideZ = -Math.sin(v.yaw) * 2.1;
     const positions = [
       [v.x + sideX, v.z + sideZ], [v.x - sideX, v.z - sideZ],
@@ -132,12 +195,17 @@ const VehicleSys = {
     Player.onGround = true;
     Player.velY = 0;
     Player.hp = Math.max(0, Player.hp);
-    v.driverId = null;
-    v.speed = 0;
-    this.driving = null;
+    if (rider) {
+      v.riders = v.riders.filter(id => id !== this.localId());
+      this.riding = null;
+    } else {
+      v.driverId = null;
+      v.speed = 0;
+      this.driving = null;
+    }
     if (NetSys.active) {
       if (NetSys.isHost) NetSys.sendVehicleState(v);
-      else NetSys._send({ t: "vehicleIntent", action: "exit", id: v.id });
+      else NetSys._send({ t: "vehicleIntent", action: rider ? "leave" : "exit", id: v.id });
     }
     if (!force) UISys.toast("Fahrzeug verlassen");
     return true;
@@ -147,11 +215,11 @@ const VehicleSys = {
     const v = this.driving;
     if (v && allowControl && !v.disabled) {
       const throttle = (input.z > .1 ? 1 : input.z < -.1 ? -1 : 0);
-      const acceleration = throttle > 0 ? 13 : throttle < 0 ? 8 : 0;
+      const acceleration = throttle > 0 ? v.type.accel : throttle < 0 ? 8 : 0;
       v.speed += throttle * acceleration * dt;
       if (!throttle) v.speed *= Math.max(0, 1 - dt * 1.7);
-      v.speed = Util.clamp(v.speed, -7, 19);
-      if (Math.abs(v.speed) > .3) v.yaw -= input.x * Math.sign(v.speed) * dt * .72;
+      v.speed = Util.clamp(v.speed, -7, v.type.max);
+      if (Math.abs(v.speed) > .3) v.yaw -= input.x * Math.sign(v.speed) * dt * v.type.turn;
       const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
       const oldX = v.x, oldZ = v.z;
       const nx = v.x + fx * v.speed * dt, nz = v.z + fz * v.speed * dt;
@@ -161,7 +229,7 @@ const VehicleSys = {
       if (Math.hypot(candidate.x - nx, candidate.z - nz) > 1.1) v.speed *= -.18;
       else { v.x = candidate.x; v.z = candidate.z; }
       const travelled = Math.hypot(v.x - oldX, v.z - oldZ);
-      v.fuel = Math.max(0, v.fuel - travelled * .035);
+      v.fuel = Math.max(0, v.fuel - travelled * v.type.burn);
       if (v.fuel <= 0) v.speed = 0;
       v.group.position.set(v.x, World.heightAt(v.x, v.z), v.z);
       v.group.rotation.y = v.yaw;
@@ -177,8 +245,23 @@ const VehicleSys = {
         NetSys.sendVehicleState(v);
       }
     }
+    const r = this.riding;
+    if (r) {
+      if (NetSys.active && !NetSys.isHost) {          // zwischen zwei Meldungen des Hosts weiterrechnen
+        r.x -= Math.sin(r.yaw) * r.speed * dt; r.z -= Math.cos(r.yaw) * r.speed * dt;
+        r.group.position.set(r.x, World.heightAt(r.x, r.z), r.z);
+        r.group.rotation.y = r.yaw;
+      }
+      const seat = this.seatPos(r, r.riders.indexOf(this.localId()));
+      Player.pos.set(seat.x, World.heightAt(seat.x, seat.z), seat.z);
+      Player.onGround = true; Player.velY = 0;
+      Game.state.yaw += r.yaw - this._rideYaw;          // Blick dreht mit dem Fahrzeug
+      this._rideYaw = r.yaw;
+      Game.camera.position.set(seat.x, Player.pos.y + 1.65, seat.z);
+      Game.camera.rotation.set(Game.state.pitch, Game.state.yaw, 0);
+    }
     this._updateImpacts(dt);
-    return !!this.driving;
+    return !!(this.driving || this.riding);
   },
 
   _resolveVehicle(pos, vehicle) {
@@ -196,11 +279,11 @@ const VehicleSys = {
   simulateRemoteDriver(vehicle, dt, input) {
     if (!vehicle || vehicle.disabled || vehicle.driverId == null) return false;
     const throttle = input.throttle > .1 ? 1 : input.throttle < -.1 ? -1 : 0;
-    const acceleration = throttle > 0 ? 13 : throttle < 0 ? 8 : 0;
+    const acceleration = throttle > 0 ? vehicle.type.accel : throttle < 0 ? 8 : 0;
     vehicle.speed += throttle * acceleration * dt;
     if (!throttle) vehicle.speed *= Math.max(0, 1 - dt * 1.7);
-    vehicle.speed = Util.clamp(vehicle.speed, -7, 19);
-    if (Math.abs(vehicle.speed) > .3) vehicle.yaw -= input.steer * Math.sign(vehicle.speed) * dt * .72;
+    vehicle.speed = Util.clamp(vehicle.speed, -7, vehicle.type.max);
+    if (Math.abs(vehicle.speed) > .3) vehicle.yaw -= input.steer * Math.sign(vehicle.speed) * dt * vehicle.type.turn;
     const oldX = vehicle.x, oldZ = vehicle.z;
     const nx = vehicle.x - Math.sin(vehicle.yaw) * vehicle.speed * dt;
     const nz = vehicle.z - Math.cos(vehicle.yaw) * vehicle.speed * dt;
@@ -210,7 +293,7 @@ const VehicleSys = {
     if (Math.hypot(candidate.x - nx, candidate.z - nz) > 1.1) vehicle.speed *= -.18;
     else { vehicle.x = candidate.x; vehicle.z = candidate.z; }
     const distance = Math.hypot(vehicle.x - oldX, vehicle.z - oldZ);
-    vehicle.fuel = Math.max(0, vehicle.fuel - distance * .035);
+    vehicle.fuel = Math.max(0, vehicle.fuel - distance * vehicle.type.burn);
     if (vehicle.fuel <= 0) vehicle.speed = 0;
     vehicle.group.position.set(vehicle.x, World.heightAt(vehicle.x, vehicle.z), vehicle.z);
     vehicle.group.rotation.y = vehicle.yaw;
@@ -219,7 +302,7 @@ const VehicleSys = {
 
   resolvePlayer(pos) {
     for (const v of this.vehicles) {
-      if (this.driving === v || v.disabled) continue;
+      if (this.driving === v || this.riding === v || v.disabled) continue;
       const dx = pos.x - v.x, dz = pos.z - v.z, d = Math.hypot(dx, dz);
       if (d < 1.45) {
         pos.x = v.x + dx / (d || 1) * 1.45;
@@ -239,7 +322,14 @@ const VehicleSys = {
     if (wasDriving && !force) return true;
     if (wasDriving && state.driverId !== NetSys.peerId) this.driving = null;
     v.x = state.x; v.z = state.z; v.yaw = state.yaw;
-    v.speed = Util.clamp(state.speed, -7, 19); v.driverId = state.driverId || null;
+    v.speed = Util.clamp(state.speed, -7, v.type.max); v.driverId = state.driverId || null;
+    if (Array.isArray(state.riders)) {
+      v.riders = state.riders.filter(id => typeof id === "string").slice(0, v.type.riders.length);
+      if (this.riding === v && !v.riders.includes(this.localId())) {
+        if (Date.now() < this._rideWait) v.riders.push(this.localId());     // Host weiß noch nichts davon
+        else this.riding = null;
+      } else if (this.riding === v) this._rideWait = 0;
+    }
     if (Number.isFinite(state.fuel)) v.fuel = Util.clamp(state.fuel, 0, v.maxFuel);
     if (state.cargo && typeof state.cargo === "object" && !Array.isArray(state.cargo)) {
       const cargo = {};
@@ -287,7 +377,7 @@ const VehicleSys = {
     vehicle.disabled = false;
     const restored = Math.min(amount, vehicle.maxHp - vehicle.hp);
     vehicle.hp += restored;
-    if (vehicle.body) vehicle.body.material.color.setHex(0x9b3c32);
+    if (vehicle.body) vehicle.body.material.color.setHex(vehicle.color).convertSRGBToLinear();
     if (NetSys.active && NetSys.isHost) NetSys.sendVehicleState(vehicle);
     return restored;
   },
@@ -324,7 +414,7 @@ const VehicleSys = {
       }
       if (NetSys.active) {
         for (const [id, peer] of Object.entries(NetSys.peers)) {
-          if (id === source || peer.hp <= 0) continue;
+          if (id === source || peer.hp <= 0 || v.riders.includes(id)) continue;
           const key = "player:" + id;
           const cd = v.cooldowns.get(key) || 0;
           if (cd > 0) { v.cooldowns.set(key, cd - dt); continue; }

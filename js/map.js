@@ -58,7 +58,7 @@ const MapUI = {
       if (bed) add("bed", bed.x, bed.z, "Bett");
       for (const b of SurvivalSys.bags) if (b.id.startsWith("air-")) add("air", b.x, b.z, "Abwurf");
     }
-    for (const v of VehicleSys.vehicles) if (v.hp > 0) add("car", v.x, v.z, "Fahrzeug");
+    for (const v of VehicleSys.vehicles) if (v.hp > 0) add("car", v.x, v.z, v.type.name);
     if (typeof NetSys !== "undefined" && NetSys.active) for (const id in NetSys.peers) {
       const p = NetSys.peers[id];
       if (p.hp > 0 && (NetSys.matchMode === "coop" || NetSys._sameTeam(NetSys.peerId, id)))

@@ -427,6 +427,7 @@ const Main = {
   },
 
   gameOver() {
+    if (typeof VehicleSys !== "undefined") VehicleSys.exit(true);   // Sitz bzw. Steuer freigeben
     // MP-Modus: kein Game Over, sondern Respawn nach 3 s
     if (Game.state.mode === "mp" && typeof NetSys !== "undefined" && NetSys.active) {
       Game.state.dead = true;

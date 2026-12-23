@@ -62,6 +62,7 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
 - **Gefahren:** Infizierte (normal, schnell, Koloss) hören Schüsse, nachts kommen Horden; geduckt wirst du später bemerkt. Blutung (Verband), Beinbruch (Schiene), Infektion (Antibiotika).
 - **Nacht:** Taste **0** (Touch: LICHT) schaltet die Taschenlampe.
 - **Versorgungsabwurf:** Alle paar Minuten landet eine Kiste mit seltener Ausrüstung (gelber Rauch, gelbes Quadrat auf der Karte).
+- **Fahrzeuge:** Geländewagen, Laster (16 Stapel Fracht, langsam) und Flitzer (schnell, leicht). Mit **E** an einem besetzten Fahrzeug steigst du als Mitfahrer ein, kannst dich umsehen und schießen.
 - **Basis verteidigen:** Infizierte schlagen ein, was ihnen den Weg versperrt. **Stachelfallen** verletzen sie (und nutzen sich ab), **Regensammler** liefern Wasser (F), **Y** (oder Inventar → Reparieren) bessert mit Holz aus.
 - **Umladen:** Steht eine Kiste oder ein Fahrzeug in der Nähe, wählst du im Inventar die Menge (1, Stapel, Alle) und lädst gezielt ein oder aus.
 - **Bogen & Angeln:** Der Bogen ist fast lautlos und lockt kaum Infizierte an. Mit der Angel am Wasser **F** zum Auswerfen, nach einigen Sekunden nochmal **F**; Fisch am Feuer braten.

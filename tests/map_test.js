@@ -24,4 +24,17 @@ M.close(true);
 check(!M.open && M.waypoint, "Schließen behält den Wegpunkt");
 Main.selectMap("frontier"); M.update(.016);
 check(M.waypoint === null, "Kartenwechsel verwirft den Wegpunkt");
+/* Fahrzeugtypen und Mitfahren ohne Netz */
+const types = V.vehicles.map(v => v.kind);
+check(["car", "truck", "buggy"].every(k => types.includes(k)), "Alle drei Fahrzeugtypen (" + types + ")");
+const truck = V.vehicles[1], buggy = V.vehicles[2];
+check(truck.cargoSlots > buggy.cargoSlots && buggy.type.max > truck.type.max, "Laster lädt mehr, Flitzer ist schneller");
+Game.state.playing = true;
+buggy.driverId = "jemand"; Player.pos.set(buggy.x + 1.5, Player.pos.y, buggy.z);
+V.toggle();
+check(V.riding === buggy && V.update(.016, { x: 0, z: 1 }, true) === true && buggy.speed === 0, "Mitfahrer lenkt nicht");
+const x0 = Player.pos.x; buggy.x += 5; V.update(.016, { x: 0, z: 0 }, true);
+check(Math.abs(Player.pos.x - x0 - 5) < .01, "Mitfahrer wird mitgenommen");
+V.toggle();
+check(!V.riding && !buggy.riders.length && buggy.driverId === "jemand", "Aussteigen");
 done("MAP");

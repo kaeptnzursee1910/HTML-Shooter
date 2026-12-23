@@ -92,5 +92,5 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] J2 Mehr Waffen: Revolver, Präzisionsgewehr, Leichtes MG (Arena, Einsatz-Kaufmenü, Survival-Beute). *Test.*
 - [x] J3 Große Karte (M, Touch: KARTE) mit Basis, Bett, Fahrzeugen, Händler, Abwurf, Mitspielern und Wegpunkt. *Test.*
 - [x] J4 Chat (Enter, Umschalt+Enter fürs Team) und Funkbefehle (X); Touch: CHAT. *Test.*
-- [ ] J5 Mitfahren in Fahrzeugen; Laster und kleines schnelles Fahrzeug.
+- [x] J5 Mitfahren (E an besetztem Fahrzeug); Laster mit mehr Ladefläche und schneller Flitzer. *Test.*
 - [ ] J6 Dritte eigene Arena für Einsatz und Team-Deathmatch.

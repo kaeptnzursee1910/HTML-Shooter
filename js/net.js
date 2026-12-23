@@ -551,6 +551,7 @@ const NetSys = {
         vehicle.driverId = null; vehicle.speed = 0;
         this.sendVehicleState(vehicle);
       }
+      VehicleSys.dropRider(id);
     }
     this._send({ t: "peerLeft", id });
     this._removePeer(id, false);
@@ -829,7 +830,7 @@ const NetSys = {
       jump: !!keys.Space,
       crouch: !!Player.crouching,
       use: !!keys.KeyE,
-      vehicle: VehicleSys.driving ? VehicleSys.driving.id : null,
+      vehicle: VehicleSys.driving ? VehicleSys.driving.id : VehicleSys.riding ? VehicleSys.riding.id : null,
       throttle: z,
       steer: -x,
       w: WeaponSys.current,
@@ -892,6 +893,14 @@ const NetSys = {
         VehicleSys.simulateRemoteDriver(vehicle, dt, input);
         actor.x = vehicle.x; actor.z = vehicle.z; actor.y = World.heightAt(actor.x, actor.z);
         actor.vehicle = vehicle.id;
+        return;
+      }
+      const seat = vehicle.riders.indexOf(id);
+      if (seat >= 0) {
+        const at = VehicleSys.seatPos(vehicle, seat);
+        actor.x = at.x; actor.z = at.z; actor.y = World.heightAt(at.x, at.z);
+        actor.vehicle = vehicle.id;
+        actor.onGround = true; actor.moving = actor.sprinting = false;
         return;
       }
     }
@@ -977,6 +986,7 @@ const NetSys = {
     actor.lastHitBy = null;
     actor.protectUntil = Date.now() + 2000;            // 2 s Spawn-Schutz
     SurvivalSys.onRespawn(id);
+    VehicleSys.dropRider(id);
     this._sendToPeer(id, { t: "respawn", to: id, fseq: this._fastSeq,
       state: { x: actor.x, y: actor.y, z: actor.z, yaw: actor.yaw, hp: actor.hp } });
     this._sendSnapshot();
@@ -1046,7 +1056,7 @@ const NetSys = {
   _vehicleSnapshot() {
     return VehicleSys.vehicles.map(v => ({
       id: v.id, x: v.x, z: v.z, yaw: v.yaw, speed: v.speed, hp: v.hp,
-      disabled: v.disabled, driverId: v.driverId, fuel: v.fuel, cargo: v.cargo,
+      disabled: v.disabled, driverId: v.driverId, riders: v.riders, fuel: v.fuel, cargo: v.cargo,
     }));
   },
 
@@ -1289,13 +1299,30 @@ const NetSys = {
     const guest = this._guests.find(item => item.id === fromId && item.pid === m.from);
     const actor = this._actors[m.from];
     const vehicle = Number.isInteger(m.id) ? VehicleSys.vehicles[m.id] : null;
-    if (!guest || !actor || !vehicle || actor.hp <= 0) return;
+    if (!guest || !actor || !vehicle) return;
+    if (actor.hp <= 0 && (m.action === "enter" || m.action === "ride")) return;
     if (m.action === "enter" && !vehicle.driverId
         && Math.hypot(actor.x - vehicle.x, actor.z - vehicle.z) <= 4.2
         && vehicle.fuel > 0 && !vehicle.disabled) {
       vehicle.driverId = m.from;
       actor.vehicle = vehicle.id;
       actor.x = vehicle.x; actor.z = vehicle.z;
+      this.sendVehicleState(vehicle);
+    } else if (m.action === "ride") {
+      if (!vehicle.disabled && !vehicle.riders.includes(m.from) && vehicle.driverId !== m.from
+          && vehicle.riders.length < vehicle.type.riders.length
+          && Math.hypot(actor.x - vehicle.x, actor.z - vehicle.z) <= 4.2) {
+        VehicleSys.dropRider(m.from);
+        vehicle.riders.push(m.from);
+        actor.vehicle = vehicle.id;
+      }
+      this.sendVehicleState(vehicle);                  // auch die Absage (ohne den Spieler) melden
+    } else if (m.action === "leave" && vehicle.riders.includes(m.from)) {
+      vehicle.riders = vehicle.riders.filter(id => id !== m.from);
+      actor.vehicle = null;
+      actor.x = vehicle.x + 2.2 * Math.cos(vehicle.yaw);
+      actor.z = vehicle.z - 2.2 * Math.sin(vehicle.yaw);
+      actor.y = World.heightAt(actor.x, actor.z);
       this.sendVehicleState(vehicle);
     } else if (m.action === "exit" && vehicle.driverId === m.from) {
       vehicle.driverId = null; vehicle.speed = 0;
@@ -1522,7 +1549,7 @@ const NetSys = {
     this._send({
       t: "vehicle", id: vehicle.id, x: vehicle.x, z: vehicle.z, yaw: vehicle.yaw,
       speed: vehicle.speed, hp: vehicle.hp, disabled: vehicle.disabled, driverId: vehicle.driverId,
-      fuel: vehicle.fuel, cargo: vehicle.cargo,
+      riders: vehicle.riders, fuel: vehicle.fuel, cargo: vehicle.cargo,
     });
   },
 
@@ -1828,6 +1855,7 @@ const NetSys = {
     const p = this.peers[id];
     if (p) { Game.scene.remove(p.group); Util.disposeGroup(p.group); delete this.peers[id]; }
     if (this.isHost) {
+      VehicleSys.dropRider(id);
       for (const vehicle of VehicleSys.vehicles) {
         if (vehicle.driverId !== id) continue;
         vehicle.driverId = null;
