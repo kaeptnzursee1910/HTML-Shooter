@@ -81,3 +81,6 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] I13 Gespeicherte Fahrzeuge sind nicht mehr von Fahrern alter Sitzungen besetzt. *Test.*
 - [x] I14 Nur Koop speichert in Sitzungen; ein unlesbarer Stand wird nicht überschrieben. *Test.*
 - [x] I15 Flache Handys: Tasten lassen die Bildmitte frei; Hinweise nennen Knöpfe statt Tasten.
+- [x] I16 Scharfschützen-Bots lösen Patts auf große Entfernung auf. *Test.*
+- [x] I17 Linkshänder: keine Überdeckung von Tasten und Anzeigen, Tasten auf der richtigen Seite.
+- [x] I18 Meldung, wenn der Spielstand nicht gespeichert werden kann.

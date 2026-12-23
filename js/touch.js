@@ -70,7 +70,8 @@ const TouchSys = {
       body.lefty #tJump { right: auto; left: 138px; } body.lefty #tReload { right: auto; left: 30px; }
       body.lefty #tWeapon { right: auto; left: 100px; } body.lefty #tAim { right: auto; left: 170px; }
       body.lefty #tUse { right: auto; left: 170px; } body.lefty #tDuck { right: auto; left: 222px; }
-      body.lefty #healthPanel { left: auto; right: 10px; top: 64px; bottom: auto; }
+      body.lefty #healthPanel { left: auto; right: 10px; }    /* unten rechts, beim Joystick */
+      body.lefty #tTake, body.lefty #tNade, body.lefty #tAct, body.lefty #tDrop { right: auto; left: 236px; }
       /* Flache Handys: Tasten kleiner und in die Ecke, die Bildmitte bleibt frei */
       @media (max-height: 420px) {
         #touchUI .tb { width: 48px; height: 48px; font-size: 10px; }
@@ -85,7 +86,7 @@ const TouchSys = {
         body.lefty #tFire { left: 12px; } body.lefty #tJump { left: 104px; } body.lefty #tDuck { left: 164px; }
         body.lefty #tReload { left: 14px; } body.lefty #tWeapon { left: 70px; } body.lefty #tAim { left: 126px; }
         body.lefty #tTake, body.lefty #tNade, body.lefty #tAct, body.lefty #tDrop { right: auto; left: 182px; }
-        body.lefty #tUse { left: 126px; }
+        body.lefty #tUse { left: auto; right: 70px; bottom: auto; top: 62px; }   /* neben TASCHE: links ist kein Platz */
         body.touch #ammoPanel { min-width: 96px; padding: 4px 8px; bottom: 6px; }
         body.touch #ammoPanel #weaponName { font-size: 9px; }
       }
