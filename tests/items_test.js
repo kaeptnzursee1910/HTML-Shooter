@@ -229,6 +229,11 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   S._savePersistentState(); G.Main.selectMap("stadt"); G.Main.selectMap("openworld");
   check(S.localState().orders === 1 && S.localState().quest.index === 1, "Aufträge bleiben gespeichert");
   for (const o of G.ORDERS) if (o.tokens <= o.required * G.TRADE_SELL[o.kind] || G.TRADE_BUY[o.kind]) check(false, "Auftrag " + o.kind + " lohnt nicht oder ist käuflich");
+  for (const o of G.ORDERS) {
+    const d = G.ITEM_DEFS[o.kind];
+    check(o.required * d.weight + 6 <= S.limits({ equip: {}, skills: {} }).weight && Math.ceil(o.required / S.stackOf(o.kind)) <= 10,
+      "Auftrag " + o.kind + " ist ohne Rucksack tragbar (" + (o.required * d.weight).toFixed(1) + " kg)");
+  }
   S.localState().inventory = { token: 620 }; S._savePersistentState(); G.Main.selectMap("stadt"); G.Main.selectMap("openworld");
   check(S.localState().inventory.token === 620, "Marken überleben Speichern und Laden (" + S.localState().inventory.token + ")");
   G.Main.selectMap("frontier");

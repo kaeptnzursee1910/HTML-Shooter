@@ -428,7 +428,7 @@ const SurvivalSys = {
         state.quest = { index: (state.orders || 0) % ORDERS.length };
         const order = ORDERS[state.quest.index];
         message = "Auftrag angenommen: " + order.required + " × " + ITEM_DEFS[order.kind].name;
-        say(message);
+        if (id !== this._localId()) say(message);
         changed = true;
       } else {
         const order = ORDERS[state.quest.index];
@@ -442,7 +442,7 @@ const SurvivalSys = {
           state.orders = (state.orders || 0) + 1;
           state.quest = null;
           message = "Auftrag abgeschlossen: " + order.tokens + " Marken";
-          say(message);
+          if (id !== this._localId()) say(message);     // lokal meldet es das Ende von handleAction
           changed = true;
         }
       }

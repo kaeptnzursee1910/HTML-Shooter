@@ -78,7 +78,7 @@ const TRADE_BUY = { water: [1, 4], cannedFood: [1, 8], bandage: [1, 6], splint: 
 
 /* Aufträge der Reihe nach; der Lohn liegt über dem Ankaufswert der Ware */
 const ORDERS = [
-  { kind: "herbs", required: 3, tokens: 14 }, { kind: "wood", required: 20, tokens: 28 }, { kind: "hide", required: 3, tokens: 24 },
-  { kind: "stone", required: 15, tokens: 22 }, { kind: "cookedMeat", required: 3, tokens: 22 }, { kind: "scrap", required: 8, tokens: 26 },
+  { kind: "herbs", required: 3, tokens: 14 }, { kind: "wood", required: 10, tokens: 16 }, { kind: "hide", required: 3, tokens: 24 },
+  { kind: "stone", required: 10, tokens: 16 }, { kind: "cookedMeat", required: 3, tokens: 22 }, { kind: "scrap", required: 8, tokens: 26 },
   { kind: "carrot", required: 5, tokens: 20 },
 ];

@@ -9,7 +9,8 @@ Fallstricke:
 - Jeder Gast bekommt nur sein eigenes Inventar (`networkState(peerId)`); `survivalState` nie per Broadcast senden.
 - Bots im Rundenmodus sind Actors des Hosts (`NetSys._actors`), Obergrenze `NET_MAX_ENTITIES`.
 - Solo-Einsatz = lokaler Host ohne Transport (`NetSys.startLocal`); `_send` läuft ins Leere.
-- Nie mit echten Geräten getestet: PeerJS-Verbindung zwischen zwei Geräten, Touch-Bedienung der neuen Tasten, Balance (Preise, Schaden, Bot-Stärke, Beutemengen).
+- Lokal getestet (2026-12-23): echte WebRTC-Verbindung zweier Browserfenster über einen eigenen PeerServer (Schalter `window.HTMLSHOOTER_PEER_SERVER` und `window.HTMLShooterIceServers`).
+- Nie mit echten Geräten getestet: Verbindung zwischen zwei Geräten über das Internet, Touch-Bedienung der neuen Tasten, Balance (Preise, Schaden, Bot-Stärke, Beutemengen).
 - Zuschauer-Wechsel, zweite Rundenkarte (Frachthof) und Händler sind eingebaut (ROADMAP Teil D).
 - `tests/menu_test.js` klickt die Menüknöpfe wirklich an. Nach Änderungen an `bindInput` laufen lassen: Eine zeilenbasierte Ersetzung hatte die Kartenwahl unbemerkt stillgelegt.
 - Aufträge (ORDERS in items.js) und Bot-Granaten sind eingebaut (ROADMAP Teil E).

@@ -143,11 +143,13 @@ R._botThink = () => {}; step(8.3); R._botThink = botThink;
   N._actors[mate].x = -55; bot.nade = 0;
   check(R._botNade(thrower, a, bot, Player.pos, -Math.PI / 2, 16, .1) && R._data(thrower).he === 0 && R.nades.length === 1, "Bot wirft auf mittlere Entfernung");
   Math.random = random;
+  R._botThink = () => {};                                   // nur die Granate, keine Kugeln
+  Game.state.dead = false; Player.hp = 100; N._protectUntil = 0;
   let landed = null; const det = R._detonate.bind(R);
   R._detonate = n => { landed = Math.hypot(n.x - Player.pos.x, n.z - Player.pos.z); det(n); };
   step(2.5);
-  R._detonate = det;
-  check(landed !== null && landed < 8, "Granate landet in Zielnähe (" + (landed === null ? "-" : landed.toFixed(1)) + " m)");
+  R._detonate = det; R._botThink = botThink;
+  check(landed !== null && landed < 8 && Player.hp < 90, "Bot-Granate trifft ein stehendes Ziel (" + (landed === null ? "-" : landed.toFixed(1)) + " m, " + Math.round(Player.hp) + " LP)");
 }
 N.endSession();
 
