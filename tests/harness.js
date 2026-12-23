@@ -29,7 +29,7 @@ function makeEl(id) {
 
 const files = ["vendor/three.min.js", "js/core.js", "js/audio.js", "js/effects.js",
   "js/world.js", "js/weapons.js", "js/enemies.js", "js/vehicles.js", "js/player.js",
-  "js/items.js", "js/survival.js", "js/inventory.js", "js/survival_world.js", "js/survival_life.js", "js/ui.js", "js/map.js", "js/net.js", "js/rounds.js", "js/match.js"];
+  "js/items.js", "js/survival.js", "js/inventory.js", "js/survival_world.js", "js/survival_life.js", "js/ui.js", "js/map.js", "js/chat.js", "js/net.js", "js/rounds.js", "js/match.js"];
 let src = files.map(f => fs.readFileSync(f, "utf8")).join("\n;\n");
 src += `
 ;THREE.WebGLRenderer = function () { this.domElement = __makeEl("canvas"); this.shadowMap = {}; };
@@ -39,7 +39,7 @@ THREE.WebGLRenderer.prototype.render = function(){};
 `;
 src += "\n;\n" + fs.readFileSync("js/main.js", "utf8");
 // top-level const sind nicht am Kontext-Objekt → explizit exportieren
-src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, MapUI, VehicleSys, SurvivalSys, MatchSys, RoundSys, InvUI, THREE, ITEM_DEFS, RECIPES, SURVIVAL_STRUCTURE_DEFS, TRADE_BUY, TRADE_SELL, ORDERS, WEAPON_DEFS, ROUND_SHOP, ROUND_AMMO, AMMO_OF, RECOIL, Effects, AudioSys, EnemySys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
+src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, MapUI, ChatSys, VehicleSys, SurvivalSys, MatchSys, RoundSys, InvUI, THREE, ITEM_DEFS, RECIPES, SURVIVAL_STRUCTURE_DEFS, TRADE_BUY, TRADE_SELL, ORDERS, WEAPON_DEFS, ROUND_SHOP, ROUND_AMMO, AMMO_OF, RECOIL, Effects, AudioSys, EnemySys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
 const script = new vm.Script(src, { filename: "game-bundle.js" });
 
 function makeInstance(name) {

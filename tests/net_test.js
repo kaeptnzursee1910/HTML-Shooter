@@ -32,7 +32,7 @@ function makeEl(id) {
 
 const files = ["vendor/three.min.js", "js/core.js", "js/audio.js", "js/effects.js",
   "js/world.js", "js/weapons.js", "js/enemies.js", "js/vehicles.js", "js/player.js",
-  "js/items.js", "js/survival.js", "js/inventory.js", "js/survival_world.js", "js/survival_life.js", "js/ui.js", "js/map.js", "js/net.js", "js/rounds.js", "js/match.js"];
+  "js/items.js", "js/survival.js", "js/inventory.js", "js/survival_world.js", "js/survival_life.js", "js/ui.js", "js/map.js", "js/chat.js", "js/net.js", "js/rounds.js", "js/match.js"];
 let src = files.map(f => fs.readFileSync(f, "utf8")).join("\n;\n");
 src += `
 ;THREE.WebGLRenderer = function () { this.domElement = __makeEl("canvas"); this.shadowMap = {}; };
@@ -42,7 +42,7 @@ THREE.WebGLRenderer.prototype.render = function(){};
 `;
 src += "\n;\n" + fs.readFileSync("js/main.js", "utf8");
 // top-level const sind nicht am Kontext-Objekt → explizit exportieren
-src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, MatchSys, RoundSys, InvUI, Effects, AudioSys, EnemySys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
+src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, ChatSys, MatchSys, RoundSys, InvUI, Effects, AudioSys, EnemySys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
 const script = new vm.Script(src, { filename: "game-bundle.js" });
 
 function makeInstance(name) {
@@ -288,6 +288,35 @@ check(G2.NetSys.nameOf(G.NetSys.peerId) === "Gasti" && G.NetSys.nameOf(G2.NetSys
       "Namen werden über den Host weitergereicht");
 check(G2.NetSys.stats[H.NetSys.peerId].k === 1 && G2.NetSys.stats[G.NetSys.peerId].d === 1,
       "Neuer Spieler übernimmt die bisherige Bilanz");
+
+/* Chat: Host bestimmt Absender und Empfänger */
+{
+  const texts = X => X.ChatSys.lines.map(l => l.text);
+  const clear = () => [H, G, G2].forEach(X => X.ChatSys.reset());
+  clear();
+  G.ChatSys.send("Hallo <b>alle</b>", false); pump();
+  check([H, G, G2].every(X => texts(X).join() === "Gasti: Hallo <b>alle</b>"), "Chat an alle kommt bei jedem an (" + texts(G2) + ")");
+  G.ChatSys.send("Zu schnell", false); pump();
+  check(texts(H).length === 1, "Zu schnelle Folgenachricht wird verworfen");
+  clear();
+  G.NetSys._send({ t: "chatMsg", name: "Falsch", text: "gefälscht" }); pump();
+  check(!texts(H).length && !texts(G2).length, "Gäste können keine fremden Absender vortäuschen");
+  const mode = H.NetSys.matchMode, teams = {};
+  H.NetSys.matchMode = "tdm";
+  for (const [X, team] of [[H, "red"], [G, "blue"], [G2, "blue"]]) {
+    const id = X.NetSys.peerId; teams[id] = H.NetSys.stats[id].team; H.NetSys.stats[id].team = team;
+  }
+  G.ChatSys.send("x".repeat(500), true); pump();
+  check(!texts(H).length && texts(G2).length === 1 && texts(G).length === 1, "Teamnachricht bleibt im Team");
+  check(texts(G2)[0] === "[Team] Gasti: " + "x".repeat(100), "Überlänge wird gekürzt");
+  H.NetSys.matchMode = mode;
+  for (const id in teams) H.NetSys.stats[id].team = teams[id];
+  clear();
+  G2.ChatSys.radio = true;
+  check(G2.ChatSys.key("Digit2"), "Funkbefehl per Ziffer"); pump();
+  check(texts(H).join().includes("Brauche Hilfe!"), "Funkbefehl kommt an");
+  clear();
+}
 
 {
   const saved = H.NetSys._guests;

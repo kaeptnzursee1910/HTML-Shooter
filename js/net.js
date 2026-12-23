@@ -496,7 +496,7 @@ const NetSys = {
         }
         if (m.from !== guest.pid || ![
           "hello", "input", "shotReq", "survivalAction", "vehicleIntent",
-          "requestSnapshot", "ping", "pong", "pkreq", "roundAction",
+          "requestSnapshot", "ping", "pong", "pkreq", "roundAction", "chat",
         ].includes(m.t)) return;
         this._lastSeenAt = this._lastSeenAt || {};
         this._lastSeenAt[guest.pid] = Date.now();
@@ -688,6 +688,7 @@ const NetSys = {
   },
 
   endSession() {
+    if (typeof ChatSys !== "undefined") ChatSys.reset();
     this._hostLost = false;
     const survival = this.active && typeof SurvivalSys !== "undefined" && SurvivalSys.enabled();
     if (survival && this.isHost) SurvivalSys._savePersistentState();    // Änderungen seit dem letzten Autosave
@@ -1394,6 +1395,13 @@ const NetSys = {
         break;
       case "flash":
         if (!this.isHost && m.from === this.hostId) RoundSys.flash(m.dur);
+        break;
+      case "chat":
+        if (this.isHost && typeof ChatSys !== "undefined" && typeof m.text === "string") ChatSys.relay(m.from, m.text, !!m.team);
+        break;
+      case "chatMsg":
+        if (!this.isHost && m.from === this.hostId && typeof ChatSys !== "undefined" && typeof m.text === "string")
+          ChatSys.add(m.name, m.text, !!m.team);
         break;
       case "note":
         if (!this.isHost && m.from === this.hostId && typeof m.text === "string") UISys.toast(m.text.slice(0, 120));

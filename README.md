@@ -31,6 +31,7 @@ Alle vier Karten haben zusätzliche, begehbare Deckungsriegel und versetzte Durc
 | F / G / T | Ressourcen sammeln / Nahrung essen / Wasser trinken (Open World) |
 | C / H / V / B | Feldverband / Kräuterumschlag / Filterflasche / Schutzwand (Open World) |
 | J | Kräuterauftrag am Waldlager annehmen/abgeben |
+| Enter / Umschalt+Enter / X | Chat an alle / ans Team / Funkbefehle (Mehrspieler) |
 | M | Große Karte (Basis, Fahrzeuge, Händler, Abwurf, Mitspieler, Wegpunkt) |
 | N / L / K | Lagerkiste / Tor bauen / Tor öffnen-schließen (Werkbank: Inventar) |
 | O / P / U / Y | Nahes Kisten- oder Fahrzeuglager ein-/ausräumen / tanken / reparieren |
@@ -146,6 +147,7 @@ js/core.js          – Game-Kontext + Hilfsfunktionen
 js/audio.js         – WebAudio-Sounds
 js/effects.js       – Partikel, Tracer, Decals, Screen-Shake
 js/world.js         – Map-System, Open World/TDM-Arenen, Gelände, Gebäude, Props, Kollision
+js/chat.js         – Chat und Funkbefehle
 js/map.js          – große Karte mit Wegpunkt
 js/weapons.js       – Waffen, Viewmodelle, Pickups
 js/enemies.js       – Gegnermodelle + KI

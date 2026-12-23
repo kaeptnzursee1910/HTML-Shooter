@@ -211,6 +211,13 @@
   #minimapLegend { color: #e6edf5; display: flex; gap: 7px; justify-content: center; font-size: 9px; padding: 3px 2px; background: rgba(16,20,26,.82); }
   #minimapLegend b { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 2px; }
   #streetName { max-width: 170px; font-size: 10px; text-align: center; background: rgba(16,20,26,.82); min-height: 13px; color: #cfd8e3; }
+  #chatLog { position: fixed; left: 12px; bottom: 150px; z-index: 11; max-width: min(46vw, 420px); display: flex; flex-direction: column; gap: 2px; pointer-events: none; font: 13px system-ui, Arial, sans-serif; color: #fff; text-shadow: 0 1px 2px #000; overflow-wrap: anywhere; }
+  #chatLog div { background: rgba(8,11,16,.55); padding: 2px 7px; border-radius: 4px; align-self: flex-start; }
+  #chatBar { display: none; position: fixed; left: 50%; transform: translateX(-50%); top: 12px; z-index: 13; width: min(560px, 96vw); gap: 6px; }
+  #chatBar input { flex: 1; min-width: 0; padding: 7px 9px; font-size: 15px; border-radius: 5px; border: 1px solid #667; background: #10151d; color: #fff; }
+  #chatBar button, #radioMenu button { margin: 0; padding: 6px 9px; font-size: 12px; white-space: nowrap; }
+  #radioMenu { display: none; position: fixed; left: 50%; transform: translateX(-50%); top: 56px; z-index: 13; flex-wrap: wrap; justify-content: center; gap: 6px; width: min(560px, 96vw); }
+  body.touch #chatLog { bottom: auto; top: 150px; font-size: 11px; max-width: 34vw; }
   #mapScreen { display: none; position: fixed; inset: 0; z-index: 12; flex-direction: column; align-items: center; gap: 6px; padding: 8px; background: rgba(8,11,16,.93); color: #eef2f6; font-size: 13px; }
   #mapScreen .mapHeader { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
   #mapScreen button { padding: 5px 9px; font-size: 12px; margin: 0; }
@@ -346,6 +353,10 @@
 <div id="damageFlash"></div>
 <div id="scopeOverlay"></div>
 
+<div id="chatLog"></div>
+<div id="radioMenu"></div>
+<div id="chatBar"><button id="chatScope">An: Alle</button><input id="chatInput" maxlength="100" autocomplete="off" placeholder="Nachricht …" enterkeyhint="send"><button id="btnChatSend">Senden</button><button id="btnChatClose">✕</button></div>
+
 <div id="mapScreen">
   <div class="mapHeader"><b>Karte</b><span>Tippen oder klicken: Wegpunkt setzen</span><button id="btnMapClear">Wegpunkt löschen</button><button id="btnMapClose">Schließen (M)</button></div>
   <canvas id="bigMap" width="900" height="900"></canvas>
@@ -369,6 +380,7 @@
     <b>W A S D</b><span>Bewegen</span>
     <b>Maus</b><span>Umsehen</span>
     <b>M</b><span>Große Karte mit Wegpunkt</span>
+    <b>Enter / X</b><span>Chat (mit Umschalt: Team) / Funkbefehle</span>
     <b>Klick / halten</b><span>Schießen (Halbschockler: Klick)</span>
     <b>R</b><span>Nachladen</span>
     <b>Shift</b><span>Sprinten</span>
@@ -608,6 +620,7 @@
 <script src="js/survival_life.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/map.js"></script>
+<script src="js/chat.js"></script>
 <script src="js/net.js"></script>
 <script src="js/rounds.js"></script>
 <script src="js/match.js"></script>

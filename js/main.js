@@ -62,6 +62,7 @@ const Main = {
     VehicleSys.init(Game.scene);
     UISys.init();
     MapUI.init();
+    ChatSys.init();
     if (typeof DeviceSys !== "undefined") DeviceSys.init();
     SurvivalSys.init(Game.scene);
     SurvivalSys.reset();
@@ -98,6 +99,11 @@ const Main = {
       if (e.code === "KeyM" && !e.repeat && Game.state.playing && !RoundSys.buyOpen && MapUI.show()) return;
       if (e.code === "KeyB" && !e.repeat && RoundSys.buyOpen) { RoundSys.closeBuy(); return; }
       if (RoundSys.buyKey(e.code)) return;
+      if (Game.state.playing && !e.repeat) {
+        if (ChatSys.key(e.code)) return;
+        if (e.code === "Enter" && ChatSys.show(e.shiftKey)) { e.preventDefault(); return; }
+        if (e.code === "KeyX" && ChatSys.showRadio()) return;
+      }
       if (e.code === "Space" && !e.repeat && RoundSys.cycleSpectate()) return;
       if (!Game.state.playing) return;
       if (RoundSys.enabled() && !e.repeat) {
@@ -492,6 +498,7 @@ const Main = {
     }
     if (typeof TouchSys !== "undefined") TouchSys.update();
     MapUI.update(dt);
+    ChatSys.update();
 
     // Netzwerk auch im Todeszustand laufen lassen (Respawn-Timer in MP)
     SurvivalSys.update(dt);
