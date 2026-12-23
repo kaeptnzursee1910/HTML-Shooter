@@ -4,6 +4,8 @@
    equip = Ausrüstungsplatz · armor = Anteil, um den Schaden sinkt · slots/kg = zusätzliche Tragfähigkeit. */
 const ITEM_DEFS = {
   // Rohstoffe (die ersten Kennungen stammen aus Speicherstand v1 und bleiben gleich)
+  sample:     { name: "Erregerprobe", cat: "res", weight: .4, color: 0x9a6ad0, stack: 1 },
+  logbook:    { name: "Einsatztagebuch", cat: "res", weight: .3, color: 0xb08a58, stack: 1 },
   token:      { name: "Marken", cat: "res", weight: .01, color: 0xf2c14e, stack: 500 },
   wood:       { name: "Holz", cat: "res", weight: 2, color: 0x9a6b3f },
   scrap:      { name: "Metallteile", cat: "res", weight: 2.5, color: 0x9da7a8 },
@@ -105,6 +107,17 @@ const ATTACHMENTS = {
   suppressor: { slot: "muzzle", label: "leise, ohne Mündungsfeuer, −8 % Schaden", guns: ["pistol", "smg", "rifle", "dmr", "sniper"] },
   extMag:     { slot: "mag",    label: "+50 % Magazin",                          guns: ["pistol", "smg", "rifle", "dmr", "lmg"] },
 };
+
+/* Auftragskette beim Händler: führt ins Sperrgebiet und endet dort.
+   need wird abgegeben, wear muss angelegt sein, find liegt in der Mitte des Sperrgebiets. */
+const MISSIONS = [
+  { title: "Vorbereitung", text: "Bring Material für die Ausrüstung", need: { scrap: 4, cloth: 3 }, reward: { gasMask: 1 } },
+  { title: "Atemschutz", text: "Setz die Atemschutzmaske auf und hol dir Filter", wear: "gasMask", reward: { filterCartridge: 3 } },
+  { title: "Erste Probe", text: "Hol eine Erregerprobe aus der Mitte des Sperrgebiets", find: "sample", need: { sample: 1 }, reward: { ammo_rifle: 30, medkit: 1 } },
+  { title: "Gegenmittel", text: "Bring Zutaten für ein Gegenmittel", need: { herbs: 6, antibiotics: 1 }, reward: { filterCartridge: 3, token: 40 } },
+  { title: "Das Tagebuch", text: "Finde das Einsatztagebuch im Sperrgebiet", find: "logbook", need: { logbook: 1 }, reward: { token: 200, suppressor: 1, extMag: 1 } },
+];
+const MISSION_FIND_RADIUS = 6;
 
 /* Aufträge der Reihe nach; der Lohn liegt über dem Ankaufswert der Ware */
 const ORDERS = [

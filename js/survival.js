@@ -67,7 +67,7 @@ const SurvivalSys = {
       inventory: { wood: 0, scrap: 0, cloth: 0, berries: 0, water: 0, herbs: 0, cannedFood: 0, fuelCan: 0 },
       quest: null,
       equip: { head: null, body: null, legs: null, backpack: null },
-      bleeding: false, brokenLeg: false, infection: 0, xp: 0, filter: 0, mods: {},
+      bleeding: false, brokenLeg: false, infection: 0, xp: 0, filter: 0, mods: {}, mission: 0,
       damageTimer: 1,
     };
   },
@@ -327,7 +327,7 @@ const SurvivalSys = {
     }
     const allowed = ["loot", "eat", "drink", "bandage", "medkit", "filter", "build",
       "buildStation", "buildStorage", "buildGate", "toggleGate", "door", "storageStore", "storageTake",
-      "vehicleStore", "vehicleTake", "vehicleRefuel", "vehicleRepair", "repair", "quest"];
+      "vehicleStore", "vehicleTake", "vehicleRefuel", "vehicleRepair", "repair", "quest", "mission"];
     if (!allowed.includes(action)) return false;
     const pos = this._positionFor(id);
     if (!pos) return false;
@@ -514,6 +514,12 @@ const SurvivalSys = {
         message = "Fahrzeug mit Metallteilen und Holz repariert";
         changed = true;
       }
+    } else if (action === "mission" && (World.inSafeZone(pos.x, pos.z) || this.nearTrader(pos))) {
+      const msg = this.turnInMission(id, state);
+      message = msg.replace(/^!/, "");
+      if (id !== this._localId()) NetSys._sendToPeer(id, { t: "note", text: message });
+      else if (msg[0] === "!") UISys.toast(message);
+      changed = msg[0] !== "!";
     } else if (action === "quest" && (World.inSafeZone(pos.x, pos.z) || this.nearTrader(pos))) {
       const say = text => {
         if (id === this._localId()) UISys.toast(text);
@@ -894,6 +900,7 @@ const SurvivalSys = {
       }
       state.hunger = Math.max(0, state.hunger - dt * .075);
       state.thirst = Math.max(0, state.thirst - dt * .13);
+      if (this.missionFind(id, state, pos)) { this._broadcastState(); this._savePersistentState(); }
       const hurt = this.ailmentDamage(state) + this.zoneDamage(state, pos, dt);
       if (hurt > 0) {
         state.damageTimer -= dt;
@@ -958,7 +965,7 @@ const SurvivalSys = {
       players[id] = { hunger: p.hunger, thirst: p.thirst, stamina: p.stamina, hp: p.hp,
         inventory: Object.assign({}, p.inventory), quest: p.quest && Object.assign({}, p.quest),
         equip: Object.assign({}, p.equip), died: !!p.died, skills: Object.assign({}, p.skills), bleeding: p.bleeding, brokenLeg: p.brokenLeg, infection: p.infection, xp: p.xp, orders: p.orders || 0, filter: p.filter || 0,
-        mods: JSON.parse(JSON.stringify(p.mods || {})) };
+        mods: JSON.parse(JSON.stringify(p.mods || {})), mission: p.mission || 0 };
     }
     return {
       players,
@@ -1005,6 +1012,7 @@ const SurvivalSys = {
         if (p.mods && p.mods[wid] && p.mods[wid][a.slot] === item && a.guns.includes(wid)) (next.mods[wid] || (next.mods[wid] = {}))[a.slot] = item;
       }
     }
+    next.mission = Util.clamp(Math.floor(+p.mission || 0), 0, MISSIONS.length);
     if (p.quest) next.quest = { index: ORDERS[p.quest.index] ? p.quest.index : 0 };   // alte Stände: Heilkräuter
     return next;
   },

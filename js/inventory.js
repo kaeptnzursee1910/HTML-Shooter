@@ -292,6 +292,36 @@ Object.assign(SurvivalSys, {
     delete mods[slot];
     return ITEM_DEFS[item].name + " abgenommen";
   },
+  /* Nächsten Schritt der Kette abschließen (nur beim Händler oder im Waldlager, der Host entscheidet) */
+  turnInMission(id, state) {
+    const m = MISSIONS[state.mission];
+    if (!m) return "!Die Auftragskette ist abgeschlossen";
+    if (m.wear && state.equip.head !== m.wear) return "!" + m.title + ": " + ITEM_DEFS[m.wear].name + " anlegen";
+    const after = Object.assign({}, state.inventory);
+    for (const kind in m.need || {}) {
+      after[kind] = (after[kind] || 0) - m.need[kind];
+      if (after[kind] < 0) return "!" + m.title + ": " + ITEM_DEFS[kind].name + " " + (state.inventory[kind] || 0) + "/" + m.need[kind];
+    }
+    for (const kind in m.reward) after[kind] = (after[kind] || 0) + m.reward[kind];
+    const use = this.inventoryUsage(after), max = this.limits(state);
+    if (use.slots > max.slots || use.weight > max.weight + 1e-9) return "!Kein Platz für die Belohnung";
+    state.inventory = after;
+    state.mission++;
+    this.addXp(state, 25);
+    return MISSIONS[state.mission] ? "Erledigt: " + m.title + " · Weiter: " + MISSIONS[state.mission].title
+      : "Auftragskette abgeschlossen: Das Tal hat wieder eine Chance";
+  },
+  /* Fundstück in der Zonenmitte: wer gerade den Schritt hat und es nicht trägt, hebt es dort auf */
+  missionFind(id, state, pos) {
+    const m = MISSIONS[state.mission];
+    if (!m || !m.find || !this.zone || state.inventory[m.find] > 0 || state.hp <= 0) return false;
+    if (Math.hypot(pos.x - this.zone.x, pos.z - this.zone.z) > MISSION_FIND_RADIUS) return false;
+    if (!this.canCarry(state.inventory, m.find, 1, state)) return false;
+    this.give(state, m.find, 1);
+    const text = "Gefunden: " + ITEM_DEFS[m.find].name + " – zurück zum Händler";
+    if (id === this._localId()) UISys.toast(text); else NetSys._sendToPeer(id, { t: "note", text });
+    return true;
+  },
   spendShot(id, wid) {
     const state = this._ensurePlayer(id), ammo = AMMO_OF[wid];
     if (!this.hasWeapon(id, wid) || !ammo || !(state.inventory[ammo] > 0)) return false;
@@ -439,7 +469,7 @@ const InvUI = {
     const bench = SurvivalSys.nearBench(Player.pos), fire = SurvivalSys.nearFire(Player.pos);
     const trader = SurvivalSys.nearTrader(Player.pos), camp = trader || World.inSafeZone(Player.pos.x, Player.pos.z);
     const chest = SurvivalSys._nearestStructure(Player.pos, "storage"), car = SurvivalSys._nearVehicle(Player.pos);
-    const key = JSON.stringify([state.inventory, state.mods, state.equip, bench, fire, state.xp, state.skills, trader, camp, state.quest, state.orders,
+    const key = JSON.stringify([state.inventory, state.mods, state.equip, bench, fire, state.xp, state.skills, trader, camp, state.quest, state.orders, state.mission,
       chest && chest.storage, car && car.cargo, this.moveAmount]);
     if (key === this._key) return;
     this._key = key;
@@ -480,6 +510,10 @@ const InvUI = {
     if (camp) {
       const order = ORDERS[state.quest ? state.quest.index : (state.orders || 0) % ORDERS.length];
       const have = state.inventory[order.kind] || 0;
+      const step = MISSIONS[state.mission];
+      this._row(craft, step ? "★ " + (state.mission + 1) + "/" + MISSIONS.length + " " + step.title + ": " + step.text
+        + (step.need ? " (" + Object.keys(step.need).map(k => ITEM_DEFS[k].name + " " + (state.inventory[k] || 0) + "/" + step.need[k]).join(", ") + ")" : "")
+        : "★ Auftragskette abgeschlossen", step ? [["Melden", "mission"]] : []);
       this._row(craft, "✎ Auftrag: " + order.required + " × " + ITEM_DEFS[order.kind].name + " für " + order.tokens + " Marken"
         + (state.quest ? " (" + Math.min(have, order.required) + "/" + order.required + ")" : ""),
         [[state.quest ? "Abgeben" : "Annehmen", "quest", !!state.quest && have < order.required]]);

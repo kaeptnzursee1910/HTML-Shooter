@@ -104,7 +104,7 @@ Netzwerkfolgen WebRTC als Host und Gast, Speichern/Laden vergleichen, erst bei g
 - [x] K1 Gefahrenzone um die Militärposten mit bester Beute; Schutzmaske und Filter. *Test: ohne Maske Schaden, mit Maske und Filter keiner; Filter verbraucht sich.*
 - [x] K2 Zwei eigene Pilz-Infizierte: Sporenschleuderer (Wurfkapseln) und Knollenträger (platzt beim Tod). *Test: spore_test; WebRTC als Gast.*
 - [x] K3 Waffenaufsätze (Rotpunktvisier, Schalldämpfer, Großmagazin): in Militär- und Polizeibeute, beim Händler und an der Werkbank; im Inventar montieren und abnehmen; Host und Schütze rechnen mit denselben Werten. *Test: mods_test, WebRTC-Probe als Gast.*
-- [ ] K4 Auftragskette beim Händler durch die Gefahrenzone bis zu einem Abschluss. *Test: vom ersten bis zum letzten Schritt mit echten Aktionen.*
+- [x] K4 Auftragskette in fünf Schritten: Material, Atemschutz, Erregerprobe aus dem Sperrgebiet, Gegenmittel, Einsatztagebuch. Melden beim Händler oder im Waldlager (im Inventar). Fundstücke liegen erneut bereit, wenn sie verloren gehen. *Test: mission_test.*
 - [ ] K5 Basistechnik: Stromerzeuger mit Treibstoff, Lampe, Selbstschussanlage mit Munition. *Test: ohne Treibstoff oder Munition keine Wirkung; Speichern und Laden.*
 - [ ] K6 Team-Deathmatch als Host und Gast durchspielen und nur Fehlendes ergänzen. *Test: WebRTC in beiden Rollen.*
 - [x] K7 Kartengestaltung (Wunsch vom 2026-12-23): vier Arenen neu, Alpen-Start, Rundenkarten eingekleidet, Open World und Grenzland mit weichen Regionsübergängen, Ufern, Straßenmarken, Schildern und Waldlager. Einzelkarte Stadt mit neuer Südsiedlung; Downtown, Dschungel und Alpen wirkten in den Bildern nicht leer und blieben so (bis auf den Alpen-Start). *Test: arenas_test, dm_test, world_test.*
