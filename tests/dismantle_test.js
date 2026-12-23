@@ -95,4 +95,13 @@ S._syncStructures(saved);
 check(S.structures.find(s => s.type === "turret").storage.ammo_rifle === 120, "Abgleich behält 120 Schuss");
 S._syncStructures([]); S._syncStructures(saved);
 check(S.structures.find(s => s.type === "turret").storage.ammo_rifle === 120, "Laden behält 120 Schuss");
+
+/* Gäste erfahren, warum etwas nicht geht */
+const sent = [];
+Object.assign(G.NetSys, { active: true, isHost: true, peerId: "host", _actors: { gast: { x: spot.x, y: World.heightAt(spot.x, spot.z), z: spot.z, yaw: 0, hp: 100 } } });
+G.NetSys._sendToPeer = (to, m) => { if (to === "gast" && m.t === "note") sent.push(m.text); };
+for (const action of ["build", "buildStation", "buildStorage", "buildGate"]) {
+  sent.length = 0;
+  check(!S.handleAction("gast", action) && sent[0] === "Material fehlt", action + ": Gast erfährt, dass Material fehlt");
+}
 done("DISMANTLE");

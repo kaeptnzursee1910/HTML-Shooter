@@ -5,8 +5,8 @@ const G = makeInstance("Welt");
 G.World.build(G.Game.scene);                              // wie im Spiel: zuerst die Stadt
 const hash = v => { const s = JSON.stringify(v, (k, x) => typeof x === "number" ? Math.round(x * 100) / 100 : x); let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h; };
 const EXPECT = {
-  openworld: { colliders: 1366780890, trees: 1086516210, pickups: 2024830738, vehicles: 3662811963, heights: 2140580328 },
-  frontier: { colliders: 3106447060, trees: 4288830284, pickups: 2618004292, vehicles: 1617281761, heights: 3972156427 },
+  openworld: { colliders: 3410630068, trees: 1086516210, pickups: 2024830738, vehicles: 3662811963, heights: 3919579539 },
+  frontier: { colliders: 3898819464, trees: 4288830284, pickups: 2618004292, vehicles: 1617281761, heights: 228616266 },
 };
 for (const map of ["openworld", "openworld", "frontier", "openworld", "frontier"]) {   // wiederholt: unabhängig vom Vorher
   G.Main.selectMap(map, 123456);

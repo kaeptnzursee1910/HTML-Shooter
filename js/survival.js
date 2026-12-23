@@ -349,6 +349,11 @@ const SurvivalSys = {
     }
     let changed = false;
     let message = "";
+    const plain = { build: "wall", buildStation: "bench", buildStorage: "storage", buildGate: "gate" }[action];
+    if (plain) {                                   // sonst bliebe ein fehlgeschlagener Bau stumm
+      const cost = SURVIVAL_STRUCTURE_DEFS[plain].refund;
+      if (Object.keys(cost).some(k => !(state.inventory[k] >= cost[k]))) { this._notify(id, "Material fehlt"); return false; }
+    }
     /* F: Beute und Beutesack zuerst, sonst das nächste Ziel (dieselbe Wahl wie die Anzeige) */
     const use = action === "loot" && !this.pickupAt(pos) && this.useTarget(id, pos);
     if (use) {
@@ -371,7 +376,7 @@ const SurvivalSys = {
       const bag = !nearest && this.nearestBag(pos);
       if (bag) {
         const got = this.lootBag(state, bag);
-        if (!got) { if (id === this._localId()) UISys.toast("Inventar voll"); return false; }
+        if (!got) { this._notify(id, "Inventar voll"); return false; }
         message = "Eingesammelt: " + got;
         changed = true;
       }
@@ -379,7 +384,7 @@ const SurvivalSys = {
         let n = nearest.amount;                                   // so viel, wie noch getragen werden kann
         while (n > 0 && !this.canCarry(state.inventory, nearest.kind, n, state)) n--;
         if (n <= 0) {
-          if (id === this._localId()) UISys.toast("Inventar voll");
+          this._notify(id, "Inventar voll");
           return false;
         }
         state.inventory[nearest.kind] += n;
@@ -433,27 +438,25 @@ const SurvivalSys = {
         state.inventory.scrap -= 2;
         message = "Schutzwand errichtet";
         changed = true;
-      } else if (id === this._localId()) {
-        UISys.toast("Hier ist kein Platz fuer eine Schutzwand");
-      }
+      } else this._notify(id, "Hier ist kein Platz");
     } else if (action === "buildStation" && state.inventory.wood >= 6 && state.inventory.scrap >= 2) {
       if (this._placeStructure(id, "bench")) {
         state.inventory.wood -= 6; state.inventory.scrap -= 2;
         message = "Werkbank errichtet"; changed = true;
-      }
+      } else this._notify(id, "Hier ist kein Platz");
     } else if (action === "buildStorage" && state.inventory.wood >= 4 && state.inventory.scrap >= 1) {
       if (this._placeStructure(id, "storage")) {
         state.inventory.wood -= 4; state.inventory.scrap--;
         message = "Lagerkiste errichtet"; changed = true;
-      }
+      } else this._notify(id, "Hier ist kein Platz");
     } else if (action === "buildGate" && state.inventory.wood >= 5 && state.inventory.scrap >= 2) {
       if (this._placeStructure(id, "gate")) {
         state.inventory.wood -= 5; state.inventory.scrap -= 2;
         message = "Tor errichtet"; changed = true;
-      }
+      } else this._notify(id, "Hier ist kein Platz");
     } else if (action === "door" || (action === "toggleGate" && this._nearestStructure(pos, "door"))) {
       const msg = this.toggleDoor(id);
-      if (msg) { message = msg.replace(/^!/, ""); changed = msg[0] !== "!"; if (!changed && id === this._localId()) UISys.toast(message); }
+      if (msg) { message = msg.replace(/^!/, ""); changed = msg[0] !== "!"; if (!changed) this._notify(id, message); }
     } else if (action === "toggleGate") {
       const gate = this._nearestStructure(pos, "gate");
       if (gate) {

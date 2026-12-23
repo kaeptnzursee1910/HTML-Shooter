@@ -2260,10 +2260,13 @@ const World = {
         const blend = Math.max(g.blend, Math.abs(gh - h) * 1.5);
         if (d >= core + blend) continue;
         const u = d <= core ? 0 : (d - core) / blend;
-        const k = 1 - u * u * (3 - 2 * u), e = Math.max(0, d - core) + .05, wgt = k / (e * e);
+        const k = 1 - u * u * (3 - 2 * u), e = Math.max(0, d - core) + .001, wgt = k / e;          // linear zwischen zwei Trassen
         sum += wgt; gsum += wgt * gh; if (k > K) K = k;
       }
-      if (sum > 0) h += (gsum / sum - h) * K;
+      if (sum > 0) {                                    // zum Weltrand hin läuft die Böschung aus, statt abzureißen
+        const t = Util.clamp((terrain.half - Math.max(Math.abs(x), Math.abs(z))) / 45, 0, 1);
+        h += (gsum / sum - h) * K * t * t * (3 - 2 * t);
+      }
     } else if (grades.length) {                       // Stand 3: nur die nächste Trasse (für alte Spielstände)
       let best = null, bd = Infinity, bt = 0;
       for (const g of grades) {
@@ -2739,7 +2742,8 @@ const World = {
           p.needsUpdate = true; g.computeBoundingSphere();
         } else {
           const a = anchorAt(child.position.x + ox, child.position.z + oz);
-          child.position.y += delta(a.x, a.z);
+          const low = g && g.boundingBox !== undefined ? (g.boundingBox || (g.computeBoundingBox(), g.boundingBox)) : null;
+          child.position.y += this._shiftFor(a.x, a.z, low ? child.position.y + low.min.y * child.scale.y : null);
         }
       }
     }
@@ -2761,6 +2765,21 @@ const World = {
     };
   },
 
+  /* Um wie viel rückt ein Ding mit Unterkante base? Maßgeblich ist der Boden, auf dem es gebaut wurde:
+     Liegt seine Mitte über einer früheren Steilwand, zählt die nächste Stelle auf seiner eigenen Höhe. */
+  _shiftFor(x, z, base) {
+    const delta = (px, pz) => this.heightAt(px, pz) - this.oldHeightAt(px, pz);
+    const d = delta(x, z), old = base === null ? 0 : this.oldHeightAt(x, z);
+    if (base === null || base - old < 1.5) return d;
+    const cliff = [[7, 0], [-7, 0], [0, 7], [0, -7]].some(([dx, dz]) => Math.abs(this.oldHeightAt(x + dx, z + dz) - old) > 10);
+    if (!cliff) return d;                                   // Dächer, Seile usw.: hängen zu Recht über dem Boden
+    for (let r = 1; r <= 9; r++) for (let a = 0; a < 16; a++) {
+      const px = x + Math.cos(a * Math.PI / 8) * r, pz = z + Math.sin(a * Math.PI / 8) * r;
+      if (Math.abs(this.oldHeightAt(px, pz) - base) < 1) return delta(px, pz);
+    }
+    return d;
+  },
+
   _settleObjects(meshes, colliders, anchorAt) {
     const delta = (x, z) => this.heightAt(x, z) - this.oldHeightAt(x, z);
     for (const m of meshes) {
@@ -2770,7 +2789,7 @@ const World = {
     }
     for (const c of colliders) {
       if (!Number.isFinite(c.minY)) continue;
-      const d = delta((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2);
+      const d = this._shiftFor((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2, c.minY);
       c.minY += d; c.maxY += d;
     }
   },

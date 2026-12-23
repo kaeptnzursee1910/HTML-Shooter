@@ -108,4 +108,31 @@ Main.selectMap("openworld", 123456);
   S._settleStructures([rec], 3);
   check(most > 5 && Math.abs(rec.y - W.heightAt(bx, bz)) < .01, "Stand 3 zieht am Pass mit (" + most.toFixed(1) + " m)");
 }
+/* Nach dem Nachsetzen darf nichts schweben, was vorher auf seinem Boden stand (Vergleich mit der alten Geländeform) */
+for (const map of ["openworld", "frontier"]) {
+  const collect = legacy => {
+    const I = makeInstance("Schweben" + legacy + map), R = I.World;
+    if (legacy) { const o = R._heightAtLocal; R._heightAtLocal = function (...a) { return this._legacy(() => o.apply(this, a)); }; }
+    I.Main.selectMap(map, 123456); I.Game.scene.updateMatrixWorld(true);
+    const M = new I.Game.camera.matrix.constructor(), out = [];
+    I.Game.scene.traverse(m => {
+      if (!m.isMesh || !m.geometry) return;
+      if (!m.geometry.boundingBox && m.geometry.computeBoundingBox) m.geometry.computeBoundingBox();
+      const bb = m.geometry.boundingBox; if (!bb) return;
+      const add = mat => {
+        const b = bb.clone().applyMatrix4(mat), x = (b.min.x + b.max.x) / 2, z = (b.min.z + b.max.z) / 2;
+        if (b.max.x - b.min.x > 30 || b.max.z - b.min.z > 30) return;
+        const ground = [];
+        for (const px of [b.min.x, x, b.max.x]) for (const pz of [b.min.z, z, b.max.z]) ground.push(R.heightAt(px, pz));
+        out.push({ x, z, gap: b.min.y - Math.max(...ground) });
+      };
+      if (m.isInstancedMesh) for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M); add(M.clone().premultiply(m.matrixWorld)); }
+      else add(m.matrixWorld);
+    });
+    return out;
+  };
+  const before = collect(true), after = collect(false);
+  const floating = before.length === after.length ? after.filter((o, i) => o.gap > 1 && before[i].gap <= 1) : null;
+  check(floating && floating.length === 0, map + ": nichts schwebt neu (" + (floating ? floating.length + (floating[0] ? " bei " + Math.round(floating[0].x) + "/" + Math.round(floating[0].z) : "") : "Anzahl verschieden") + ")");
+}
 done("BORDER");
