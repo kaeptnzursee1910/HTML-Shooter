@@ -121,4 +121,4 @@ Netzwerkfolgen WebRTC als Host und Gast, Speichern/Laden vergleichen, erst bei g
 ## M – Gelände und Durchspielen (ab 2026-12-23)
 
 - [x] M1 Alpenpass ohne senkrechte Böschungen (vorher bis zu 49 m); Grundrisse unverändert, alte Spielstände ziehen mit. *Test: border_test, world_test (nur Höhen neu).*
-- [ ] M2 Eine ganze Sitzung als Gast über WebRTC ohne direktes Setzen des Inventars; gefundene Fehler beheben.
+- [x] M2 Eine Sitzung als Gast über WebRTC ohne direktes Setzen des Inventars (Sammeln, Spitzhacke, Haus mit Tür, Bett, Kiste, Nacht, Tod, Neustart am Bett, erneuter Beitritt). Kein Fehler gefunden.
