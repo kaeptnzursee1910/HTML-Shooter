@@ -271,7 +271,7 @@ for (const [id, def] of Object.entries(G.SURVIVAL_STRUCTURE_DEFS)) if (def.cost)
 /* Gast-Profil: Stand und Besitz überleben Neuladen beim Host und eine neue Netz-ID */
 {
   const N = G.NetSys, key = "abcdefgh12345678abcdefgh";
-  N.active = true; N.isHost = true; N.peerId = "host"; N._guests = [{ pid: "g1" }];
+  N.active = true; N.isHost = true; N.matchMode = "coop"; N.peerId = "host"; N._guests = [{ pid: "g1" }];
   S.bindGuest("g1", key);
   const p = S._ensurePlayer("g1"); p.inventory.wood = 7; p.xp = 40;
   const owner = S._ownerKey("g1");
@@ -307,5 +307,22 @@ for (const [id, def] of Object.entries(G.SURVIVAL_STRUCTURE_DEFS)) if (def.cost)
   S.bindGuest("g9", key); S.profiles = {}; S.bindGuest("g9", key);
   check(!!S.profiles[key], "Gast wird auch nach Weltwechsel gespeichert");
   N.active = false; N.isHost = false; N._guests = [];
+}
+/* Speicherfallen: Fahrer, Deathmatch, unlesbarer Stand */
+{
+  const N = G.NetSys, V = G.VehicleSys;
+  N.active = false; G.Main.selectMap("openworld");
+  V.vehicles[0].driverId = "weg123"; V.vehicles[0].speed = 9; S._savePersistentState();
+  G.Main.selectMap("openworld");
+  check(V.vehicles[0].driverId === null && V.vehicles[0].speed === 0, "Geladenes Fahrzeug ist frei");
+  restore({ wood: 4 }); S._savePersistentState();
+  N.active = true; N.isHost = true; N.matchMode = "ffa"; me().inventory.wood = 8; S._savePersistentState();
+  N.active = false; G.Main.selectMap("openworld");
+  check(have("wood") === 4, "Deathmatch speichert nicht");
+  const bytes = G.localStorageGet(S._storageKey());
+  G.localStorageSet(S._storageKey(), "{kaputt"); G.Main.selectMap("openworld"); S._savePersistentState();
+  check(G.localStorageGet(S._storageKey()) === "{kaputt", "Unlesbarer Stand wird nicht überschrieben");
+  G.localStorageSet(S._storageKey(), bytes); G.Main.selectMap("openworld");
+  check(have("wood") === 4, "Lesbarer Stand lädt wieder");
 }
 done("PROGRESS");

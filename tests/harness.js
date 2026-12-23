@@ -72,6 +72,7 @@ function makeInstance(name) {
   api.windowListeners = onWindow;
   api.document = sandbox.document;
   api.localStorageSet = (k, v) => { store[k] = v; };
+  api.localStorageGet = k => store[k];
   return api;
 }
 

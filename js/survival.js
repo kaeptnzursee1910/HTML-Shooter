@@ -122,6 +122,7 @@ const SurvivalSys = {
     this.structures = [];
     this.players = {};
     this.profiles = {};
+    this._saveBlocked = false;
     for (const bag of this.bags.slice()) this._removeBag(bag);
     this._syncTimer = 0;
     this._damageTimer = 0;
@@ -142,6 +143,7 @@ const SurvivalSys = {
 
   /* Gespeicherten Stand dieser Karte verwerfen; der Aufrufer startet danach neu */
   wipeSave() {
+    this._saveBlocked = false;
     if (typeof localStorage !== "undefined") localStorage.removeItem(this._storageKey());
   },
 
@@ -149,7 +151,9 @@ const SurvivalSys = {
     if (!this.enabled() || (NetSys.active && !NetSys.isHost) || typeof localStorage === "undefined") return;
     try {
       const raw = localStorage.getItem(this._storageKey());
-      if (!raw || raw.length > 200000) return;
+      if (!raw) return;
+      this._saveBlocked = true;            // erst freigeben, wenn der Stand wirklich geladen ist
+      if (raw.length > 2000000) return;
       const saved = JSON.parse(raw);
       if (saved && (saved.version === 1 || saved.version === 2) && saved.state) {      // v1: nur Rohstoffe, Rest = leer
         const state = saved.state;
@@ -157,12 +161,15 @@ const SurvivalSys = {
           state.players = { [this._localId()]: state.players.local };
           if (state.players[this._localId()].hp <= 0) state.players[this._localId()].hp = 100;
         }
+        // Fahrer aus der alten Sitzung gibt es nicht mehr, das Auto wäre sonst für immer besetzt
+        if (Array.isArray(state.vehicles)) state.vehicles = state.vehicles.map(v => v && Object.assign({}, v, { driverId: null, speed: 0 }));
         this.applyNetworkState(state);
         for (const key of Object.keys(saved.profiles || {}).slice(0, 16)) {
           const p = saved.profiles[key];
           if (p && typeof p.pub === "string" && p.state && typeof p.state === "object" && p.state.inventory)
             this.profiles[key] = { pub: p.pub.slice(0, 16), state: p.state };
         }
+        this._saveBlocked = false;
       }
     } catch (error) {
       console.warn("Survival-Speicher konnte nicht geladen werden:", error);
@@ -171,6 +178,8 @@ const SurvivalSys = {
 
   _savePersistentState() {
     if (!this.enabled() || (NetSys.active && !NetSys.isHost) || typeof localStorage === "undefined") return;
+    if (NetSys.active && NetSys.matchMode !== "coop") return;   // Deathmatch-Welten füllen sonst den Speicher
+    if (this._saveBlocked) return;          // unlesbaren Stand nicht mit einer leeren Welt überschreiben
     try {
       const state = this.networkState();
       const local = this.localState();
@@ -1011,6 +1020,8 @@ const SurvivalSys = {
   },
 
   removePlayer(id) {
+    this._storeProfiles();                  // Stand sichern, bevor er aus der Sitzung fällt
+    delete this.guestKeys[id];
     delete this.players[id];
     this._broadcastState();
   },

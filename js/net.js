@@ -42,7 +42,7 @@ const NetSys = {
   _inputTimer: 0, _snapshotTimer: 0, _fixedAccumulator: 0,
   _inputSeq: 0, _snapshotSeq: 0, _serverTick: 0, _lastSnapshotSeq: 0, _shotSeq: 0,
   _lastHostMessageAt: 0, _lastPingAt: 0, _lastPongAt: 0,
-  _lastSeenAt: {},   _lastInputSeq: {}, _actors: {}, _inputHistory: [], _actionSeq: 0,
+  _keyOf: {}, _lastSeenAt: {},   _lastInputSeq: {}, _actors: {}, _inputHistory: [], _actionSeq: 0,
   _actionSeqByPeer: {}, _lastActionAt: {}, _lastShotAt: {}, _reconnectTimer: 0,
   peers: {},                                 // id -> {group, parts, tx,tz,tyaw, hp, lastSeen}
   stats: {},                                 // id -> {name, k, d}  (inkl. eigener Eintrag)
@@ -465,6 +465,21 @@ const NetSys = {
         if (!guest.pid) {
           if (m.t !== "hello" || m.from.length > 32 || !/^[a-z0-9_-]+$/i.test(m.from)) return;
           guest.pid = m.from;
+          guest.key = typeof m.key === "string" ? m.key.slice(0, 40) : "";
+          // Neu geladener Browser: die stumme Altverbindung weicht sofort (nicht erst nach 15 s)
+          if (guest.key) for (const o of this._guests.slice()) {
+            if (o === guest || o.key !== guest.key || Date.now() - (this._lastSeenAt[o.pid] || 0) < 2000) continue;
+            o.replaced = true; this._guests = this._guests.filter(g => g !== o); try { o.dc.close(); } catch (e) {}
+            this._markPeerDisconnected(o.pid);
+          }
+          // derselbe Browser unter neuer ID: sein alter Eintrag verschwindet sofort
+          if (guest.key) {
+            if (typeof SurvivalSys !== "undefined") SurvivalSys.bindGuest(guest.pid, guest.key);   // zuerst den Stand übernehmen
+            for (const pid in this._keyOf) {
+              if (pid !== guest.pid && this._keyOf[pid] === guest.key && !this._guests.some(g => g.pid === pid)) this._expirePeer(pid);
+            }
+            this._keyOf[guest.pid] = guest.key;
+          }
           for (const o of this._guests.slice()) if (o !== guest && o.pid === m.from) {   // hängende Altverbindung ersetzen
             o.replaced = true; this._guests = this._guests.filter(g => g !== o); try { o.dc.close(); } catch (e) {}
           }
@@ -516,6 +531,16 @@ const NetSys = {
     return true;
   },
 
+  /* Host: ein getrennter Spieler kommt nicht wieder – Eintrag überall entfernen */
+  _expirePeer(id) {
+    delete this._actors[id];
+    delete this.stats[id];
+    delete this._lastInputSeq[id];
+    delete this._keyOf[id];
+    if (typeof SurvivalSys !== "undefined") SurvivalSys.removePlayer(id);
+    this._send({ t: "peerExpired", id });
+  },
+
   _markPeerDisconnected(id) {
     const actor = this._actors[id];
     if (actor) {
@@ -556,7 +581,7 @@ const NetSys = {
     if (this.active) this.endSession();
     this.init();
     this.isHost = true; this.connected = true; this.peerId = this.hostId = "host"; this.code = null;
-    this._guests = []; this._lastSeenAt = {};
+    this._guests = []; this._lastSeenAt = {}; this._keyOf = {};
     this.startSession(mode);
   },
 
@@ -916,11 +941,7 @@ const NetSys = {
       const actor = this._actors[id];
       if (actor.disconnectedAt) {
         if (Date.now() - actor.disconnectedAt > 30000) {
-          delete this._actors[id];
-          delete this.stats[id];
-          delete this._lastInputSeq[id];
-          SurvivalSys.removePlayer(id);
-          this._send({ t: "peerExpired", id });
+          this._expirePeer(id);
         }
         continue;
       }

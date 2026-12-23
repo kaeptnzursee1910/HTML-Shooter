@@ -77,3 +77,6 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] I9 Nach dem Koop bleibt beim Host auch der noch nicht automatisch gespeicherte Stand. *Test.*
 - [x] I10 Gäste werden auch nach einem Weltwechsel wieder gespeichert. *Test.*
 - [x] I11 Deathmatch auf Survival-Karten nimmt eine Wegwerfwelt und rührt den Speicherstand nicht an. *Test.*
+- [x] I12 Neu geladener Gast kommt auch bei vollem Raum sofort zurück, mit seinem Stand und ohne Geistereintrag. *Test, WebRTC mit drei Gästen.*
+- [x] I13 Gespeicherte Fahrzeuge sind nicht mehr von Fahrern alter Sitzungen besetzt. *Test.*
+- [x] I14 Nur Koop speichert in Sitzungen; ein unlesbarer Stand wird nicht überschrieben. *Test.*

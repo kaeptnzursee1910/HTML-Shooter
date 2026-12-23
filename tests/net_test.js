@@ -647,6 +647,22 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
   H2.NetSys.endSession(); pump();
   check(!G2.NetSys.active && !G2.Game.state.playing && !G2.InvUI.open && G2.UISys.screen === "overlayNet" && locks === 0,
     "Abschied des Hosts bei offenem Inventar: Menü, keine Maussperre");
+
+  /* Neu geladener Browser bei noch offener Altverbindung */
+  const N = H2.NetSys, S2 = H2.SurvivalSys, key = "0123456789abcdefghij";
+  N.isHost = true; N.active = true; N.peerId = N.hostId = "host";      // vorher hat der Host beendet
+  N.matchMode = "coop"; N._guests = []; N._keyOf = {};
+  const version = +(require("fs").readFileSync("js/net.js", "utf8").match(/NET_PROTOCOL_VERSION = (\d+)/) || [])[1];
+  const connect = pid => { const [h] = dcPair(); N._wireDataChannel(h, "c-" + pid); h.onopen();
+    h.onmessage({ data: JSON.stringify({ t: "hello", from: pid, v: version, name: "Zwei", key }) }); };
+  const ids = () => N._guests.map(g => g.pid).join();
+  connect("alt111"); S2._ensurePlayer("alt111").inventory.wood = 6; N._lastSeenAt.alt111 = Date.now();
+  connect("tab333");
+  check(ids() === "alt111,tab333" && !S2._ensurePlayer("tab333").inventory.wood, "Zweiter Tab neben lebender Verbindung bleibt getrennt (" + ids() + ")");
+  N._guests = N._guests.filter(g => g.pid === "alt111"); N._lastSeenAt.alt111 = Date.now() - 5000;
+  connect("neu222");
+  check(ids() === "neu222" && S2.players.neu222.inventory.wood === 6 && !S2.players.alt111 && !N.stats.alt111,
+    "Stumme Altverbindung weicht, Stand zieht mit um, kein Geistereintrag (" + ids() + ")");
 }
 
 console.log(failures === 0 ? "NET_OK" : "NET_FAIL (" + failures + ")");
