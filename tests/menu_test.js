@@ -22,6 +22,11 @@ click("btnRestartPause");
 check(G.RoundSys.enabled() && G.Game.state.mapId === "rounds_yard", "Neustart im Einsatz startet die Partie neu");
 click("btnMenuPause");
 check(!G.NetSys.active && G.Game.state.mapId === "openworld", "Hauptmenü stellt die gewählte Karte wieder her");
+click("btnSoloDm");
+check(G.RoundSys.dm() && Object.keys(G.NetSys.stats).length === 4, "Team-Deathmatch gegen Bots");
+click("btnRestartPause");
+check(G.RoundSys.dm() && G.Game.state.mapId === "rounds_yard", "Neustart im Deathmatch");
+click("btnMenuPause");
 // Netzwerkpartie: Pausenmenü bietet keinen Neustart, der den Raum schließen würde
 G.NetSys.init(); G.NetSys.isHost = true; G.NetSys.connected = true; G.NetSys.code = "1234"; G.NetSys.startSession("ffa");
 G.UISys.showScreen("overlayPause");

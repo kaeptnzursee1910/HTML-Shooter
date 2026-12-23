@@ -141,7 +141,11 @@ const MatchSys = {
     Game.state.kills = 0; Game.state.score = 0;
     WeaponSys.reset();
     UISys.hideDeath();
-    if (NetSys.isHost) { if (this.isRounds()) RoundSys.startMatch(); else NetSys.resetRound(); }
+    if (NetSys.isHost) {
+      if (this.isRounds()) RoundSys.startMatch();
+      else { if (RoundSys.dm()) RoundSys.startDmMatch(); NetSys.resetRound(); }
+    }
+    if (RoundSys.dm()) RoundSys.armAll();
     UISys.updateHud();
   },
   _enterPlay() {
@@ -159,9 +163,10 @@ const MatchSys = {
     this._releaseInput();
     UISys.showScreen("overlayLobby");
     const host = NetSys.isHost;
-    for (const id of ["mCfgFrag", "mCfgMins", "mCfgWin", "mCfgSize", "mCfgSkill"]) { const e = this.$(id); if (e) e.disabled = !host; }
+    for (const id of ["mCfgFrag", "mCfgMins", "mCfgBots", "mCfgWin", "mCfgSize", "mCfgSkill"]) { const e = this.$(id); if (e) e.disabled = !host; }
     const rows = [["cfgDm", !this.isRounds()], ["cfgRounds", this.isRounds()]];
     for (const [id, on] of rows) { const e = this.$(id); if (e) e.style.display = on ? "" : "none"; }
+    const bots = this.$("mCfgBotsLabel"); if (bots) bots.style.display = RoundSys.dm() ? "" : "none";
     const set = (id, v) => { const e = this.$(id); if (e) e.value = String(v); };
     set("mCfgFrag", this.cfg.frag); set("mCfgMins", this.cfg.mins);
     const bs = this.$("btnMatchStart"); if (bs) bs.style.display = host ? "" : "none";

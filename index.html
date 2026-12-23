@@ -379,6 +379,7 @@
     <button id="btnMulti" class="secondary">Multiplayer (P2P)</button>
     <div class="netRow soloRounds">
       <button id="btnSoloRounds" class="secondary">Einsatz gegen Bots</button>
+      <button id="btnSoloDm" class="secondary">Team-Deathmatch gegen Bots</button>
       <select id="soloMap" title="Karte"><option value="rounds_depot">Alte Gerberei</option><option value="rounds_yard">Frachthof</option></select>
       <select id="soloSize" title="Teamgröße"><option value="2">2 gegen 2</option><option value="3" selected>3 gegen 3</option><option value="5">5 gegen 5</option></select>
       <select id="soloSkill" title="Bot-Stärke"><option value="0">leicht</option><option value="1" selected>normal</option><option value="2">schwer</option></select>
@@ -417,6 +418,8 @@
       <option value="tdm_downtown">Downtown-Arena</option>
       <option value="tdm_jungle">Dschungel-Arena</option>
       <option value="tdm_alps">Alpen-Arena</option>
+      <option value="rounds_depot">Alte Gerberei (mit Bots)</option>
+      <option value="rounds_yard">Frachthof (mit Bots)</option>
     </select>
   </div>
   <div class="netBox">
@@ -474,6 +477,7 @@
   <div class="mCfg" id="cfgDm">
     <label>Fraglimit<select id="mCfgFrag"><option>10</option><option>20</option><option>30</option><option>50</option></select></label>
     <label>Zeit (Min.)<select id="mCfgMins"><option>3</option><option>5</option><option>10</option></select></label>
+    <label id="mCfgBotsLabel" style="display:none">Bots füllen auf <select id="mCfgBots"><option value="0">aus</option><option value="2">2 je Team</option><option value="3" selected>3 je Team</option><option value="5">5 je Team</option></select></label>
   </div>
   <div class="mCfg" id="cfgRounds" style="display:none">
     <label>Runden zum Sieg <select id="mCfgWin"><option value="4">4</option><option value="8" selected>8</option><option value="13">13</option></select></label>

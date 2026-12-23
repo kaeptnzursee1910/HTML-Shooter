@@ -1,6 +1,6 @@
 "use strict";
 /* Netz zuerst (Updates kommen sofort an), Cache als Rückfall für offline. */
-const CACHE = "htmlshooter-v9";
+const CACHE = "htmlshooter-v10";
 const FILES = ["./", "index.html", "manifest.webmanifest", "vendor/three.min.js", "vendor/peerjs.min.js",
   "js/core.js", "js/audio.js", "js/effects.js", "js/world.js", "js/weapons.js", "js/enemies.js", "js/vehicles.js",
   "js/player.js", "js/items.js", "js/survival.js", "js/inventory.js", "js/survival_world.js", "js/survival_life.js", "js/ui.js", "js/net.js", "js/rounds.js", "js/match.js", "js/touch.js", "js/device.js", "js/main.js"];

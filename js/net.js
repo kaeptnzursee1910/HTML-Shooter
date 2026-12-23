@@ -566,6 +566,7 @@ const NetSys = {
       if (this.matchMode === "rounds" && !forceMode && pick) RoundSys.cfg.map = pick.value;
       const mapId = this.matchMode === "coop" ? "openworld"
         : this.matchMode === "rounds" ? RoundSys.mapId()
+        : this.matchMode === "tdm" && forceMode ? RoundSys.mapId()
         : this.matchMode === "tdm" ? (arena && World.MAPS[arena.value] ? arena.value : "tdm_city")
         : Game.state.mapId;
       this.worldSeed = World.newSeed();
@@ -1197,6 +1198,7 @@ const NetSys = {
     Player.velY = 0; Player.onGround = true;
     Game.state.dead = false;
     this._respawnTimer = 0;
+    if (RoundSys.dm()) RoundSys.armAll();
     UISys.hideDeath();
     SurvivalSys.onRespawn(this.peerId);
     UISys.updateHud();
@@ -1883,6 +1885,7 @@ const NetSys = {
     UISys.hideDeath();
     Player.hp = 100;
     Game.state.dead = false;
+    if (RoundSys.dm()) RoundSys.armAll();
     SurvivalSys.onRespawn(this.peerId);
     this._placeFair();
     this._protectUntil = Date.now() + 2000;

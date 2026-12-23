@@ -37,6 +37,10 @@ Alle vier Karten haben zusätzliche, begehbare Deckungsriegel und versetzte Durc
 | Rechtsklick halten | Zielen (Sturmgewehr: Visierzoom, Scharfschütze: Zielfernrohr) |
 | Esc | Pause |
 
+## Team-Deathmatch gegen Bots
+
+Startmenü → „Team-Deathmatch gegen Bots“ (Karte, Teamgröße, Bot-Stärke wie beim Einsatz): alle Waffen geladen, Wiedereinstieg nach 3 s, erstes Team mit 30 Abschüssen gewinnt. Beim Hosten eine der beiden „mit Bots“-Karten als TDM-Arena wählen; im Warteraum lässt sich das Auffüllen einstellen.
+
 ## Einsatz (Runden-Teammodus)
 
 Zwei Teams, kein Wiedereinstieg in der laufenden Runde. **Angreifer** tragen einen Sprengsatz zu Zielort A oder B (E halten zum Legen, 40 s bis zur Zündung), **Verteidiger** halten sie auf oder entschärfen (E halten, 8 s, mit Set 4 s). Geld gibt es für Start, Abschüsse, Legen/Entschärfen und Rundenende (Niederlagenserie erhöht den Trostbonus). **B** öffnet in der Kaufzeit am Startpunkt das Kaufmenü (Waffen, Weste, Helm, Granaten, Set; Ziffern 1–0 kaufen direkt). **G** wirft die nächste Granate, **6/7/8** Spreng-, Blend-, Rauchgranate. Waffen und Sprengsatz bleiben beim Tod liegen. Seitenwechsel zur Halbzeit; gewonnen hat, wer zuerst 4, 8 oder 13 Runden holt.
@@ -168,6 +172,7 @@ node tests/peer_test.js   # Prüft den PeerJS-Transport mit simuliertem PeerJS (
 node tests/net_test.js    # Prüft Autorität, Sequenzen, Join, Lag/Verlust und Reconnect (NET_OK)
 node tests/items_test.js   # Survival: Inventar, Crafting, Beute, Zombies, Bauen, Tiere (ITEMS_OK)
 node tests/menu_test.js    # Menüknöpfe: Kartenwahl, Start, Neustart, Einsatz (MENU_OK)
+node tests/dm_test.js      # Team-Deathmatch gegen Bots (DM_OK)
 node tests/rounds_test.js  # Einsatz: Kaufen, Bots, Granaten, Sprengsatz, Gast (ROUNDS_OK)
 ```
 

@@ -199,6 +199,14 @@ const Main = {
       const map = document.getElementById("soloMap");
       RoundSys.startSolo({ size: val("soloSize", 3), skill: val("soloSkill", 1), win: val("soloWin", 8), map: map ? map.value : "rounds_depot" });
     });
+    const dmBtn = document.getElementById("btnSoloDm");
+    if (dmBtn) dmBtn.addEventListener("click", () => {
+      const val = (id, d) => { const e = document.getElementById(id); return e && e.value !== "" ? +e.value : d; };
+      const map = document.getElementById("soloMap");
+      RoundSys.startDm({ dmSize: val("soloSize", 3), skill: val("soloSkill", 1), map: map ? map.value : "rounds_depot" });
+    });
+    const botSel = document.getElementById("mCfgBots");
+    if (botSel) botSel.addEventListener("change", () => { RoundSys.cfg.dmSize = +botSel.value || 0; });
     const buyClose = document.getElementById("btnBuyClose");
     if (buyClose) buyClose.addEventListener("click", () => RoundSys.closeBuy());
     for (const id of ["mCfgWin", "mCfgSize", "mCfgSkill"]) {
@@ -280,7 +288,9 @@ const Main = {
     document.getElementById("btnRestart").addEventListener("click", () => this.startGame());
     document.getElementById("btnRestartPause").addEventListener("click", () => {
       if (NetSys.active && NetSys.code) return;            // im Netzwerk gibt es keinen Alleingang-Neustart
-      if (RoundSys.enabled() && !NetSys.code) RoundSys.startSolo(); else this.startGame();
+      if (RoundSys.enabled() && !NetSys.code) RoundSys.startSolo();
+      else if (RoundSys.dm() && !NetSys.code) RoundSys.startDm();
+      else this.startGame();
     });
     document.getElementById("btnSettingsStart").addEventListener("click", () => {
       this._settingsReturn = "overlayStart";

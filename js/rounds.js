@@ -28,7 +28,7 @@ const BOT_SKILL = [
 ];
 
 const RoundSys = {
-  cfg: { win: 8, size: 3, skill: 1, map: "rounds_depot" },
+  cfg: { win: 8, size: 3, skill: 1, map: "rounds_depot", dmSize: 3 },
   phase: "off", left: 0, round: 0, score: { red: 0, blue: 0 }, swapped: false,
   bomb: null, data: {}, drops: [], nades: [], bots: {},
   buyOpen: false, _sync: 0, _loadoutKey: "", _lossStreak: { red: 0, blue: 0 }, _meshes: {},
@@ -87,7 +87,50 @@ const RoundSys = {
     this.nextRound();
   },
 
-  _fillBots() {
+  /* ---------- Team-Deathmatch auf den Rundenkarten (Wiedereinstieg, Abschusslimit) ---------- */
+  dm() {
+    const m = World.MAPS[Game.state.mapId];
+    return NetSys.active && NetSys.matchMode === "tdm" && !!(m && m.navHalf);
+  },
+  startDm(cfg) {
+    Object.assign(this.cfg, cfg || {});
+    NetSys.startLocal("tdm");
+    MatchSys.cfg = { frag: (cfg && cfg.frag) || 30, mins: (cfg && cfg.mins) || 10 };
+    MatchSys.startRound();
+  },
+  armAll() {                                       // freie Waffenwahl: alles geladen
+    for (const w of ["pistol", "smg", "rifle", "shotgun", "sniper"]) {
+      WeaponSys.owned[w] = true;
+      WeaponSys.ammo[w] = WEAPON_DEFS[w].mag;
+      WeaponSys.reserve[w] = WEAPON_DEFS[w].reserveMax;
+    }
+    UISys.updateWeaponHud();
+  },
+  _armBot(id) {
+    const kit = ["smg", "rifle", "rifle", "shotgun", "sniper"];
+    this._data(id).primary = kit[Math.floor(Math.random() * kit.length)];
+  },
+  startDmMatch() {                                 // Host, vor NetSys.resetRound
+    this.data = {};
+    this._fillBots(this.cfg.dmSize);
+    for (const id in this.bots) this._armBot(id);
+  },
+  _dmUpdate(dt) {
+    if (!NetSys.isHost || MatchSys.st !== "run") return;
+    if ((this._dmBalance = (this._dmBalance || 0) - dt) <= 0) {   // Beitritte und Abgänge ausgleichen
+      this._dmBalance = 1;
+      const before = Object.keys(this.bots);
+      if (this.cfg.dmSize > 0) this._balanceBots(this.cfg.dmSize);
+      for (const id in this.bots) if (!before.includes(id)) { this._armBot(id); NetSys._respawnActor(id, NetSys._actors[id]); }
+    }
+    for (const id in this.bots) {
+      const bot = this.bots[id], a = NetSys._actors[id];
+      if (!a || a.hp <= 0) { bot.path = []; bot.goal = null; bot.target = null; continue; }
+      this._botThink(id, dt);
+    }
+  },
+
+  _fillBots(size = this.cfg.size) {
     for (const id in this.bots) this._removeBot(id);
     this.bots = {};
     const humans = Object.keys(NetSys.stats);
@@ -96,7 +139,7 @@ const RoundSys = {
     let n = 0;
     for (const team of ["red", "blue"]) {
       let have = humans.filter(id => NetSys.stats[id].team === team).length;
-      while (have < this.cfg.size && n < BOT_NAMES.length) {
+      while (have < size && n < BOT_NAMES.length) {
         const id = "bot-" + (n + 1);
         NetSys.stats[id] = { name: "[Bot] " + BOT_NAMES[n], k: 0, d: 0, team };
         this.bots[id] = { think: 0, target: null, seen: 0, path: [], goal: null, shot: 0, blind: 0, offset: Math.random() * 6.28 };
@@ -116,14 +159,14 @@ const RoundSys = {
     NetSys._ensureActor(id);
   },
   /* Vor jeder Runde: Bots füllen Lücken auf und machen Menschen Platz */
-  _balanceBots() {
+  _balanceBots(size = this.cfg.size) {
     let changed = false;
     for (const team of ["red", "blue"]) {
       const members = Object.keys(NetSys.stats).filter(id => this.teamOf(id) === team
         && !(NetSys._actors[id] && NetSys._actors[id].disconnectedAt));
       const bots = members.filter(id => this.bots[id]);
-      for (let n = members.length; n > this.cfg.size && bots.length; n--) { const id = bots.pop(); this._removeBot(id); delete this.bots[id]; changed = true; }
-      for (let n = members.length; n < this.cfg.size; n++) { this._addBot(team); changed = true; }
+      for (let n = members.length; n > size && bots.length; n--) { const id = bots.pop(); this._removeBot(id); delete this.bots[id]; changed = true; }
+      for (let n = members.length; n < size; n++) { this._addBot(team); changed = true; }
     }
     if (changed) NetSys._sendTeams();
   },
@@ -460,6 +503,7 @@ const RoundSys = {
 
   /* ---------- Tick (aus Main.frame) ---------- */
   update(dt) {
+    if (this.dm()) return this._dmUpdate(dt);
     if (!this.enabled()) return;
     if (this._flash > 0) {
       this._flash -= dt;
@@ -648,6 +692,16 @@ const RoundSys = {
   },
 
   _botGoal(id, bot) {
+    if (!this.enabled()) {                                     // Deathmatch: zum nächsten Gegner
+      const a = NetSys._actors[id];
+      let best = null, bestD = Infinity;
+      for (const k in NetSys.stats) {
+        if (this.teamOf(k) === this.teamOf(id) || !this._alive(k)) continue;
+        const p = this._pos(k), d = Math.hypot(p.x - a.x, p.z - a.z);
+        if (d < bestD) { best = p; bestD = d; }
+      }
+      return best ? { x: best.x, z: best.z } : { x: 0, z: 0 };
+    }
     const b = this.bomb, sites = this.sites(), att = this.teamOf(id) === this.attackers();
     const around = (p, r) => ({ x: p.x + Math.cos(bot.offset) * r, z: p.z + Math.sin(bot.offset) * r });
     if (b.state === "planted") return att ? around(b, 6) : { x: b.x, z: b.z };
@@ -703,6 +757,7 @@ const RoundSys = {
     if (!actor || actor.hp <= 0) return;
     const skill = BOT_SKILL[this.cfg.skill] || BOT_SKILL[1];
     bot.blind = Math.max(0, bot.blind - dt);
+    bot.clock = (bot.clock || 0) + dt;
     bot.think -= dt;
     if (bot.think <= 0) {
       bot.think = .12;
@@ -712,7 +767,7 @@ const RoundSys = {
     const input = { x: 0, z: 0, yaw: actor.yaw, pitch: 0, sprint: false, jump: false, crouch: false, use: false, vehicle: null, throttle: 0, steer: 0, w: actor.w };
     const d = this._data(id), target = bot.target && this._alive(bot.target) && this._pos(bot.target);
     input.w = d.primary || "pistol";
-    const b = this.bomb;
+    const b = this.bomb || {};
     const onBomb = b.state === "planted" && this.teamOf(id) === this.defenders() && Math.hypot(actor.x - b.x, actor.z - b.z) < 2.2;
     const site = this.sites()[bot.site];
     const onSite = b.state === "carried" && b.carrier === id && site && Math.hypot(actor.x - site.x, actor.z - site.z) < site.r * .7;
@@ -723,7 +778,7 @@ const RoundSys = {
       input.yaw = Math.atan2(-dx, -dz);
       input.pitch = Math.atan2(target.y + 1.1 - (actor.y + Player.EYE), dist);
       if (dist > 22 && input.w !== "sniper") input.z = .6;                 // nachrücken
-      else if (input.w !== "sniper") input.x = Math.sin(bot.offset + this.left * 2) * .7;   // seitlich ausweichen
+      else if (input.w !== "sniper") input.x = Math.sin(bot.offset + bot.clock * 2) * .7;   // seitlich ausweichen
       bot.shot -= dt;
       const threw = bot.seen > skill.react && this._botNade(id, actor, bot, target, input.yaw, dist, dt);
       if (!threw && bot.seen > skill.react && bot.shot <= 0) this._botShoot(id, actor, bot, input, skill, dist);
@@ -739,7 +794,7 @@ const RoundSys = {
       if (next) {
         input.yaw = Math.atan2(-(next.x - actor.x), -(next.z - actor.z));
         input.z = 1;
-      } else if (this.teamOf(id) === this.defenders()) {
+      } else if (this.enabled() && this.teamOf(id) === this.defenders()) {
         const foe = this.spawnFor(this.attackers());                       // Stellung halten, Blick zum Gegner
         if (foe) input.yaw = Math.atan2(-(foe.x - actor.x), -(foe.z - actor.z)) + Math.sin(bot.offset + this.left * .6) * .8;
       }
