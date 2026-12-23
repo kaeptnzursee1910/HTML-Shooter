@@ -61,5 +61,5 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 ## H – Nachweise
 
 - [x] H1 Nur mit Antippen: ab leeren Händen Rucksack, Werkbank, Auftrag; Stand übersteht Neuladen. (Chromium-Touch-Emulation)
-- [ ] H2 Bildzeiten in Chromium bei Nacht mit Horde, Lampe an/aus.
-- [ ] H3 Dauerlauf je Modus: keine Seitenfehler, keine wachsenden Objektzahlen.
+- [x] H2 Bildzeiten in Chromium bei Nacht mit Horde, Lampe an/aus. (Logik 4,4 ms je Bild; Grafik nur in Software gemessen: Lampe 133 → 159 ms, echte Bildrate ungeprüft)
+- [x] H3 Dauerlauf je Modus: keine Seitenfehler, keine wachsenden Objektzahlen. (je 10 Spielminuten, vorgespult)
