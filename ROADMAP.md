@@ -88,7 +88,7 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 ## J – Weitere Spielinhalte (ab 2026-12-23)
 
 - [x] J0 Gespeicherte Welten schützen: derselbe Seed ergibt bei jedem Laden dieselbe Welt (vorher wich jeder zweite Aufbau ab). *Test.*
-- [ ] J1 Kisten und Fahrzeuge: wählen, was und wie viel ein- und ausgeladen wird.
+- [x] J1 Kisten und Fahrzeuge: wählen, was und wie viel ein- und ausgeladen wird.
 - [ ] J2 Mehr Waffen (schwere Pistole, leichtes MG, Halbautomatik-Zielgewehr).
 - [ ] J3 Große Karte mit Basis, Bett, Fahrzeugen, Händler, Abwurf, Mitspielern und Wegpunkt.
 - [ ] J4 Chat und Funkbefehle (Team/alle).

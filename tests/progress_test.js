@@ -325,4 +325,25 @@ for (const [id, def] of Object.entries(G.SURVIVAL_STRUCTURE_DEFS)) if (def.cost)
   G.localStorageSet(S._storageKey(), bytes); G.Main.selectMap("openworld");
   check(have("wood") === 4, "Lesbarer Stand lädt wieder");
 }
+/* Gezielt umladen */
+{
+  const V = G.VehicleSys;
+  G.Main.selectMap("openworld"); const car = V.vehicles[0];
+  go(car.x + 2, car.z);
+  const chest = { id: "t-box", type: "storage", x: car.x + 2, y: Player.pos.y, z: car.z + 1.5, yaw: 0, hp: 100, storage: {}, owner: "host" };
+  S._createStructureModel(chest); S.structures.push(chest);
+  restore({ wood: 25, stone: 3 });
+  S.requestAction("chestPut:stone:one");
+  check(chest.storage.stone === 1 && have("stone") === 2 && have("wood") === 25, "Genau der gewählte Gegenstand, eins davon");
+  S.requestAction("chestPut:wood:all");
+  check(chest.storage.wood === 25 && !have("wood"), "Alles Holz eingelagert");
+  S.requestAction("chestTake:wood:stack");
+  check(have("wood") === S.STACK_SIZE && chest.storage.wood === 25 - S.STACK_SIZE, "Ein Stapel entnommen");
+  S.requestAction("vehiclePut:wood:all");
+  check(!have("wood") && car.cargo.wood === S.STACK_SIZE, "Ins Fahrzeug geladen");
+  S.requestAction("vehicleTake:wood:one");
+  check(have("wood") === 1 && car.cargo.wood === S.STACK_SIZE - 1, "Aus dem Fahrzeug entnommen");
+  check(!S.requestAction("chestPut:__proto__:all") && !S.requestAction("chestTake:gold:all"), "Unbekanntes wird abgelehnt");
+  S.structures.splice(S.structures.indexOf(chest), 1);
+}
 done("PROGRESS");

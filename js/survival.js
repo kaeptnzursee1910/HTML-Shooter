@@ -290,6 +290,8 @@ const SurvivalSys = {
   },
 
   handleAction(id, action) {
+    const move = typeof action === "string" && /^(chest|vehicle)(Put|Take):([a-zA-Z_0-9]{1,24}):(one|stack|all)$/.exec(action);
+    if (move) return this.transfer(id, move[1], move[2] === "Put", move[3], move[4]);
     const item = typeof action === "string" && /^(use|equip|unequip|drop|craft|harvest|build|skill|buy|sell):([a-zA-Z_0-9]{1,24})$/.exec(action);
     if (item) {
       const msg = this.itemAction(id, item[1], item[2]);
@@ -708,6 +710,34 @@ const SurvivalSys = {
 
   vehicleCargoSlots(vehicle) {
     return Object.values(vehicle.cargo).reduce((slots, amount) => slots + Math.ceil(amount / this.STACK_SIZE), 0);
+  },
+
+  /* Gezielt umladen: welcher Gegenstand und wie viel (1, ein Stapel, alles) */
+  transfer(id, where, put, kind, amount) {
+    if (!this.enabled() || !Object.prototype.hasOwnProperty.call(ITEM_DEFS, kind)) return false;
+    const pos = this._positionFor(id), state = this._ensurePlayer(id);
+    const box = pos && (where === "chest" ? this._nearestStructure(pos, "storage") : this._nearVehicle(pos));
+    if (!box) return false;
+    const content = where === "chest" ? box.storage : box.cargo;
+    const slots = where === "chest" ? SURVIVAL_STRUCTURE_DEFS.storage.slots : box.cargoSlots;
+    const source = put ? state.inventory : content, target = put ? content : state.inventory;
+    let n = Math.min(source[kind] || 0, amount === "one" ? 1 : amount === "stack" ? this.STACK_SIZE : 999);
+    if (put) {                                              // Platz im Behälter
+      const used = Object.values(content).reduce((sum, v) => sum + Math.ceil(v / this.STACK_SIZE), 0);
+      const open = (this.STACK_SIZE - ((content[kind] || 0) % this.STACK_SIZE)) % this.STACK_SIZE;
+      n = Math.min(n, open + Math.max(0, slots - used) * this.STACK_SIZE);
+    } else {
+      while (n > 0 && !this.canCarry(state.inventory, kind, n, state)) n--;
+    }
+    const say = text => { if (id === this._localId()) UISys.toast(text); else if (NetSys.isHost) NetSys._sendToPeer(id, { t: "note", text }); };
+    if (n <= 0) { if (source[kind] > 0) say(put ? "Kein Platz mehr" : "Zu schwer oder kein Platz"); return false; }
+    source[kind] -= n;
+    if (!source[kind] && source === content) delete source[kind];
+    target[kind] = (target[kind] || 0) + n;
+    say((where === "chest" ? "Lager: " : "Fahrzeuglager: ") + SURVIVAL_ITEMS[kind] + (put ? " +" : " -") + n);
+    if (where === "vehicle" && NetSys.active && NetSys.isHost) NetSys.sendVehicleState(box);
+    this.updateHud(); this._broadcastState(); this._savePersistentState();
+    return true;
   },
 
   storageSlots(storage) {

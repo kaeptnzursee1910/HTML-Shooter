@@ -136,7 +136,7 @@ Object.assign(SurvivalSys, {
     if (verb === "drop") {
       const amount = Math.min(state.inventory[arg], this.stackOf(arg));
       state.inventory[arg] -= amount;
-      const yaw = local ? Game.state.yaw : 0;
+      const yaw = local ? Game.state.yaw : (NetSys._actors[id] && NetSys._actors[id].yaw) || 0;
       this.dropBag(pos.x - Math.sin(yaw) * 1.6, pos.z - Math.cos(yaw) * 1.6, { [arg]: amount });
       return d.name + " x" + amount + " abgelegt";
     }
@@ -370,6 +370,7 @@ const InvUI = {
   },
 
   lastBuild: "foundation",
+  moveAmount: "stack",
   build(type) {
     this.lastBuild = type;
     this.close();
@@ -395,7 +396,9 @@ const InvUI = {
     const state = SurvivalSys.localState();
     const bench = SurvivalSys.nearBench(Player.pos), fire = SurvivalSys.nearFire(Player.pos);
     const trader = SurvivalSys.nearTrader(Player.pos), camp = trader || World.inSafeZone(Player.pos.x, Player.pos.z);
-    const key = JSON.stringify([state.inventory, state.equip, bench, fire, state.xp, state.skills, trader, camp, state.quest, state.orders]);
+    const chest = SurvivalSys._nearestStructure(Player.pos, "storage"), car = SurvivalSys._nearVehicle(Player.pos);
+    const key = JSON.stringify([state.inventory, state.equip, bench, fire, state.xp, state.skills, trader, camp, state.quest, state.orders,
+      chest && chest.storage, car && car.cargo, this.moveAmount]);
     if (key === this._key) return;
     this._key = key;
     const inv = this.$("invItems"), eq = this.$("invEquip"), craft = this.$("invCraft"), head = this.$("invHead");
@@ -419,6 +422,8 @@ const InvUI = {
       const buttons = [];
       if (d.equip) buttons.push(["Anlegen", "equip:" + kind]);
       if (d.food || d.drink || d.heal || d.stopsBleeding || d.fixesLeg || d.cures) buttons.push(["Benutzen", "use:" + kind]);
+      if (chest) buttons.push(["→ Kiste", "chestPut:" + kind + ":" + this.moveAmount]);
+      if (car) buttons.push(["→ Auto", "vehiclePut:" + kind + ":" + this.moveAmount]);
       buttons.push(["Ablegen", "drop:" + kind]);
       this._row(inv, d.name + " × " + n, buttons);
     }
@@ -443,8 +448,19 @@ const InvUI = {
     }
     /* Alles, wofür es am Rechner nur eine Taste gibt (Touch) */
     const storage = SurvivalSys._nearestStructure(Player.pos, "storage"), vehicle = SurvivalSys._nearVehicle(Player.pos);
-    if (storage) this._row(craft, "▣ Lagerkiste " + SurvivalSys.storageSlots(storage) + "/" + SURVIVAL_STRUCTURE_DEFS.storage.slots + " Stapel", [["Einlagern", "storageStore"], ["Entnehmen", "storageTake"]]);
-    if (vehicle) this._row(craft, "▣ Fahrzeug", [["Einladen", "vehicleStore"], ["Ausladen", "vehicleTake"], ["Tanken", "vehicleRefuel", !(state.inventory.fuelCan > 0)], ["Reparieren", "vehicleRepair"]]);
+    if (storage || vehicle) {
+      const label = { one: "1", stack: "Stapel", all: "Alle" };
+      this._row(craft, "Umladen, Menge:", Object.keys(label).map(k => [(this.moveAmount === k ? "✓ " : "") + label[k],
+        () => { this.moveAmount = k; this._key = ""; this.render(); }]));
+    }
+    const contents = (where, items) => {
+      for (const kind in items) if (items[kind] > 0 && ITEM_DEFS[kind])
+        this._row(craft, "   " + ITEM_DEFS[kind].name + " × " + items[kind], [["Nehmen", where + "Take:" + kind + ":" + this.moveAmount]]);
+    };
+    if (storage) this._row(craft, "▣ Lagerkiste " + SurvivalSys.storageSlots(storage) + "/" + SURVIVAL_STRUCTURE_DEFS.storage.slots + " Stapel", []);
+    if (storage) contents("chest", storage.storage);
+    if (vehicle) this._row(craft, "▣ Fahrzeug", [["Tanken", "vehicleRefuel", !(state.inventory.fuelCan > 0)], ["Reparieren", "vehicleRepair"]]);
+    if (vehicle) contents("vehicle", vehicle.cargo);
     if (SurvivalSys._nearestStructure(Player.pos, "gate")) this._row(craft, "▣ Tor", [["Öffnen/Schließen", "toggleGate"]]);
     for (const [name, action, cost] of [["Werkbank", "buildStation", { wood: 6, scrap: 2 }], ["Lagerkiste", "buildStorage", { wood: 4, scrap: 1 }],
       ["Tor", "buildGate", { wood: 5, scrap: 2 }], ["Schutzwand", "build", { wood: 4, scrap: 2 }]]) {
