@@ -1026,12 +1026,21 @@ const SurvivalSys = {
     this._broadcastState();
   },
 
+  _touch() { return typeof TouchSys !== "undefined" && !!TouchSys.enabled; },
+  /* Am Handy gibt es keine Tasten: Kürzel durch die Knöpfe ersetzen */
+  _touchHint(text) {
+    if (/^F: /.test(text)) return "NEHMEN: " + text.slice(3);
+    if (/^E: /.test(text)) return "AUTO: " + text.slice(3);
+    return /^[IOKPUY]: /.test(text) ? "TASCHE: " + text.replace(/(^| · )[IOKPUY]: /g, "$1") : text;
+  },
+
   updateHud() {
     const panel = document.getElementById("survivalPanel");
     const goal = document.getElementById("survivalGoal");
     if (goal && this.enabled()) { const g = this.nextGoal(this.localState()); goal.textContent = g ? "Ziel: " + g : ""; }
     if (!panel) return;
     panel.style.display = this.enabled() ? "block" : "none";
+    if (document.body && document.body.classList) document.body.classList.toggle("survival", this.enabled());
     if (!this.enabled()) return;
     const state = this.localState();
     const hunger = document.getElementById("hungerBar");
@@ -1054,7 +1063,7 @@ const SurvivalSys = {
       questHint.textContent = state.quest
         ? "Auftrag: " + ITEM_DEFS[ORDERS[state.quest.index].kind].name + " " + Math.min(state.inventory[ORDERS[state.quest.index].kind] || 0,
           ORDERS[state.quest.index].required) + "/" + ORDERS[state.quest.index].required
-        : World.inSafeZone(Player.pos.x, Player.pos.z) || this.nearTrader(Player.pos) ? "J: Auftrag annehmen (oder über I)" : "";
+        : World.inSafeZone(Player.pos.x, Player.pos.z) || this.nearTrader(Player.pos) ? (this._touch() ? "TASCHE: Auftrag annehmen" : "J: Auftrag annehmen (oder über I)") : "";
     }
     const usage = this.inventoryUsage(state.inventory), max = this.limits(state);
     const ailments = document.getElementById("ailments");
@@ -1076,7 +1085,7 @@ const SurvivalSys = {
       const vehicle = this._nearVehicle(Player.pos);
       const storage = this._nearestStructure(Player.pos, "storage");
       const gate = this._nearestStructure(Player.pos, "gate");
-      lootHint.textContent = nearest
+      const hint = nearest
         ? "F: " + nearest.source + " · " + SURVIVAL_ITEMS[nearest.kind] + " x" + nearest.amount
         : storage ? "O: einlagern · P: entnehmen · Kistenlager "
           + this.storageSlots(storage) + "/" + SURVIVAL_STRUCTURE_DEFS.storage.slots + " Stapel"
@@ -1084,6 +1093,7 @@ const SurvivalSys = {
             : vehicle ? "O: einlagern · P: entnehmen · U: tanken · Y: reparieren"
           : this.nearTrader(Player.pos) ? "I: Handeln"
           : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : ({ door: "F: Tür öffnen/schließen", plot: "F: Beet bepflanzen/ernten", collector: "F: Wasser schöpfen", fish: "F: Angeln" })[(this.useTarget(this._localId(), pos) || {}).kind] || "I: Inventar, Crafting & Bauen";
+      lootHint.textContent = this._touch() ? this._touchHint(hint) : hint;
     }
   },
 };

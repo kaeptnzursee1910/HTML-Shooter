@@ -71,6 +71,24 @@ const TouchSys = {
       body.lefty #tWeapon { right: auto; left: 100px; } body.lefty #tAim { right: auto; left: 170px; }
       body.lefty #tUse { right: auto; left: 170px; } body.lefty #tDuck { right: auto; left: 222px; }
       body.lefty #healthPanel { left: auto; right: 10px; top: 64px; bottom: auto; }
+      /* Flache Handys: Tasten kleiner und in die Ecke, die Bildmitte bleibt frei */
+      @media (max-height: 420px) {
+        #touchUI .tb { width: 48px; height: 48px; font-size: 10px; }
+        #touchUI #tFire { width: 84px; height: 84px; right: 12px; bottom: 14px; font-size: 14px; }
+        #touchUI #tJump { width: 52px; height: 52px; right: 104px; bottom: 14px; }
+        #tDuck { right: 164px; bottom: 14px; }
+        #tReload { right: 14px; bottom: 106px; } #tWeapon { right: 70px; bottom: 106px; } #tAim { right: 126px; bottom: 106px; }
+        #tTake, #tNade { right: 182px; bottom: 66px; } #tAct { right: 182px; bottom: 122px; }
+        #tUse { right: 126px; bottom: 162px; } #touchUI #tDrop { right: 182px; bottom: 178px; width: 44px; height: 44px; }
+        #tBag, #tBuy { right: 12px; top: 62px; }
+        #touchUI #tPause, #touchUI #tTorch, #touchUI #tScore { width: 44px; height: 44px; }
+        body.lefty #tFire { left: 12px; } body.lefty #tJump { left: 104px; } body.lefty #tDuck { left: 164px; }
+        body.lefty #tReload { left: 14px; } body.lefty #tWeapon { left: 70px; } body.lefty #tAim { left: 126px; }
+        body.lefty #tTake, body.lefty #tNade, body.lefty #tAct, body.lefty #tDrop { right: auto; left: 182px; }
+        body.lefty #tUse { left: 126px; }
+        body.touch #ammoPanel { min-width: 96px; padding: 4px 8px; bottom: 6px; }
+        body.touch #ammoPanel #weaponName { font-size: 9px; }
+      }
       @media (orientation: portrait) { body.touch #touchRotate { display: flex; } }
     `;
     document.head.appendChild(css);

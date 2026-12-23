@@ -80,3 +80,4 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] I12 Neu geladener Gast kommt auch bei vollem Raum sofort zurück, mit seinem Stand und ohne Geistereintrag. *Test, WebRTC mit drei Gästen.*
 - [x] I13 Gespeicherte Fahrzeuge sind nicht mehr von Fahrern alter Sitzungen besetzt. *Test.*
 - [x] I14 Nur Koop speichert in Sitzungen; ein unlesbarer Stand wird nicht überschrieben. *Test.*
+- [x] I15 Flache Handys: Tasten lassen die Bildmitte frei; Hinweise nennen Knöpfe statt Tasten.

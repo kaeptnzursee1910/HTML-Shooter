@@ -117,6 +117,7 @@
   /* Touch: neben die Minikarte, ohne Tastenhinweise (es gibt keine Tasten) */
   body.touch #survivalPanel { left: 122px; top: 8px; bottom: auto; width: 146px; padding: 6px 8px; font-size: 9px; line-height: 1.35; }
   body.touch #survivalControls { display: none; }
+  @media (max-height: 420px) { body.touch.survival #scorePanel { display: none; } }
   .needRow { display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 7px; margin: 3px 0; }
   .needBarBg { height: 8px; border-radius: 5px; background: rgba(255,255,255,.14); overflow: hidden; }
   .needBar { height: 100%; width: 100%; border-radius: 5px; transition: width .2s ease-out; }

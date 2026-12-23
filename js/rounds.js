@@ -929,7 +929,7 @@ const RoundSys = {
       return site ? "E halten: Sprengsatz legen (" + site.name + ")" : "Du trägst den Sprengsatz – bring ihn zu " + this.sites().map(s => s.name).join(" oder ");
     }
     if (b.state === "planted" && this.teamOf(id) === this.defenders() && Math.hypot(Player.pos.x - b.x, Player.pos.z - b.z) < 2.6) return "E halten: entschärfen";
-    if (this.canBuyNow(id)) return "B: Kaufen";
+    if (this.canBuyNow(id)) return typeof TouchSys !== "undefined" && TouchSys.enabled ? "KAUF: Ausrüstung holen" : "B: Kaufen";
     return "";
   },
   _updateHud() {
