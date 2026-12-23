@@ -71,4 +71,4 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] I3 Bauten reparieren auch neben einem Fahrzeug; Kisten- und Fahrzeugreihen unabhängig. *Test.*
 - [x] I4 Gäste behalten Inventar, Ausrüstung und Fortschritt, wenn der Host neu lädt. *Test über WebRTC.*
 - [x] I6 Beim erneuten Hosten bleibt die Welt erhalten (vorher neuer Seed, Basis des Hosts weg).
-- [ ] I5 Moduswechsel aus laufender Runde, Zufallstest mit >70 % Spielzeit (Tastatur und Touch), Alpen nach vielen Wechseln messen.
+- [x] I5 Moduswechsel aus laufender Runde, Zufallstest mit >70 % Spielzeit (Tastatur und Touch), Alpen nach vielen Wechseln messen.
