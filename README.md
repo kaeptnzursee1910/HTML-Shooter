@@ -60,6 +60,7 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
 - **Gefahren:** Infizierte (normal, schnell, Koloss) hören Schüsse, nachts kommen Horden; geduckt wirst du später bemerkt. Blutung (Verband), Beinbruch (Schiene), Infektion (Antibiotika).
 - **Nacht:** Taste **0** (Touch: LICHT) schaltet die Taschenlampe.
 - **Versorgungsabwurf:** Alle paar Minuten landet eine Kiste mit seltener Ausrüstung (gelber Rauch, gelbes Quadrat auf der Karte).
+- **Basis verteidigen:** Infizierte schlagen ein, was ihnen den Weg versperrt. **Stachelfallen** verletzen sie (und nutzen sich ab), **Regensammler** liefern Wasser (F), **Y** (oder Inventar → Reparieren) bessert mit Holz aus.
 - **Handel:** Im Waldlager (und im Grenzland zusätzlich an beiden Häfen) kauft ein Händler Rohstoffe, Felle und Essen gegen Marken und verkauft Proviant, Medizin, Munition und Treibstoff (**I** am Stand).
 - **Aufträge:** Im Lager oder am Händler nacheinander Ware abliefern (**J** oder **I**), Lohn in Marken.
 - **Versorgung:** Rehe und Wildschweine liefern Fleisch und Fell, gebraten wird am Lagerfeuer; Saatgut ergibt Möhren.

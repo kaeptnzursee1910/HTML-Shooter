@@ -25,6 +25,9 @@ const SURVIVAL_STRUCTURE_DEFS = {
   roof: { name: "Dach", width: 4, height: .22, depth: 4, color: 0x6e4a3a, hp: 200, grid: "cell", raise: 2.7, cost: { wood: 4 } },
   campfire: { name: "Lagerfeuer", width: .9, height: .3, depth: .9, color: 0x5a4636, hp: 60, cost: { wood: 3, stone: 2 } },
   plot: { name: "Beet", width: 1.8, height: .2, depth: 1.8, color: 0x5b4028, hp: 60, cost: { wood: 2 } },
+  spikes: { name: "Stachelfalle", width: 1.8, height: .25, depth: 1.8, color: 0x8b8f94, hp: 80, walkable: true, cost: { wood: 4, scrap: 2 },
+    parts: [[1.8, .08, 1.8, 0, 0], [.12, .3, 1.6, -.55, 0], [.12, .3, 1.6, 0, 0], [.12, .3, 1.6, .55, 0]] },
+  collector: { name: "Regensammler", width: 1.2, height: 1.1, depth: 1.2, color: 0x4f6f7a, hp: 80, cost: { wood: 4, cloth: 2 } },
   bed: { name: "Bett", width: 1.1, height: .5, depth: 2.1, color: 0x7b3f46, hp: 100, cost: { wood: 3, cloth: 3 } },
 };
 const GRID = 4;
@@ -249,6 +252,16 @@ const SurvivalSys = {
     const state = this._ensurePlayer(id);
     let changed = false;
     let message = "";
+    if (action === "loot" && !this.loot.some(l => l.active && Math.hypot(l.x - pos.x, l.z - pos.z) < 2)) {
+      const tank = this._nearestStructure(pos, "collector");
+      if (tank) {
+        const msg = this.useCollector(id, tank);
+        this._notify(id, msg.replace(/^!/, ""));
+        if (msg.startsWith("!")) return false;
+        this._broadcastState(); this._savePersistentState();
+        return true;
+      }
+    }
     if (action === "loot" && this._nearestStructure(pos, "door") && !this.loot.some(l => l.active && Math.hypot(l.x - pos.x, l.z - pos.z) < 2)
         && !this.nearestBag(pos)) return this.handleAction(id, "door");
     if (action === "loot" && !this.nearestBag(pos)) {
@@ -420,6 +433,10 @@ const SurvivalSys = {
         message = "Fahrzeug mit Treibstoff versorgt";
         changed = true;
       }
+    } else if (action === "vehicleRepair" && !this._nearVehicle(pos)) {
+      message = this.repairStructure(id);
+      if (message.startsWith("!")) { this._notify(id, message.slice(1)); return false; }
+      changed = !!message;
     } else if (action === "vehicleRepair" && state.inventory.scrap >= 2 && state.inventory.wood >= 1) {
       const vehicle = this._nearVehicle(pos);
       if (vehicle && VehicleSys.repair(vehicle, 55) > 0) {
@@ -561,6 +578,7 @@ const SurvivalSys = {
     record.meshes.forEach(m => { remove(World.blockers, m); remove(World.shootTargets, m); m.visible = !opened; });
     record.opened = opened;
     if (!opened) {
+      if ((SURVIVAL_STRUCTURE_DEFS[record.type] || {}).walkable) { World.shootTargets.push(...record.meshes); return; }
       World.colliders.push(...record.colliders);
       World.blockers.push(...record.meshes);
       World.shootTargets.push(...record.meshes);
@@ -608,6 +626,7 @@ const SurvivalSys = {
     if (this.structures.some(s => s.type === type && Math.hypot(s.x - spot.x, s.z - spot.z) < .5 && Math.abs(s.y - spot.y) < 1)) return "!Hier steht schon eines";
     const record = { id: type + "-" + id + "-" + (++this._structureCounter) + "-" + Date.now() % 100000, type,
       x: spot.x, y: spot.y, z: spot.z, yaw: spot.yaw, hp: 100, opened: false, storage: {}, owner: this._ownerKey(id),
+      plantedAt: type === "collector" ? Date.now() : 0,                  // Sammler: ab jetzt füllt er sich
       minimapRect: { x: spot.x, z: spot.z, w: def.width, d: def.depth, c: "#a18a69" } };
     // Nicht in Häuser, Autos oder Felsen bauen
     const own = this.structures.reduce((set, s) => (s.colliders.forEach(c => set.add(c)), set), new Set());
@@ -775,6 +794,7 @@ const SurvivalSys = {
     this.updateHordes(dt);
     this.updateAirdrop(dt);
     this.updateLife(dt);
+    this.updateTraps(dt);
     this.updateNodes(dt);
     for (const item of this.loot) {
       if (item.active) continue;
@@ -994,7 +1014,7 @@ const SurvivalSys = {
           : gate ? "K: Tor öffnen/schließen"
             : vehicle ? "O: einlagern · P: entnehmen · U: tanken · Y: reparieren"
           : this.nearTrader(Player.pos) ? "I: Handeln"
-          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : this._nearestStructure(pos, "door") ? "F: Tür öffnen/schließen" : this._nearestStructure(pos, "plot") ? "F: Beet bepflanzen/ernten" : "I: Inventar, Crafting & Bauen";
+          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : this._nearestStructure(pos, "door") ? "F: Tür öffnen/schließen" : this._nearestStructure(pos, "plot") ? "F: Beet bepflanzen/ernten" : this._nearestStructure(pos, "collector") ? "F: Wasser schöpfen" : "I: Inventar, Crafting & Bauen";
     }
   },
 };

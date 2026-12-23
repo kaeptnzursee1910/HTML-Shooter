@@ -541,6 +541,8 @@ const EnemySys = {
         e.coverT = 3.5;
       }
 
+      if (T.melee && e.alerted && (!e.hasLOS || dist > T.range)) SurvivalSys.zombieStructure(e, e.lastSeen || targetPos, dt);
+
       let moveX = 0, moveZ = 0;
       if (e.coverPoint) {
         const gx = e.coverPoint.x - p.x, gz = e.coverPoint.z - p.z, gd = Math.hypot(gx, gz);

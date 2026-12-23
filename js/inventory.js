@@ -441,6 +441,9 @@ const InvUI = {
         this._row(craft, "⚖ " + ITEM_DEFS[kind].name + (amount > 1 ? " × " + amount : "") + " — " + price + " Marken", [["Kaufen", "buy:" + kind, money < price]]);
       }
     }
+    const broken = SurvivalSys.damagedNear(Player.pos);
+    if (broken) this._row(craft, "✚ " + (SURVIVAL_STRUCTURE_DEFS[broken.type].name || "Bauteil") + " beschädigt (" + Math.round(broken.hp) + " %) — Holz " + (state.inventory.wood || 0) + "/1",
+      [["Reparieren", "vehicleRepair", !(state.inventory.wood >= 1)]]);
     for (const type in SURVIVAL_STRUCTURE_DEFS) {
       const d = SURVIVAL_STRUCTURE_DEFS[type];
       if (!d.cost) continue;

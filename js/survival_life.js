@@ -47,6 +47,72 @@ Object.assign(SurvivalSys, {
     this._growLook(plot);
     return "Geerntet: Möhren +" + amount;
   },
+  /* ---------- Regensammler: alle 90 s eine Ration, höchstens 5 ---------- */
+  collected(tank) { return Util.clamp(Math.floor((Date.now() - (tank.plantedAt || Date.now())) / 90000), 0, 5); },
+  useCollector(id, tank) {
+    const state = this._ensurePlayer(id), full = this.collected(tank);
+    if (!full) return "!Noch kein Wasser im Sammler";
+    let n = full;
+    while (n > 0 && !this.canCarry(state.inventory, "water", n, state)) n--;
+    if (!n) return "!Inventar voll";
+    this.give(state, "water", n);
+    tank.plantedAt = Date.now() - (full - n) * 90000;
+    return "Trinkwasser +" + n;
+  },
+
+  /* ---------- Basisverteidigung ---------- */
+  /* Holz bessert jedes Bauteil aus */
+  repairStructure(id) {
+    const state = this._ensurePlayer(id), pos = this._positionFor(id);
+    const s = pos && this.damagedNear(pos);
+    if (!s) return "";
+    if (!(state.inventory.wood >= 1)) return "!Zum Reparieren fehlt Holz";
+    state.inventory.wood--;
+    s.hp = Math.min(100, s.hp + 35);
+    this._updateStructureLook(s);
+    return (SURVIVAL_STRUCTURE_DEFS[s.type].name || "Bauteil") + " repariert (" + Math.round(s.hp) + " %)";
+  },
+  damagedNear(pos) {
+    let best = null, bd = 16;
+    for (const s of this.structures) {
+      const d = (s.x - pos.x) ** 2 + (s.z - pos.z) ** 2;
+      if (s.hp < 100 && d < bd) { best = s; bd = d; }
+    }
+    return best;
+  },
+  /* Ein verfolgender Infizierter schlägt ein, was ihm den Weg versperrt */
+  zombieStructure(enemy, goal, dt) {
+    enemy.structCd = Math.max(0, (enemy.structCd || 0) - dt);
+    if (enemy.structCd > 0 || !this.structures.length || !this.enabled()) return false;
+    const p = enemy.group.position, gx = goal.x - p.x, gz = goal.z - p.z, gd = Math.hypot(gx, gz) || 1;
+    for (const s of this.structures) {
+      if (s.opened || s.type === "foundation" || s.type === "roof" || SURVIVAL_STRUCTURE_DEFS[s.type].walkable
+          || Math.abs(s.x - p.x) > 6 || Math.abs(s.z - p.z) > 6) continue;
+      for (const c of s.colliders) {
+        const dx = Util.clamp(p.x, c.minX, c.maxX) - p.x, dz = Util.clamp(p.z, c.minZ, c.maxZ) - p.z, d = Math.hypot(dx, dz);
+        if (d > 1.1 || c.minY > p.y + 1.6 || c.maxY < p.y + .2 || (d > .05 && (dx * gx + dz * gz) / (d * gd) < .3)) continue;
+        enemy.structCd = 1.3;
+        this.damageStructure(s, enemy.def.dmg);
+        return true;
+      }
+    }
+    return false;
+  },
+  updateTraps(dt) {
+    if (NetSys.active && !NetSys.isHost) return;
+    const traps = this.structures.filter(s => s.type === "spikes");
+    for (const e of EnemySys.enemies) {
+      e.spikeCd = Math.max(0, (e.spikeCd || 0) - dt);
+      if (e.spikeCd > 0 || e.state === "dying") continue;
+      const p = e.group.position, trap = traps.find(t => Math.abs(t.x - p.x) < 1.1 && Math.abs(t.z - p.z) < 1.1 && Math.abs(t.y - p.y) < 1);
+      if (!trap) continue;
+      e.spikeCd = .8;
+      EnemySys.applyHit(e, 25, p.clone().setY(p.y + .4), false);
+      this.damageStructure(trap, 4);
+      if (!this.structures.includes(trap)) traps.splice(traps.indexOf(trap), 1);
+    }
+  },
+
   plotRipe(plot) { return !!plot.plantedAt && Date.now() - plot.plantedAt >= GROW_SECONDS * 1000; },
   _growLook(plot) {
     if (plot.crop) { plot.group.remove(plot.crop); Util.disposeGroup(plot.crop); plot.crop = null; }

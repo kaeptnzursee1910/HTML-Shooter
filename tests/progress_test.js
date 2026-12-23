@@ -87,6 +87,34 @@ check(act("build:foundation"), "Fundament");
   for (const k in me().inventory) if (["medkit", "antibiotics", "cannedFood", "water", "ammo_rifle", "ammo_heavy", "w_rifle", "w_sniper", "w_smg", "vest"].includes(k)) me().inventory[k] = 0;
 }
 
+/* Basis: Falle, Sammler, Reparatur, Angriff */
+{
+  const keep = Object.assign({}, me().inventory);
+  for (const k in me().inventory) me().inventory[k] = 0;
+  Object.assign(me().inventory, { wood: 12, scrap: 2, cloth: 2 });
+  home(-6, 10, 0); check(act("build:spikes"), "Stachelfalle gebaut");
+  const trap = S.structures.find(s => s.type === "spikes");
+  check(!World.colliders.includes(trap.collider), "Falle ist begehbar");
+  const z = E.spawn("infected", { x: trap.x, z: trap.z }), hp = z.hp;
+  S.updateTraps(.1); check(z.hp < hp && trap.hp < 100, "Falle verletzt und nutzt sich ab");
+  S.updateTraps(.1); check(z.hp === hp - 25, "… nicht in jedem Bild erneut");
+  home(-14, 10, 0); check(act("build:collector"), "Regensammler gebaut");
+  const tank = S.structures.find(s => s.type === "collector");
+  go(tank.x + 1.2, tank.z); check(!act("loot") && !have("water"), "Anfangs leer");
+  tank.plantedAt -= 200000; check(act("loot") && have("water") === 2, "Nach 200 s zwei Rationen");
+  tank.hp = 40; act("vehicleRepair"); check(tank.hp === 75 && have("wood") === 3, "Reparatur kostet 1 Holz");
+  const snap = JSON.parse(JSON.stringify(S.networkState()));
+  S._removeStructure(tank); S.structures.splice(S.structures.indexOf(tank), 1); S.applyNetworkState(snap);
+  const again = S.structures.find(s => s.id === tank.id), t2 = S.structures.find(s => s.type === "spikes");
+  check(again && again.hp === 75 && again.plantedAt === tank.plantedAt && t2 && !World.colliders.includes(t2.collider), "Neue Bauten überstehen den Abgleich");
+  /* Infizierter vor dem Sammler, Ziel dahinter */
+  const zz = E.spawn("infected", { x: again.x - 1.3, z: again.z });
+  const before = again.hp;
+  check(S.zombieStructure(zz, { x: again.x + 5, z: again.z }, .1) && again.hp < before, "Infizierte schlagen Bauten ein");
+  zz.structCd = 0; check(!S.zombieStructure(zz, { x: again.x - 8, z: again.z }, .1), "… nur was im Weg steht");
+  E.reset(); Object.assign(me().inventory, keep);
+}
+
 /* Aufträge: am Händlerstand annehmen und abgeben */
 const trader = World.traders[0];
 const atTrader = () => { go(trader.x, trader.z + 1.5); Game.state.yaw = 0; };
