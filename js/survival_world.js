@@ -146,6 +146,8 @@ Object.assign(SurvivalSys, {
     const text = "Versorgungsabwurf! Gelbes Zeichen auf der Karte";
     for (const id of new Set([this._localId(), ...Object.keys(this.players)])) this._notify(id, text);
     AudioSys.alert();
+    this._broadcastState();                       // Gäste sehen Kiste und Rauch sofort
+    this._savePersistentState();
     return bag;
   },
 
