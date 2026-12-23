@@ -7,16 +7,20 @@ const { SurvivalSys: S, World, Player, EnemySys: E, ITEM_DEFS, RECIPES, ORDERS, 
 G.Main.selectMap("openworld"); Game.state.started = true; Game.state.dead = false;
 const me = () => S.localState(), have = k => me().inventory[k] || 0;
 const go = (x, z, y) => Player.pos.set(x, y === undefined ? World.heightAt(x, z) : y, z);
+const restore = keep => { for (const k in me().inventory) me().inventory[k] = 0; Object.assign(me().inventory, keep); };
 const act = a => { S._harvestAt = {}; return S.requestAction(a); };
 
 check(Object.values(me().inventory).every(n => !n) && !me().equip.backpack, "Start mit leeren Händen");
 
 /* Sammeln: alle Funde der gewünschten Art abklappern */
 function loot(kind, want) {
-  for (const l of S.loot) {
-    if (have(kind) >= want) break;
-    if (!l.active || l.kind !== kind) continue;
-    go(l.x, l.z, l.y); act("loot");
+  for (let round = 0; round < 4 && have(kind) < want; round++) {
+    for (const l of S.loot) {
+      if (have(kind) >= want) break;
+      if (!l.active || l.kind !== kind) continue;
+      go(l.x, l.z, l.y); act("loot");
+    }
+    for (const l of S.loot) if (l.kind === kind && !l.active) l.active = true;     // Zeit vergeht: es liegt wieder etwas da
   }
   return have(kind) >= want;
 }
@@ -37,10 +41,11 @@ check(harvest("tree", "wood", 8) && harvest("rock", "stone", 4), "Holz und Stein
 
 /* Lager bauen: eine freie ebene Stelle */
 let spot = null;
-for (let r = 60; r < 400 && !spot; r += 8) for (let a = 0; a < 6.3 && !spot; a += .4) {
+for (const m of [26, 20, 14]) for (let r = 60; r < 340 && !spot; r += 8) for (let a = 0; a < 6.3 && !spot; a += .4) {
   const x = Math.round(Math.cos(a) * r / 4) * 4, z = Math.round(Math.sin(a) * r / 4) * 4;
   if (!World.inSafeZone(x, z) && Math.abs(World.heightAt(x, z) - World.heightAt(x, z + 4)) < .05
-      && !World.colliders.some(c => x + 9 > c.minX && x - 9 < c.maxX && z + 9 > c.minZ && z - 9 < c.maxZ)) spot = { x, z };
+      && !World.colliders.some(c => x + m > c.minX && x - m < c.maxX && z + m > c.minZ && z - m < c.maxZ)
+      && [[0, 16], [16, 0], [16, 16], [-20, 12], [-14, 0], [12, 0]].every(([dx, dz]) => Math.abs(World.heightAt(x, z) - World.heightAt(x + dx, z + dz)) < .6)) spot = { x, z };
 }
 const home = (dx, dz, yaw) => { go(spot.x + dx, spot.z + dz); Game.state.yaw = yaw; };
 loot("scrap", 2); harvest("tree", "wood", 6); home(0, 0, 0);
@@ -67,7 +72,7 @@ check(act("build:foundation"), "Fundament");
   for (const k in me().inventory) me().inventory[k] = 0;
   go(pile.x, pile.z, pile.y); act("loot");
   check(!pile.active && pile.amount === size, "Rest aufgehoben, wächst später voll nach");
-  Object.assign(me().inventory, saved);
+  restore(saved);
   near.forEach(l => { if (l !== pile) l.active = true; });
 }
 
@@ -114,7 +119,38 @@ check(act("build:foundation"), "Fundament");
   const before = again.hp;
   check(S.zombieStructure(zz, { x: again.x + 5, z: again.z }, .1) && again.hp < before, "Infizierte schlagen Bauten ein");
   zz.structCd = 0; check(!S.zombieStructure(zz, { x: again.x - 8, z: again.z }, .1), "… nur was im Weg steht");
-  E.reset(); Object.assign(me().inventory, keep);
+  E.reset();
+  /* Dicht beieinander: F trifft immer das Naheliegende */
+  for (const s of S.structures.slice()) if (s.type === "spikes" || s.type === "collector") { S._removeStructure(s); S.structures.splice(S.structures.indexOf(s), 1); }
+  Object.assign(me().inventory, { wood: 8, cloth: 2, water: 0, seeds: 1, fishingRod: 1 });
+  home(-20, 12, 0); check(act("build:collector"), "Sammler für die Enge");
+  const c = S.structures.find(s => s.type === "collector");
+  go(c.x + 5, c.z); Game.state.yaw = Math.PI / 2; check(act("build:plot"), "Beet daneben");
+  const pl = S.structures.filter(s => s.type === "plot").pop(); c.plantedAt -= 100000;
+  for (const l of S.loot) if (Math.hypot(l.x - pl.x, l.z - pl.z) < 4) l.active = false;
+  go(pl.x, pl.z + .3); act("loot"); check(pl.plantedAt > 0 && !have("water"), "Am Beet pflanzt F, obwohl der Sammler nah ist");
+  go(c.x - .8, c.z); act("loot"); check(have("water") === 1, "Am Sammler schöpft F");
+  c.plantedAt = Date.now(); S.dropBag(c.x - .8, c.z, { herbs: 1 }); const h = have("herbs");
+  act("loot"); check(have("herbs") === h + 1, "Beutesack geht vor leerem Sammler");
+  restore(keep); me().inventory.fishingRod = 0;
+}
+
+/* Infizierte brechen wirklich in eine geschlossene Hütte ein (nur normales Spiel-Update) */
+{
+  const keep = Object.assign({}, me().inventory);
+  Object.assign(me().inventory, { wood: 16 });
+  const cx = spot.x + 16, cz = spot.z + 16;
+  for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) { go(cx, cz); Game.state.yaw = yaw; act("build:housewall"); }
+  const walls = S.structures.filter(s => s.type === "housewall");
+  check(walls.length === 4, "Vier Wände um den Spieler (" + walls.length + ")");
+  go(cx, cz); E.reset(); E.targetCount = () => 0;
+  const z = E.spawn("infected", { x: cx + 9, z: cz }); z.alerted = true; z.lastSeen = { x: cx, z: cz };
+  const hp = () => walls.reduce((a, w) => a + (S.structures.includes(w) ? w.hp : 0), 0), before = hp();
+  for (let i = 0; i < 1200 && hp() === before; i++) E.update(.05, Player.pos);
+  check(hp() < before, "Infizierter schlägt von selbst auf die Wand ein (" + before + " → " + Math.round(hp()) + ")");
+  delete E.targetCount; E.reset();
+  for (const w of walls) if (S.structures.includes(w)) { S._removeStructure(w); S.structures.splice(S.structures.indexOf(w), 1); }
+  restore(keep);
 }
 
 /* Bogen und Angeln */
@@ -146,7 +182,7 @@ check(act("build:foundation"), "Fundament");
   S._casts[S._localId()].at -= 20000; act("loot"); Math.random = rnd;
   check(have("rawFish") === 1, "Fisch gefangen");
   near.forEach(l => { l.active = true; });
-  Object.assign(me().inventory, keep); me().inventory.ammo_arrow = me().inventory.w_bow = me().inventory.fishingRod = me().inventory.rawFish = 0; W.reset();
+  restore(keep); me().inventory.ammo_arrow = me().inventory.w_bow = me().inventory.fishingRod = me().inventory.rawFish = 0; W.reset();
 }
 
 /* Aufträge: am Händlerstand annehmen und abgeben */
@@ -176,7 +212,7 @@ function hunt(want, item) {
   return have(item) >= want;
 }
 order("hide", n => hunt(n, "hide"));
-sellAll("wood");
+sellAll("wood"); sellAll("rawMeat"); sellAll("scrap"); sellAll("hide");
 order("stone", n => harvest("rock", "stone", n));
 order("cookedMeat", n => { hunt(n, "rawMeat"); home(0, 0, Math.PI); while (have("cookedMeat") < n && act("craft:cookedMeat")) {} });
 sellAll("stone"); sellAll("rawMeat"); sellAll("hide");

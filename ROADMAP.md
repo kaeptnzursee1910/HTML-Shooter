@@ -44,7 +44,7 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 
 ## F. Nächste Runde (2026-12-23)
 - [x] F1 Team-Deathmatch gegen Bots (allein und als Auffüllung): Wiedereinstieg, Abschusslimit, freie Waffenwahl, auf beiden Rundenkarten. *Test: Bot-Partie erreicht das Limit.*
-- [x] F2 Rückstoß mit Wirkung: Dauerfeuer verzieht das echte Zielen nach festem Muster und erholt sich. *Test.* (war schon vorhanden: `recoilKick`/Muster in weapons.js verzieht das Zielen; kein neuer Code)
+- [x] F2 Rückstoß mit Wirkung: Dauerfeuer verzieht das echte Zielen nach festem Muster und erholt sich. *Test.* (Muster war schon vorhanden; ergänzt: Zielen erholt sich nach der Feuerpause)
 - [x] F3 Einsatz: Sprengsatz piept immer schneller (auch beim Gast); Waffe fallen lassen und aufheben. *Test.*
 - [x] F4 Taschenlampe für die Nacht (Taste und Touch). *Test.*
 - [x] F5 Versorgungsabwürfe mit Ansage und Kartenmarke. *Test: begehbarer Ort, Inhalt, Gast.*

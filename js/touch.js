@@ -170,6 +170,7 @@ const TouchSys = {
     const s = this.LOOK * Game.settings.sens * zoom;
     Game.state.yaw -= dx * s;
     Game.state.pitch = Util.clamp(Game.state.pitch - dy * s, -1.5, 1.5);
+    WeaponSys.pulled(dy * s);
   },
   _bindLook(zone) {
     zone.addEventListener("pointerdown", e => {

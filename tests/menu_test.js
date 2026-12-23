@@ -31,6 +31,18 @@ const lights = () => G.WeaponSys.torch.intensity;
 check(lights() === 0 && G.WeaponSys.toggleTorch() === true && lights() > 0 && G.WeaponSys.toggleTorch() === false && lights() === 0, "Taschenlampe an und aus");
 G.WeaponSys.toggleTorch(); G.WeaponSys.reset();
 check(lights() === 0, "Neue Partie: Lampe aus");
+{
+  const W = G.WeaponSys, st = G.Game.state, realNow = performance.now;
+  let t = 100000; performance.now = () => t;
+  const burst = () => { W.reset(); st.pitch = 0; W.switchTo("pistol"); W.switchAnim = 0; for (let i = 0; i < 5; i++) { t += 200; W.cooldown = 0; W.fire(); } return st.pitch; };
+  const settle = () => { for (let i = 0; i < 60; i++) { t += 50; W.update(.05, G.Player.pos, 0); } return st.pitch; };
+  const up = burst();
+  check(up > .03, "Dauerfeuer zieht das Zielen nach oben (" + up.toFixed(3) + ")");
+  check(Math.abs(settle()) < .002, "… und es erholt sich nach der Feuerpause");
+  const again = burst(); st.pitch -= again; W.pulled(again);
+  check(Math.abs(settle()) < .002, "Selbst ausgeglichen: kein Nachsacken");
+  performance.now = realNow;
+}
 // Netzwerkpartie: Pausenmenü bietet keinen Neustart, der den Raum schließen würde
 G.NetSys.init(); G.NetSys.isHost = true; G.NetSys.connected = true; G.NetSys.code = "1234"; G.NetSys.startSession("ffa");
 G.UISys.showScreen("overlayPause");

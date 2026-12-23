@@ -396,7 +396,7 @@ const WeaponSys = {
     }
     this.reloading = false; this.cooldown = 0; this.recoil = 0; this.switchAnim = 0;
     if (this.torch) this.torch.intensity = 0;
-    this.shotIndex = 0; this.lastShotTime = 0; this.ejectTimer = 0; this.swingT = 0; this._survivalKey = "";
+    this.shotIndex = 0; this.lastShotTime = 0; this.ejectTimer = 0; this.swingT = 0; this._survivalKey = ""; this.climb = 0;
     this.zooming = false;
     this.curFov = this.camera.fov;
     for (const id of Object.keys(this.models)) this.models[id].visible = (id === "pistol");
@@ -662,6 +662,16 @@ const WeaponSys = {
     Game.state.pitch = Util.clamp(Game.state.pitch + up, -1.5, 1.5);
     Game.state.yaw += r.side[this.shotIndex % r.side.length] * up;
     this.shotIndex++;
+    this.climb = (this.climb || 0) + up;
+  },
+  /* Wer selbst nach unten zieht, bekommt den Anstieg nicht ein zweites Mal abgezogen */
+  pulled(down) { if (down > 0 && this.climb > 0) this.climb = Math.max(0, this.climb - down); },
+  /* Nach einer Feuerpause wandert das Zielen zurück */
+  _recover(dt) {
+    if (!(this.climb > 0) || performance.now() - this.lastShotTime < 180) return;
+    const d = Math.min(this.climb, dt * Math.max(.08, this.climb * 6));
+    Game.state.pitch = Util.clamp(Game.state.pitch - d, -1.5, 1.5);
+    this.climb -= d;
   },
 
   _ejectShell() {
@@ -885,6 +895,7 @@ const WeaponSys = {
     const bobX = moveAmount * Math.sin(t * 9) * .014;
     const bobY = moveAmount * Math.abs(Math.cos(t * 9)) * .012;
     this.recoil = Math.max(0, this.recoil - dt * 8);
+    this._recover(dt);
     const switchDip = this.switchAnim > 0 ? Math.sin((this.switchAnim / .4) * Math.PI) * .3 : 0;
 
     // Sprint: Waffe sinkt ab und kippt nach außen (sprintKick 0..5)

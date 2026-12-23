@@ -252,35 +252,15 @@ const SurvivalSys = {
     const state = this._ensurePlayer(id);
     let changed = false;
     let message = "";
-    if (action === "loot" && !this.loot.some(l => l.active && Math.hypot(l.x - pos.x, l.z - pos.z) < 2)) {
-      const tank = this._nearestStructure(pos, "collector");
-      if (tank) {
-        const msg = this.useCollector(id, tank);
-        this._notify(id, msg.replace(/^!/, ""));
-        if (msg.startsWith("!")) return false;
-        this._broadcastState(); this._savePersistentState();
-        return true;
-      }
-    }
-    if (action === "loot" && this.canFish(id, pos) && !this.nearestBag(pos)
-        && !this.loot.some(l => l.active && Math.hypot(l.x - pos.x, l.z - pos.z) < 2)) {
-      const msg = this.fish(id, pos);
+    /* F: Beute und Beutesack zuerst, sonst das nächste Ziel (dieselbe Wahl wie die Anzeige) */
+    const use = action === "loot" && !this.pickupAt(pos) && this.useTarget(id, pos);
+    if (use) {
+      if (use.kind === "door") return this.handleAction(id, "door");
+      const msg = use.kind === "plot" ? this.usePlot(id, use.s) : use.kind === "collector" ? this.useCollector(id, use.s) : this.fish(id, pos);
       this._notify(id, msg.replace(/^!/, ""));
-      this._broadcastState(); this._savePersistentState();
+      if (msg[0] === "!") return false;
+      this.updateHud(); this._broadcastState(); this._savePersistentState();
       return true;
-    }
-    if (action === "loot" && this._nearestStructure(pos, "door") && !this.loot.some(l => l.active && Math.hypot(l.x - pos.x, l.z - pos.z) < 2)
-        && !this.nearestBag(pos)) return this.handleAction(id, "door");
-    if (action === "loot" && !this.nearestBag(pos)) {
-      const plot = this._nearestStructure(pos, "plot");
-      if (plot && Math.hypot(plot.x - pos.x, plot.z - pos.z) < 2.2) {
-        const msg = this.usePlot(id, plot);
-        if (id === this._localId()) UISys.toast(msg.replace(/^!/, ""));
-        else if (NetSys.isHost) NetSys._sendToPeer(id, { t: "note", text: msg.replace(/^!/, "") });
-        if (msg[0] === "!") return false;
-        this.updateHud(); this._broadcastState(); this._savePersistentState();
-        return true;
-      }
     }
     if (action === "loot") {
       let nearest = null, best = 2.2 * 2.2;
@@ -674,6 +654,19 @@ const SurvivalSys = {
     return Object.values(storage.storage).reduce((slots, amount) => slots + Math.ceil(amount / this.STACK_SIZE), 0);
   },
 
+  pickupAt(pos) {
+    return this.loot.some(l => l.active && Math.hypot(l.x - pos.x, l.z - pos.z) < 2.2 && Math.abs((pos.y || 0) - l.y) < 2.2) || !!this.nearestBag(pos);
+  },
+  useTarget(id, pos) {
+    let best = null, bd = Infinity;
+    for (const [kind, range] of [["door", 4], ["plot", 2.2], ["collector", 2.6]]) {
+      const s = this._nearestStructure(pos, kind);
+      const d = s ? Math.hypot(s.x - pos.x, s.z - pos.z) : Infinity;
+      if (d < range && d < bd) { best = { kind, s }; bd = d; }
+    }
+    return best || (this.canFish(id, pos) ? { kind: "fish" } : null);
+  },
+
   _nearestStructure(pos, type) {
     let nearest = null, best = 4 * 4;
     for (const structure of this.structures) {
@@ -702,6 +695,8 @@ const SurvivalSys = {
       this.structures.splice(this.structures.indexOf(record), 1);
     } else {
       this._updateStructureLook(record);
+      this._damaged = true;                       // Horden treffen oft: gebündelt verschicken
+      return true;
     }
     this._broadcastState();
     this._savePersistentState();
@@ -763,6 +758,12 @@ const SurvivalSys = {
     return safe;
   },
 
+  _flushDamage(dt) {
+    if (!this._damaged || (this._damageT = (this._damageT || 0) - dt) > 0) return;
+    this._damaged = false; this._damageT = .5;
+    this._broadcastState(); this._savePersistentState();
+  },
+
   update(dt) {
     if (!this.enabled() || !Game.state.started) return;
     if (NetSys.active && !NetSys.isHost) {
@@ -802,6 +803,7 @@ const SurvivalSys = {
     this.updateAirdrop(dt);
     this.updateLife(dt);
     this.updateTraps(dt);
+    this._flushDamage(dt);
     this.updateNodes(dt);
     for (const item of this.loot) {
       if (item.active) continue;
@@ -1021,7 +1023,7 @@ const SurvivalSys = {
           : gate ? "K: Tor öffnen/schließen"
             : vehicle ? "O: einlagern · P: entnehmen · U: tanken · Y: reparieren"
           : this.nearTrader(Player.pos) ? "I: Handeln"
-          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : this._nearestStructure(pos, "door") ? "F: Tür öffnen/schließen" : this._nearestStructure(pos, "plot") ? "F: Beet bepflanzen/ernten" : this._nearestStructure(pos, "collector") ? "F: Wasser schöpfen" : this.canFish(this._localId(), pos) ? "F: Angeln" : "I: Inventar, Crafting & Bauen";
+          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : ({ door: "F: Tür öffnen/schließen", plot: "F: Beet bepflanzen/ernten", collector: "F: Wasser schöpfen", fish: "F: Angeln" })[(this.useTarget(this._localId(), pos) || {}).kind] || "I: Inventar, Crafting & Bauen";
     }
   },
 };

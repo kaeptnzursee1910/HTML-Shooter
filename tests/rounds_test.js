@@ -170,6 +170,11 @@ R._botThink = () => {}; step(8.3);
   Object.assign(R.bomb, { state: "planted", x: 40, z: -30, site: 0, left: 40, carrier: null });
   step(5); const early = beeps; R.bomb.left = 6; beeps = 0; step(5);
   check(early >= 4 && beeps > early * 3, "Piepen wird schneller (" + early + " → " + beeps + " je 5 s)");
+  const snap = JSON.parse(JSON.stringify(R._state(N.peerId)));
+  R.bomb.left = 0; N.isHost = false; R.onState(snap); beeps = 0; R._beep = 0;
+  for (let i = 0; i < 100; i++) R._beepBomb(.05);
+  N.isHost = true;
+  check(snap.bomb.left > 0 && beeps >= 8 && beeps < 60, "Auch beim Gast piept es im Takt (" + beeps + " je 5 s)");
   G.AudioSys.spatial = sp;
 }
 R._botThink = botThink; N.endSession();

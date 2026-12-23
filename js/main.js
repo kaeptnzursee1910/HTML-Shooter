@@ -143,6 +143,7 @@ const Main = {
       const s = .0022 * Game.settings.sens;
       Game.state.yaw -= e.movementX * s;
       Game.state.pitch = Util.clamp(Game.state.pitch - e.movementY * s, -1.5, 1.5);
+      WeaponSys.pulled(e.movementY * s);
     });
 
     document.addEventListener("mousedown", e => {
