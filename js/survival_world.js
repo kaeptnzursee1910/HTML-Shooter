@@ -104,7 +104,11 @@ Object.assign(SurvivalSys, {
   bedOf(id) {
     return this.structures.filter(s => s.type === "bed" && s.owner === this._ownerKey(id)).pop() || null;
   },
-  _ownerKey(id) { return !NetSys.active || id === NetSys.peerId ? "host" : String(id); },
+  _ownerKey(id) {
+    if (!NetSys.active || id === NetSys.peerId) return "host";
+    const profile = this.profiles[this.guestKeys[id]];
+    return profile ? profile.pub : String(id);
+  },
   /* Einzelspieler-Neustart nach dem Tod: am Bett, sonst irgendwo auf der Karte */
   applyRespawn() {
     const state = this.localState();

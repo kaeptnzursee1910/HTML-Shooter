@@ -73,8 +73,38 @@ const SurvivalSys = {
   },
 
   _ensurePlayer(id) {
-    if (!this.players[id]) this.players[id] = this._newPlayer();
+    if (!this.players[id]) {
+      const saved = this.profiles[this.guestKeys[id]];       // bekannter Gast: alter Stand
+      this.players[id] = saved && saved.state ? this._sanitizePlayer(saved.state) : this._newPlayer();
+      if (this.players[id].hp <= 0) this.players[id].hp = 100;
+    }
     return this.players[id];
+  },
+
+  /* ----- Gast-Profile: Inventar und Besitz bleiben über Sitzungen hinweg (nur beim Host) ----- */
+  profiles: {},                 // geheime Gast-Kennung → {pub, state}
+  guestKeys: {},                // Netz-ID dieser Sitzung → Gast-Kennung
+  bindGuest(id, key) {
+    if (typeof key !== "string" || !/^[a-z0-9]{16,40}$/.test(key) || this.guestKeys[id] === key) return;
+    for (const other in this.guestKeys) {
+      if (other === id || this.guestKeys[other] !== key) continue;
+      if (NetSys._guests.some(g => g.pid === other)) return;  // zweiter Tab desselben Browsers
+      if (this.players[other]) this.players[id] = this.players[other];
+      delete this.players[other]; delete this.guestKeys[other];
+    }
+    this.guestKeys[id] = key;
+    if (!this.profiles[key]) {
+      const keys = Object.keys(this.profiles);
+      if (keys.length >= 16) delete this.profiles[keys[0]];
+      this.profiles[key] = { pub: "g" + Math.random().toString(36).slice(2, 10), state: null };
+    }
+  },
+  _storeProfiles() {
+    for (const id in this.guestKeys) {
+      const profile = this.profiles[this.guestKeys[id]], p = this.players[id];
+      if (profile && p) profile.state = JSON.parse(JSON.stringify(p));
+    }
+    return this.profiles;
   },
 
   localState() {
@@ -90,6 +120,7 @@ const SurvivalSys = {
     for (const structure of this.structures.slice()) this._removeStructure(structure);
     this.structures = [];
     this.players = {};
+    this.profiles = {};
     for (const bag of this.bags.slice()) this._removeBag(bag);
     this._syncTimer = 0;
     this._damageTimer = 0;
@@ -126,6 +157,11 @@ const SurvivalSys = {
           if (state.players[this._localId()].hp <= 0) state.players[this._localId()].hp = 100;
         }
         this.applyNetworkState(state);
+        for (const key of Object.keys(saved.profiles || {}).slice(0, 16)) {
+          const p = saved.profiles[key];
+          if (p && typeof p.pub === "string" && p.state && typeof p.state === "object" && p.state.inventory)
+            this.profiles[key] = { pub: p.pub.slice(0, 16), state: p.state };
+        }
       }
     } catch (error) {
       console.warn("Survival-Speicher konnte nicht geladen werden:", error);
@@ -147,6 +183,7 @@ const SurvivalSys = {
       localStorage.setItem(this._storageKey(), JSON.stringify({
         version: 2,
         state,
+        profiles: this._storeProfiles(),
       }));
     } catch (error) {
       console.warn("Survival-Speicher konnte nicht geschrieben werden:", error);
@@ -871,6 +908,31 @@ const SurvivalSys = {
     };
   },
 
+  _sanitizePlayer(p) {
+    const next = this._newPlayer();
+    next.hunger = Util.clamp(p.hunger, 0, 100);
+    next.thirst = Util.clamp(p.thirst, 0, 100);
+    next.stamina = Number.isFinite(p.stamina) ? Util.clamp(p.stamina, 0, 100) : 100;
+    next.hp = Number.isFinite(p.hp) ? Util.clamp(p.hp, 0, 100) : 100;
+    for (const kind of Object.keys(ITEM_DEFS)) {
+      if (Number.isFinite(p.inventory[kind])) next.inventory[kind] = Util.clamp(Math.floor(p.inventory[kind]), 0, 999);
+    }
+    for (const slot in EQUIP_SLOTS) {
+      const item = p.equip && p.equip[slot];
+      if (ITEM_DEFS[item] && ITEM_DEFS[item].equip === slot) next.equip[slot] = item;
+    }
+    next.died = p.died === true;
+    next.skills = {};
+    for (const skill in SKILLS) next.skills[skill] = Util.clamp(Math.floor(+(p.skills && p.skills[skill]) || 0), 0, SKILL_MAX);
+    next.bleeding = p.bleeding === true;
+    next.brokenLeg = p.brokenLeg === true;
+    next.infection = Util.clamp(+p.infection || 0, 0, 100);
+    next.xp = Util.clamp(Math.floor(+p.xp || 0), 0, 1e6);
+    next.orders = Util.clamp(Math.floor(+p.orders || 0), 0, 1e6);
+    if (p.quest) next.quest = { index: ORDERS[p.quest.index] ? p.quest.index : 0 };   // alte Stände: Heilkräuter
+    return next;
+  },
+
   applyNetworkState(snapshot) {
     if (!snapshot || typeof snapshot !== "object" || !snapshot.players || typeof snapshot.players !== "object") return;
     const players = {};
@@ -878,28 +940,7 @@ const SurvivalSys = {
       const p = snapshot.players[id];
       if (typeof id !== "string" || !p || !Number.isFinite(p.hunger) || !Number.isFinite(p.thirst)
           || !p.inventory || typeof p.inventory !== "object") continue;
-      const next = this._newPlayer();
-      next.hunger = Util.clamp(p.hunger, 0, 100);
-      next.thirst = Util.clamp(p.thirst, 0, 100);
-      next.stamina = Number.isFinite(p.stamina) ? Util.clamp(p.stamina, 0, 100) : 100;
-      next.hp = Number.isFinite(p.hp) ? Util.clamp(p.hp, 0, 100) : 100;
-      for (const kind of Object.keys(ITEM_DEFS)) {
-        if (Number.isFinite(p.inventory[kind])) next.inventory[kind] = Util.clamp(Math.floor(p.inventory[kind]), 0, 999);
-      }
-      for (const slot in EQUIP_SLOTS) {
-        const item = p.equip && p.equip[slot];
-        if (ITEM_DEFS[item] && ITEM_DEFS[item].equip === slot) next.equip[slot] = item;
-      }
-      next.died = p.died === true;
-      next.skills = {};
-      for (const skill in SKILLS) next.skills[skill] = Util.clamp(Math.floor(+(p.skills && p.skills[skill]) || 0), 0, SKILL_MAX);
-      next.bleeding = p.bleeding === true;
-      next.brokenLeg = p.brokenLeg === true;
-      next.infection = Util.clamp(+p.infection || 0, 0, 100);
-      next.xp = Util.clamp(Math.floor(+p.xp || 0), 0, 1e6);
-      next.orders = Util.clamp(Math.floor(+p.orders || 0), 0, 1e6);
-      if (p.quest) next.quest = { index: ORDERS[p.quest.index] ? p.quest.index : 0 };   // alte Stände: Heilkräuter
-      players[id] = next;
+      players[id] = this._sanitizePlayer(p);
     }
     this.players = players;
     this._ensurePlayer(this._localId());

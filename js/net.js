@@ -568,8 +568,11 @@ const NetSys = {
         : this.matchMode === "tdm" && forceMode ? RoundSys.mapId()
         : this.matchMode === "tdm" ? (arena && World.MAPS[arena.value] ? arena.value : "tdm_city")
         : Game.state.mapId;
-      this.worldSeed = World.newSeed();
-      if (typeof Main !== "undefined") Main.selectMap(mapId, this.worldSeed);
+      // Survival-Karten: die gespeicherte Welt hosten, sonst ginge die Basis verloren
+      const persistent = mapId === "openworld" || mapId === "frontier";
+      this.worldSeed = persistent ? null : World.newSeed();
+      if (typeof Main !== "undefined") Main.selectMap(mapId, persistent ? undefined : this.worldSeed);
+      if (persistent) this.worldSeed = World.generationSeed;
     }
     this.stats = {};
     this._actors = {};
@@ -605,7 +608,7 @@ const NetSys = {
     WeaponSys.reset();
     Effects.reset();
     this._placeFair();
-    if (typeof VehicleSys !== "undefined") VehicleSys.loadMap();
+    if (!this.isHost && typeof VehicleSys !== "undefined") VehicleSys.loadMap();   // Host: schon geladen, samt Speicherstand
     UISys.showScreen(null);
     UISys.toast(this.isHost ? "MP-Sitzung gestartet (Host)" : "MP-Sitzung verbunden");
     RoundSys.reset();
@@ -1557,7 +1560,17 @@ const NetSys = {
   _sendHello(re) {
     const me = this.stats[this.peerId] || { k: 0, d: 0 };
     this._send({ t: "hello", name: this.name, k: me.k, d: me.d, re: !!re,
-      pv: NET_PROTOCOL_VERSION, wv: NET_WORLD_VERSION });
+      pv: NET_PROTOCOL_VERSION, wv: NET_WORLD_VERSION, key: this.isHost ? undefined : this._profileKey() });
+  },
+  /* Geheime Kennung dieses Browsers: der Host gibt damit den eigenen Spielstand zurück */
+  _profileKey() {
+    let key = "";
+    try { key = localStorage.getItem("htmlshooter_profile") || ""; } catch (e) {}
+    if (!/^[a-z0-9]{16,40}$/.test(key)) {
+      key = (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + Date.now().toString(36)).slice(0, 32);
+      try { localStorage.setItem("htmlshooter_profile", key); } catch (e) {}
+    }
+    return key;
   },
   _sendCfg() {
     if (!this.isHost) return;
@@ -1638,6 +1651,7 @@ const NetSys = {
     const st = this.stats[m.from] || (this.stats[m.from] = { name: "", k: 0, d: 0 });
     st.name = this._clean(m.name);
     if (this.isHost && SurvivalSys.enabled()) {
+      SurvivalSys.bindGuest(m.from, m.key);
       SurvivalSys._ensurePlayer(m.from);
     }
     if (this.isHost) {

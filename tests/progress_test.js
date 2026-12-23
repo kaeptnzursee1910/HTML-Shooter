@@ -268,4 +268,21 @@ for (const [id, def] of Object.entries(G.SURVIVAL_STRUCTURE_DEFS)) if (def.cost)
   check(car.hp === car.maxHp && wall.hp === 75, "Fahrzeugreparatur trifft das Auto");
   S.structures.splice(S.structures.indexOf(wall), 2);
 }
+/* Gast-Profil: Stand und Besitz überleben Neuladen beim Host und eine neue Netz-ID */
+{
+  const N = G.NetSys, key = "abcdefgh12345678abcdefgh";
+  N.active = true; N.isHost = true; N.peerId = "host"; N._guests = [{ pid: "g1" }];
+  S.bindGuest("g1", key);
+  const p = S._ensurePlayer("g1"); p.inventory.wood = 7; p.xp = 40;
+  const owner = S._ownerKey("g1");
+  S._savePersistentState();
+  N.active = false; S.reset(); N.active = true;
+  N._guests = [{ pid: "g2" }]; S.bindGuest("g2", key);
+  const back = S._ensurePlayer("g2");
+  check(back.inventory.wood === 7 && back.xp === 40 && S._ownerKey("g2") === owner, "Gast erhält Inventar, XP und Besitz zurück (" + back.inventory.wood + ")");
+  N._guests = [{ pid: "g2" }, { pid: "g3" }]; S.bindGuest("g3", key);
+  check(!S._ensurePlayer("g3").inventory.wood, "Zweiter Tab bekommt nicht denselben Stand");
+  check(!JSON.stringify(S.networkState("g2")).includes(key), "Kennung steht in keinem Netz-Zustand");
+  N.active = false; N._guests = []; N.isHost = false;
+}
 done("PROGRESS");
