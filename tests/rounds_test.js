@@ -153,6 +153,27 @@ R._botThink = () => {}; step(8.3); R._botThink = botThink;
 }
 N.endSession();
 
+// F3: Waffe ablegen und Piepen
+R.startSolo({ size: 2, skill: 1, win: 4, map: "rounds_depot" });
+M.startAt = 0; M.update(.01);
+R._botThink = () => {}; step(8.3);
+{
+  R.me().primary = "rifle"; Game.state.dead = false; Player.hp = 100; Player.pos.set(-50, 0, 0); Game.state.yaw = 0;
+  for (const i in R.bots) Object.assign(N._actors[i], { x: 40, z: 40 });
+  R.request({ a: "drop" });
+  check(R.me().primary === null && R.drops.length === 1 && R.drops[0].wid === "rifle", "Waffe abgelegt");
+  Player.pos.set(R.drops[0].x, 0, R.drops[0].z); step(.5);
+  check(R.drops.length === 1, "Der Werfer nimmt sie nicht sofort zurück");
+  step(1.5);
+  check(R.drops.length === 0 && R.me().primary === "rifle", "Nach kurzer Zeit wieder aufgehoben");
+  let beeps = 0; const sp = G.AudioSys.spatial; G.AudioSys.spatial = () => beeps++;
+  Object.assign(R.bomb, { state: "planted", x: 40, z: -30, site: 0, left: 40, carrier: null });
+  step(5); const early = beeps; R.bomb.left = 6; beeps = 0; step(5);
+  check(early >= 4 && beeps > early * 3, "Piepen wird schneller (" + early + " → " + beeps + " je 5 s)");
+  G.AudioSys.spatial = sp;
+}
+R._botThink = botThink; N.endSession();
+
 // Zweite Karte: Wege und eine komplette Bot-Partie
 R.startSolo({ size: 3, skill: 1, win: 4, map: "rounds_yard" });
 check(Game.state.mapId === "rounds_yard", "Frachthof ist wählbar");

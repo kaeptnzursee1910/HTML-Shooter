@@ -57,6 +57,7 @@ const TouchSys = {
       #tBuy { right: 16px; top: 64px; width: 56px; height: 56px; font-size: 11px; display: none; }
       #tNade { right: 236px; bottom: 112px; width: 58px; height: 58px; font-size: 11px; display: none; }
       #tAct { right: 236px; bottom: 182px; width: 58px; height: 58px; font-size: 10px; display: none; }
+      #tDrop { right: 236px; bottom: 252px; width: 52px; height: 52px; font-size: 9px; display: none; }
       #tPause { right: 16px; top: 12px; width: 44px; height: 44px; font-size: 16px; }
       #tUse { right: 170px; bottom: 180px; width: 58px; height: 58px; display: none; }
       #tScore { right: 70px; top: 12px; width: 44px; height: 44px; display: none; }
@@ -84,7 +85,7 @@ const TouchSys = {
     const btn = (id, label) => { const b = mk("div", id, "tb", label); root.appendChild(b); return b; };
     this.bFire = btn("tFire", "FEUER"); this.bJump = btn("tJump", "SPRUNG"); this.bReload = btn("tReload", "R");
     this.bWeapon = btn("tWeapon", "WAFFE"); this.bAim = btn("tAim", "ZOOM"); this.bUse = btn("tUse", "AUTO");
-    this.bDuck = btn("tDuck", "DUCKEN"); this.bBag = btn("tBag", "TASCHE"); this.bBuy = btn("tBuy", "KAUF"); this.bNade = btn("tNade", "WURF"); this.bAct = btn("tAct", "AKTION"); this.bTake = btn("tTake", "NEHMEN"); this.bPause = btn("tPause", "II"); this.bScore = btn("tScore", "≡");
+    this.bDuck = btn("tDuck", "DUCKEN"); this.bBag = btn("tBag", "TASCHE"); this.bBuy = btn("tBuy", "KAUF"); this.bNade = btn("tNade", "WURF"); this.bAct = btn("tAct", "AKTION"); this.bDrop = btn("tDrop", "ABLEGEN"); this.bTake = btn("tTake", "NEHMEN"); this.bPause = btn("tPause", "II"); this.bScore = btn("tScore", "≡");
     document.body.appendChild(root);
     const rot = mk("div", "touchRotate", null, "Bitte das Gerät quer halten");
     document.body.appendChild(rot);
@@ -96,6 +97,7 @@ const TouchSys = {
     this._tap(this.bDuck, () => { Game.keys.KeyX = !Game.keys.KeyX; this.bDuck.style.background = Game.keys.KeyX ? "rgba(255,210,77,.55)" : ""; });
     this._tap(this.bBuy, () => { if (RoundSys.buyOpen) RoundSys.closeBuy(); else if (RoundSys.openBuy()) this.release(); });
     this._tap(this.bNade, () => RoundSys.throwKey());
+    this._tap(this.bDrop, () => RoundSys.request({ a: "drop" }));
     this._hold(this.bAct, d => { Game.keys.KeyE = d; });
     this._tap(this.bBag, () => { if (InvUI.show()) { Game.state.playing = false; this.release(); } });
     this._tap(this.bTake, () => SurvivalSys.requestAction("loot"));
@@ -244,7 +246,7 @@ const TouchSys = {
     const sv = typeof SurvivalSys !== "undefined" && SurvivalSys.enabled();
     if (sv !== this._sv) { this._sv = sv; this.bBag.style.display = this.bTake.style.display = sv ? "flex" : "none"; }
     const rd = RoundSys.enabled();
-    if (rd !== this._rd) { this._rd = rd; this.bBuy.style.display = this.bNade.style.display = this.bAct.style.display = rd ? "flex" : "none"; }
+    if (rd !== this._rd) { this._rd = rd; this.bBuy.style.display = this.bNade.style.display = this.bAct.style.display = this.bDrop.style.display = rd ? "flex" : "none"; }
     const mp = typeof NetSys !== "undefined" && NetSys.active;
     if (mp !== this._mp) { this._mp = mp; this.bScore.style.display = mp ? "flex" : "none"; }
   },

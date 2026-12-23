@@ -127,6 +127,7 @@ const AudioSys = {
   reloadDone()    { this._tone(1100, .05, "square", .1); },
   hitmarker(kill) { this._tone(kill ? 1400 : 1900, .05, "square", kill ? .2 : .13, kill ? 700 : undefined); },
   hurt()          { this._tone(95, .3, "triangle", .35, 45); this._noise(.15, .2, 500, 1); },
+  beep()          { this._tone(1250, .07, "square", .35); },
   pickup()        { this._tone(660, .08, "sine", .2); setTimeout(() => this._tone(990, .1, "sine", .2), 90); },
   alert()         { this._tone(300, .15, "square", .1, 600); },
   footstep()      { this._noise(.06, .07, 420, 1.4); },

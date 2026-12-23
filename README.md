@@ -43,7 +43,7 @@ Startmenü → „Team-Deathmatch gegen Bots“ (Karte, Teamgröße, Bot-Stärke
 
 ## Einsatz (Runden-Teammodus)
 
-Zwei Teams, kein Wiedereinstieg in der laufenden Runde. **Angreifer** tragen einen Sprengsatz zu Zielort A oder B (E halten zum Legen, 40 s bis zur Zündung), **Verteidiger** halten sie auf oder entschärfen (E halten, 8 s, mit Set 4 s). Geld gibt es für Start, Abschüsse, Legen/Entschärfen und Rundenende (Niederlagenserie erhöht den Trostbonus). **B** öffnet in der Kaufzeit am Startpunkt das Kaufmenü (Waffen, Weste, Helm, Granaten, Set; Ziffern 1–0 kaufen direkt). **G** wirft die nächste Granate, **6/7/8** Spreng-, Blend-, Rauchgranate. Waffen und Sprengsatz bleiben beim Tod liegen. Seitenwechsel zur Halbzeit; gewonnen hat, wer zuerst 4, 8 oder 13 Runden holt.
+Zwei Teams, kein Wiedereinstieg in der laufenden Runde. **Angreifer** tragen einen Sprengsatz zu Zielort A oder B (E halten zum Legen, 40 s bis zur Zündung), **Verteidiger** halten sie auf oder entschärfen (E halten, 8 s, mit Set 4 s). Geld gibt es für Start, Abschüsse, Legen/Entschärfen und Rundenende (Niederlagenserie erhöht den Trostbonus). **B** öffnet in der Kaufzeit am Startpunkt das Kaufmenü (Waffen, Weste, Helm, Granaten, Set; Ziffern 1–0 kaufen direkt). **G** wirft die nächste Granate, **6/7/8** Spreng-, Blend-, Rauchgranate. Waffen und Sprengsatz bleiben beim Tod liegen; **V** legt die Waffe ab (für Mitspieler). Der gelegte Sprengsatz piept immer schneller. Seitenwechsel zur Halbzeit; gewonnen hat, wer zuerst 4, 8 oder 13 Runden holt.
 
 - **Allein:** Startmenü → „Einsatz gegen Bots“ (2–5 je Team, drei Bot-Stärken) – ganz ohne Netz.
 - **Mit Freunden:** Multiplayer → Spielmodus „Einsatz“; Bots füllen die Teams auf (max. 4 Menschen).

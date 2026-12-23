@@ -92,6 +92,7 @@ const Main = {
       if (RoundSys.enabled() && !e.repeat) {
         if (e.code === "KeyB") { RoundSys.openBuy(); return; }
         if (e.code === "KeyG") { RoundSys.throwKey(); return; }
+        if (e.code === "KeyV") { RoundSys.request({ a: "drop" }); return; }
         const nade = { Digit6: "he", Digit7: "flash", Digit8: "smoke" }[e.code];
         if (nade) { RoundSys.throwKey(nade); return; }
       }

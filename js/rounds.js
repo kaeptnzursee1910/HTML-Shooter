@@ -356,10 +356,23 @@ const RoundSys = {
     let text = "";
     if (msg.a === "buy" && typeof msg.item === "string") text = this.buy(id, msg.item);
     else if (msg.a === "throw") this.throwNade(id, msg.kind, +msg.yaw, +msg.pitch);
+    else if (msg.a === "drop") this.dropWeapon(id);
     else return;
     if (text) { if (id === NetSys.peerId) UISys.toast(text); else NetSys._sendToPeer(id, { t: "note", text }); }
     this.syncLoadout();
     this._sendState(id);
+  },
+  /* Waffe vor die Füße legen; der Werfer nimmt sie erst nach kurzer Zeit wieder */
+  dropWeapon(id) {
+    const d = this._data(id);
+    if (!d.primary || !this._alive(id) || (this.phase !== "live" && this.phase !== "freeze")) return false;
+    const p = this._pos(id), yaw = id === NetSys.peerId ? Game.state.yaw : NetSys._actors[id].yaw;
+    const at = { x: p.x - Math.sin(yaw) * 1.6, z: p.z - Math.cos(yaw) * 1.6 };
+    if (this._solid(at.x, World.heightAt(at.x, at.z) + .5, at.z)) { at.x = p.x; at.z = p.z; }
+    this.drops.push({ id: "d" + Math.random().toString(36).slice(2, 7), wid: d.primary, x: at.x, z: at.z, by: id, wait: 1.5 });
+    d.primary = null;
+    this._broadcast();
+    return true;
   },
   _botBuy(id) {
     const d = this._data(id);
@@ -511,6 +524,7 @@ const RoundSys = {
       if (el) { el.style.opacity = String(Util.clamp(this._flash / 1.2, 0, 1)); if (this._flash <= 0) el.style.display = "none"; }
     }
     this._stepNades(dt);
+    this._beepBomb(dt);
     for (const s of World.smokes.slice()) {
       if ((s.left -= dt) > 0) continue;
       World.smokes.splice(World.smokes.indexOf(s), 1);
@@ -534,7 +548,7 @@ const RoundSys = {
     } else if (this.phase === "live") {
       for (const id in this.bots) this._botThink(id, dt);
       this._tickBomb(dt);
-      this._tickDrops();
+      this._tickDrops(dt);
       if (this.phase === "live") this._checkElimination();
       if (this.phase === "live" && this.left <= 0 && this.bomb.state !== "planted") this._endRound(this.defenders(), "Zeit abgelaufen");
     } else if (this.phase === "over" && this.left <= 0) {
@@ -603,9 +617,19 @@ const RoundSys = {
     }
   },
 
-  _tickDrops() {
+  /* Sprengsatz piept, je näher die Zündung, desto schneller (bei Host und Gast) */
+  _beepBomb(dt) {
+    const b = this.bomb;
+    if (!b || b.state !== "planted" || this.phase !== "live") { this._beep = 0; return; }
+    if (!NetSys.isHost) b.left = Math.max(0, b.left - dt);
+    if ((this._beep = (this._beep || 0) - dt) > 0) return;
+    this._beep = Util.clamp(b.left / 30, .12, 1.1);
+    AudioSys.spatial(new THREE.Vector3(b.x, World.heightAt(b.x, b.z) + .3, b.z), () => AudioSys.beep(), 90);
+  },
+  _tickDrops(dt) {
     for (const drop of this.drops.slice()) {
-      const id = Object.keys(NetSys.stats).find(k => this._alive(k) && !this._data(k).primary
+      if (drop.wait > 0) drop.wait -= dt || 0;
+      const id = Object.keys(NetSys.stats).find(k => this._alive(k) && !this._data(k).primary && !(drop.wait > 0 && k === drop.by)
         && Math.hypot(this._pos(k).x - drop.x, this._pos(k).z - drop.z) < 1.3);
       if (!id) continue;
       this._data(id).primary = drop.wid;
