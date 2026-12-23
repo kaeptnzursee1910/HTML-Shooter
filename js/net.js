@@ -16,7 +16,7 @@ const NET_MAX_ENTITIES = 14;                // Spieler + Bots im Rundenmodus
 const NET_REWIND_MAX = 250;                 // Lag-Kompensation: höchstens so weit zurück (ms)
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
-const NET_PROTOCOL_VERSION = 13;
+const NET_PROTOCOL_VERSION = 14;
 const NET_WORLD_VERSION = 1;
 const NET_SIM_HZ = 60;
 const NET_SNAPSHOT_HZ = 60;               // Positionen (unzuverlässiger Kanal)
@@ -1119,7 +1119,8 @@ const NetSys = {
       this._authoritativeShot(this.peerId, Object.assign({}, shot, { f: factor,
         origin: [origin.x, origin.y, origin.z], direction: [dir.x, dir.y, dir.z],
       }));
-      this._send({ t: "shotFx", by: this.peerId, wid, o: [origin.x, origin.y, origin.z], d: [dir.x, dir.y, dir.z] });
+      this._send({ t: "shotFx", by: this.peerId, wid, o: [origin.x, origin.y, origin.z], d: [dir.x, dir.y, dir.z],
+        q: SurvivalSys.weaponDef(this.peerId, wid).quiet ? 1 : 0 });
     } else {
       this._send(Object.assign({ t: "shotReq" }, shot, sp ? { sp } : null));
     }
@@ -1128,7 +1129,7 @@ const NetSys = {
   _onShotRequest(m, fromId) {
     const guest = this._guests.find(item => item.id === fromId && item.pid === m.from);
     const actor = this._actors[m.from];
-    const def = WEAPON_DEFS[m.wid];
+    const def = SurvivalSys.weaponDef(m.from, m.wid);
     if (!guest || !actor || !def || !Number.isSafeInteger(m.seq) || m.seq <= actor.lastShotSeq
         || !Number.isFinite(m.yaw) || !Number.isFinite(m.pitch) || actor.hp <= 0) return;
     const now = Date.now();
@@ -1154,9 +1155,9 @@ const NetSys = {
     const origin = new THREE.Vector3(actor.x, actor.y + Player.EYE - (actor.crouch ? Player.CROUCH_DROP : 0), actor.z);
     const shot = { wid: m.wid, yaw, pitch, f: WeaponSys.spreadFactor(moving, actor.onGround, actor.input && actor.input.sprint, actor.crouch), origin: [origin.x, origin.y, origin.z],
       direction: [direction.x, direction.y, direction.z] };
-    if (SurvivalSys.enabled()) EnemySys.hear(origin, def.melee ? 7 : def.silent ? 6 : m.wid === "pistol" ? 55 : 95);
+    if (SurvivalSys.enabled()) EnemySys.hear(origin, def.melee ? 7 : def.silent ? 6 : def.quiet ? 12 : m.wid === "pistol" ? 55 : 95);
     this._authoritativeShot(m.from, shot);
-    this._send({ t: "shotFx", by: m.from, wid: m.wid, o: shot.origin, d: shot.direction });
+    this._send({ t: "shotFx", by: m.from, wid: m.wid, o: shot.origin, d: shot.direction, q: def.quiet ? 1 : 0 });
   },
 
   _authoritativeShot(attacker, shot) {
@@ -1164,7 +1165,7 @@ const NetSys = {
         || !Array.isArray(shot.origin) || !Array.isArray(shot.direction)) return;
     const origin = new THREE.Vector3(...shot.origin);
     const direction = new THREE.Vector3(...shot.direction).normalize();
-    const def = WEAPON_DEFS[shot.wid];
+    const def = SurvivalSys.weaponDef(attacker, shot.wid);
     if (direction.lengthSq() < .5 || this._frozen()) return;
     if (attacker === this.peerId) this._protectUntil = 0;
     else if (this._actors[attacker]) this._actors[attacker].protectUntil = 0;
@@ -1310,7 +1311,7 @@ const NetSys = {
   _onShotFx(m) {
     if (m.by === this.peerId || !Array.isArray(m.o) || !Array.isArray(m.d)
         || ![...m.o, ...m.d].every(Number.isFinite)) return;
-    this._shotVisuals(m.by || m.from, m.wid, new THREE.Vector3(...m.o), new THREE.Vector3(...m.d).normalize());
+    this._shotVisuals(m.by || m.from, m.wid, new THREE.Vector3(...m.o), new THREE.Vector3(...m.d).normalize(), m.q === 1);
   },
 
   _onVehicleIntent(m, fromId) {
@@ -1963,7 +1964,7 @@ const NetSys = {
   },
 
   /* Tracer + Mündungsfeuer + Schussgeräusch für fremde Schüsse */
-  _shotVisuals(from, wid, o, d) {
+  _shotVisuals(from, wid, o, d, quiet) {
     const p = this.peers[from];
     if (p) p.attackAnim = .6;
     if (WEAPON_DEFS[wid] && WEAPON_DEFS[wid].melee) { AudioSys.spatial(o, () => AudioSys.swing(), 30); return; }
@@ -1975,7 +1976,7 @@ const NetSys = {
     Effects.tracer(start, end, wid === "sniper" ? 0xaad4ff : wid === "bow" ? 0x8a6a40 : 0xffd27a);
     if (tT < Infinity) Effects.spawnBurst(end, 0x8a7a5a, 5, 4);
     else if (hit) Effects.spawnBurst(hit.point, 0xcfc6b0, 4, 3);
-    AudioSys.spatial(o, () => AudioSys.shoot(WEAPON_DEFS[wid] ? wid : "pistol"), wid === "bow" ? 25 : 220);
+    AudioSys.spatial(o, () => AudioSys.shoot(quiet ? "quiet" : WEAPON_DEFS[wid] ? wid : "pistol"), quiet ? 30 : wid === "bow" ? 25 : 220);
   },
 
   _onHitConfirm(m) {

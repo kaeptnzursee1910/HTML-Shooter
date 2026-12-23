@@ -475,7 +475,9 @@ const WeaponSys = {
     if (typeof UISys !== "undefined") UISys.updateWeaponHud();
   },
 
-  def() { return WEAPON_DEFS[this.current]; },
+  def() {
+    return this.survival() ? SurvivalSys.weaponDef(SurvivalSys._localId(), this.current) : WEAPON_DEFS[this.current];
+  },
 
   /* ---------- Survival: Waffen und Munition kommen aus dem Inventar ---------- */
   survival() { return typeof SurvivalSys !== "undefined" && SurvivalSys.enabled(); },
@@ -574,12 +576,12 @@ const WeaponSys = {
       return false;
     }
     this.ammo[this.current]--;
-    if (this.survival() && (!NetSys.active || NetSys.isHost)) EnemySys.hear(this.camera.position, def.silent ? 6 : this.current === "pistol" ? 55 : 95);
+    if (this.survival() && (!NetSys.active || NetSys.isHost)) EnemySys.hear(this.camera.position, def.silent ? 6 : def.quiet ? 12 : this.current === "pistol" ? 55 : 95);
     // Survival: die Patrone verlässt das Inventar (bei Gästen bucht der Host sie beim Prüfen des Schusses ab)
     if (this.survival()) { const inv = SurvivalSys.localState().inventory; inv[AMMO_OF[this.current]] = Math.max(0, this.ammoStock(this.current) - 1); }
     this.cooldown = def.rate;
     this.recoil = Math.min(2.5, this.recoil + def.recoilKick);
-    AudioSys.shoot(this.current);
+    AudioSys.shoot(def.quiet ? "quiet" : this.current);
     if (typeof DeviceSys !== "undefined") DeviceSys.buzz(def.auto ? 8 : 18);
     Effects.shake(def.shakeAmt);
 
@@ -594,10 +596,10 @@ const WeaponSys = {
     mz.add(this.flashLight);
     mz.add(this.flashMesh);
     this.flashLight.position.set(0, 0, 0);
-    this.flashLight.intensity = def.silent ? 0 : 5;
+    this.flashLight.intensity = def.silent || def.quiet ? 0 : 5;
     this.flashMesh.position.set(0, 0, -.02);
     this.flashMesh.rotation.z = Math.random() * Math.PI;
-    for (const p of this.flashMesh.children) p.material.opacity = def.silent ? 0 : .9;
+    for (const p of this.flashMesh.children) p.material.opacity = def.silent || def.quiet ? 0 : .9;
 
     // Streuung: Kamera-Vorwärts + zufälliger Versatz im Kegel
     const cam = this.camera;
@@ -925,6 +927,9 @@ const WeaponSys = {
     if (this.switchAnim > 0) this.switchAnim -= dt;
     this.move = moveAmount || 0;
     if (this.ejectTimer > 0 && (this.ejectTimer -= dt) <= 0) this._ejectShell();
+
+    // Magazin abgenommen: der Überhang liegt wieder lose im Vorrat (Survival zählt nur das Inventar)
+    if (this.survival() && !def.melee && this.ammo[this.current] > def.mag) this.ammo[this.current] = def.mag;
 
     // Nachladen
     if (this.reloading) {

@@ -67,7 +67,7 @@ const SurvivalSys = {
       inventory: { wood: 0, scrap: 0, cloth: 0, berries: 0, water: 0, herbs: 0, cannedFood: 0, fuelCan: 0 },
       quest: null,
       equip: { head: null, body: null, legs: null, backpack: null },
-      bleeding: false, brokenLeg: false, infection: 0, xp: 0, filter: 0,
+      bleeding: false, brokenLeg: false, infection: 0, xp: 0, filter: 0, mods: {},
       damageTimer: 1,
     };
   },
@@ -311,9 +311,10 @@ const SurvivalSys = {
   handleAction(id, action) {
     const move = typeof action === "string" && /^(chest|vehicle)(Put|Take):([a-zA-Z_0-9]{1,24}):(one|stack|all)$/.exec(action);
     if (move) return this.transfer(id, move[1], move[2] === "Put", move[3], move[4]);
-    const item = typeof action === "string" && /^(use|equip|unequip|drop|craft|harvest|build|skill|buy|sell):([a-zA-Z_0-9]{1,24})$/.exec(action);
+    const mod = typeof action === "string" && /^(attach|detach):(sight|suppressor|extMag|muzzle|mag):([a-z]{1,12})$/.exec(action);
+    const item = mod || (typeof action === "string" && /^(use|equip|unequip|drop|craft|harvest|build|skill|buy|sell):([a-zA-Z_0-9]{1,24})$/.exec(action));
     if (item) {
-      const msg = this.itemAction(id, item[1], item[2]);
+      const msg = mod ? this[mod[1]](id, mod[2], mod[3]) : this.itemAction(id, item[1], item[2]);
       if (!msg) return false;
       const failed = msg[0] === "!";
       if (id === this._localId()) UISys.toast(failed ? msg.slice(1) : msg);
@@ -956,7 +957,8 @@ const SurvivalSys = {
       const p = this.players[id];
       players[id] = { hunger: p.hunger, thirst: p.thirst, stamina: p.stamina, hp: p.hp,
         inventory: Object.assign({}, p.inventory), quest: p.quest && Object.assign({}, p.quest),
-        equip: Object.assign({}, p.equip), died: !!p.died, skills: Object.assign({}, p.skills), bleeding: p.bleeding, brokenLeg: p.brokenLeg, infection: p.infection, xp: p.xp, orders: p.orders || 0, filter: p.filter || 0 };
+        equip: Object.assign({}, p.equip), died: !!p.died, skills: Object.assign({}, p.skills), bleeding: p.bleeding, brokenLeg: p.brokenLeg, infection: p.infection, xp: p.xp, orders: p.orders || 0, filter: p.filter || 0,
+        mods: JSON.parse(JSON.stringify(p.mods || {})) };
     }
     return {
       players,
@@ -997,6 +999,12 @@ const SurvivalSys = {
     next.xp = Util.clamp(Math.floor(+p.xp || 0), 0, 1e6);
     next.orders = Util.clamp(Math.floor(+p.orders || 0), 0, 1e6);
     next.filter = Util.clamp(+p.filter || 0, 0, FILTER_SECONDS);
+    for (const wid of Object.keys(WEAPON_DEFS)) {
+      for (const item of Object.keys(ATTACHMENTS)) {
+        const a = ATTACHMENTS[item];
+        if (p.mods && p.mods[wid] && p.mods[wid][a.slot] === item && a.guns.includes(wid)) (next.mods[wid] || (next.mods[wid] = {}))[a.slot] = item;
+      }
+    }
     if (p.quest) next.quest = { index: ORDERS[p.quest.index] ? p.quest.index : 0 };   // alte Stände: Heilkräuter
     return next;
   },

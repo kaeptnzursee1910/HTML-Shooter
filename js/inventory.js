@@ -250,6 +250,48 @@ Object.assign(SurvivalSys, {
     const inv = this._ensurePlayer(id).inventory;
     return Object.keys(inv).some(k => inv[k] > 0 && ITEM_DEFS[k] && ITEM_DEFS[k].weapon === wid);
   },
+  /* Aufsätze, die gerade wirklich an der Waffe sitzen: nur so viele, wie im Inventar liegen */
+  modsOf(id, wid) {
+    const state = this.players[id], mods = state && state.mods;
+    if (!mods || !mods[wid]) return [];
+    return Object.values(mods[wid]).filter(item => {
+      if (!ATTACHMENTS[item] || !ATTACHMENTS[item].guns.includes(wid)) return false;
+      let before = 0;                                    // Waffen davor, die dasselbe Teil beanspruchen
+      for (const other of Object.keys(mods).sort()) {
+        if (other === wid) break;
+        if (mods[other][ATTACHMENTS[item].slot] === item) before++;
+      }
+      return (state.inventory[item] || 0) > before;
+    });
+  },
+  /* Ein Zugriff auf die Waffenwerte für Schütze und Host; WEAPON_DEFS bleibt unverändert */
+  weaponDef(id, wid) {
+    const base = WEAPON_DEFS[wid];
+    if (!base || !this.enabled()) return base;
+    const mods = this.modsOf(id, wid);
+    if (!mods.length) return base;
+    const def = Object.assign({}, base);
+    if (mods.includes("sight")) def.spread = base.spread * .7;
+    if (mods.includes("suppressor")) { def.dmg = Math.round(base.dmg * .92); def.quiet = true; }
+    if (mods.includes("extMag")) def.mag = Math.ceil(base.mag * 1.5);
+    return def;
+  },
+  attach(id, item, wid) {
+    const state = this._ensurePlayer(id), a = ATTACHMENTS[item];
+    if (!a || !(state.inventory[item] > 0)) return "!Das hast du nicht";
+    if (!a.guns.includes(wid) || !this.hasWeapon(id, wid)) return "!Passt nicht an diese Waffe";
+    const holders = Object.keys(state.mods).filter(w => w !== wid && state.mods[w][a.slot] === item);
+    while (holders.length >= state.inventory[item]) delete state.mods[holders.shift()][a.slot];   // Teil wandert um
+    (state.mods[wid] || (state.mods[wid] = {}))[a.slot] = item;
+    return ITEM_DEFS[item].name + " an " + WEAPON_DEFS[wid].name;
+  },
+  detach(id, slot, wid) {
+    const state = this._ensurePlayer(id), mods = state.mods[wid];
+    if (!mods || !Object.prototype.hasOwnProperty.call(mods, slot)) return "!Da ist nichts montiert";
+    const item = mods[slot];
+    delete mods[slot];
+    return ITEM_DEFS[item].name + " abgenommen";
+  },
   spendShot(id, wid) {
     const state = this._ensurePlayer(id), ammo = AMMO_OF[wid];
     if (!this.hasWeapon(id, wid) || !ammo || !(state.inventory[ammo] > 0)) return false;
@@ -397,7 +439,7 @@ const InvUI = {
     const bench = SurvivalSys.nearBench(Player.pos), fire = SurvivalSys.nearFire(Player.pos);
     const trader = SurvivalSys.nearTrader(Player.pos), camp = trader || World.inSafeZone(Player.pos.x, Player.pos.z);
     const chest = SurvivalSys._nearestStructure(Player.pos, "storage"), car = SurvivalSys._nearVehicle(Player.pos);
-    const key = JSON.stringify([state.inventory, state.equip, bench, fire, state.xp, state.skills, trader, camp, state.quest, state.orders,
+    const key = JSON.stringify([state.inventory, state.mods, state.equip, bench, fire, state.xp, state.skills, trader, camp, state.quest, state.orders,
       chest && chest.storage, car && car.cargo, this.moveAmount]);
     if (key === this._key) return;
     this._key = key;
@@ -420,12 +462,19 @@ const InvUI = {
       const n = state.inventory[kind] || 0, d = ITEM_DEFS[kind];
       if (!n) continue;
       const buttons = [];
+      if (ATTACHMENTS[kind]) {
+        for (const wid of ATTACHMENTS[kind].guns) {
+          if (!SurvivalSys.hasWeapon(SurvivalSys._localId(), wid)) continue;
+          const on = SurvivalSys.modsOf(SurvivalSys._localId(), wid).includes(kind);
+          buttons.push([(on ? "✓ " : "An ") + WEAPON_DEFS[wid].name, on ? "detach:" + ATTACHMENTS[kind].slot + ":" + wid : "attach:" + kind + ":" + wid]);
+        }
+      }
       if (d.equip) buttons.push(["Anlegen", "equip:" + kind]);
       if (d.food || d.drink || d.heal || d.stopsBleeding || d.fixesLeg || d.cures) buttons.push(["Benutzen", "use:" + kind]);
       if (chest) buttons.push(["→ Kiste", "chestPut:" + kind + ":" + this.moveAmount]);
       if (car) buttons.push(["→ Auto", "vehiclePut:" + kind + ":" + this.moveAmount]);
       buttons.push(["Ablegen", "drop:" + kind]);
-      this._row(inv, d.name + " × " + n, buttons);
+      this._row(inv, d.name + " × " + n + (ATTACHMENTS[kind] ? " — " + ATTACHMENTS[kind].label : ""), buttons);
     }
     if (!inv.firstChild) this._row(inv, "Nichts dabei", []);
     if (camp) {

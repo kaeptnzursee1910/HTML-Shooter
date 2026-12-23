@@ -103,7 +103,7 @@ Netzwerkfolgen WebRTC als Host und Gast, Speichern/Laden vergleichen, erst bei g
 - [x] K0 Altlasten: README berichtigen; Schrot eines Gasts trifft Fahrzeuge und Bauteile so stark wie beim Host. *Test: gleicher Schuss, gleicher Schaden.*
 - [x] K1 Gefahrenzone um die Militärposten mit bester Beute; Schutzmaske und Filter. *Test: ohne Maske Schaden, mit Maske und Filter keiner; Filter verbraucht sich.*
 - [x] K2 Zwei eigene Pilz-Infizierte: Sporenschleuderer (Wurfkapseln) und Knollenträger (platzt beim Tod). *Test: spore_test; WebRTC als Gast.*
-- [ ] K3 Waffenaufsätze im Survival: Visier, Schalldämpfer, größeres Magazin. *Test: Wirkung gilt auch beim Host; Ablegen, Lagern und Tod verlieren und verdoppeln nichts.*
+- [x] K3 Waffenaufsätze (Rotpunktvisier, Schalldämpfer, Großmagazin): in Militär- und Polizeibeute, beim Händler und an der Werkbank; im Inventar montieren und abnehmen; Host und Schütze rechnen mit denselben Werten. *Test: mods_test, WebRTC-Probe als Gast.*
 - [ ] K4 Auftragskette beim Händler durch die Gefahrenzone bis zu einem Abschluss. *Test: vom ersten bis zum letzten Schritt mit echten Aktionen.*
 - [ ] K5 Basistechnik: Stromerzeuger mit Treibstoff, Lampe, Selbstschussanlage mit Munition. *Test: ohne Treibstoff oder Munition keine Wirkung; Speichern und Laden.*
 - [ ] K6 Team-Deathmatch als Host und Gast durchspielen und nur Fehlendes ergänzen. *Test: WebRTC in beiden Rollen.*
