@@ -278,3 +278,98 @@ for (const [id, dress] of [["rounds_depot", World._dressDepot], ["rounds_yard", 
     },
   });
 }
+
+/* ---------- Survival-Welten ausgestalten ----------
+   Ufer, Straßenmarken, Regionsschilder und ein richtiges Waldlager. Ohne Geländeänderung und mit eigener
+   Zufallsfolge: gespeicherte Basen stehen weiter richtig. Feste Teile nur in der Bauverbotszone des Lagers. */
+const REGION_SIGNS = [["Altstadt", -40, -12], ["Hochviertel", 40, -12], ["Grünschlucht", -40, 12], ["Kammland", 40, 12]];
+
+Object.assign(World, {
+  _signMats: {},
+  _sign(scene, text, x, z, rotY) {
+    if (!this._signMats[text]) this._signMats[text] = this.withSeed(this._seedFromText("schild:" + text), () => {
+      const map = this._canvasTex(256, (g, S) => {
+        g.fillStyle = "#5a4630"; g.fillRect(0, 0, S, S);
+        g.fillStyle = "#f1e6c8"; g.font = "bold 96px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText(text, S / 2, S / 2, S - 18);
+      });
+      return new THREE.MeshStandardMaterial({ map, roughness: .9 });
+    });
+    const y = this.heightAt(x, z), M = this.MAT;
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1), this._signMats[text]);
+    const back = new THREE.Mesh(this.UNIT_BOX, M.woodDark);
+    board.position.set(x + Math.sin(rotY) * .07, y + 1.9, z + Math.cos(rotY) * .07); board.rotation.y = rotY;
+    back.scale.set(2.5, 1.1, .1); back.position.set(x, y + 1.9, z); back.rotation.y = rotY;
+    scene.add(board, back);
+    for (const s of [-1, 1]) this.addBox(scene, M.woodDark, .12, 2.3, .12, x + Math.cos(rotY) * s, y + 1.15, z - Math.sin(rotY) * s);
+  },
+
+  /* Steine und Schilf entlang der beiden Flüsse (niedrig, ohne Kollision) */
+  _dressRivers(scene) {
+    const M = this.MAT;
+    for (const river of [-115, 115]) for (const side of [-1, 1]) {
+      for (let x = -385; x <= 385; x += Util.rand(2.2, 4.4)) {
+        const z = river + side * (9 + Util.rand(-.9, 1.2)), y = this.heightAt(x, z);
+        if (Math.abs(x) < 12 || y > .5 || y < -.5) continue;               // Brücke, Hang
+        const stone = this.addBox(scene, M.rock, Util.rand(.7, 2.2), Util.rand(.14, .3), Util.rand(.6, 1.6), x, y + .05, z, { castShadow: false });
+        stone.rotation.y = Util.rand(0, 3);
+        if (Math.random() < .55) for (let i = 0; i < 4; i++) {
+          const h = Util.rand(.5, 1.1);
+          this.addBox(scene, i % 2 ? M.foliage2 : M.hay, .05, h, .05, x + Util.rand(-.7, .7), y + h / 2, z + side * Util.rand(-.3, .9), { castShadow: false });
+        }
+      }
+    }
+  },
+
+  _dressRoads(scene) {
+    const M = this.MAT;
+    for (let v = -380; v <= 380; v += 22) for (const s of [-6.2, 6.2]) for (const [x, z] of [[v, s], [s, v]]) {
+      if (Math.abs(v) < 14 || this.nearWater(x, z, 2)) continue;
+      const y = this.heightAt(x, z);
+      this.addBox(scene, M.whiteMark, .14, .9, .14, x, y + .45, z, { castShadow: false });
+      this.addBox(scene, M.containerR, .16, .14, .16, x, y + .8, z, { castShadow: false });
+    }
+    for (const [name, x, z] of REGION_SIGNS) this._sign(scene, name, x, z, x < 0 ? Math.PI / 2 : -Math.PI / 2);
+  },
+
+  /* Waldlager: Zelte, Sitzstämme, Holzstapel – hier darf niemand bauen */
+  _dressCamp(scene) {
+    const M = this.MAT;
+    const solid = (x, z, w, h, d) => {
+      const y = this.heightAt(x, z);
+      this.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, minY: y, maxY: y + h, deco: true });
+    };
+    const part = (mat, w, h, d, x, y, z, tilt) => {
+      const m = this.addBox(scene, mat, w, h, d, x, this.heightAt(x, z) + y, z, { blocker: true, shootTarget: true });
+      if (tilt) m.rotation.z = tilt;
+      return m;
+    };
+    for (const [x, z, mat] of [[-287, -229, M.containerG], [-285, -246, M.containerO], [-264, -247, M.containerB]]) {
+      for (const s of [-1, 1]) part(mat, .1, 2.2, 3.2, x + s * .72, .9, z, s * .72);      // Zeltbahnen
+      this.addBox(scene, M.woodDark, .12, .12, 3.5, x, this.heightAt(x, z) + 1.75, z);
+      solid(x, z, 2.6, 1.6, 3.2);
+    }
+    for (const [x, z, w, d] of [[-260, -222.6, 2.6, .5], [-262.6, -225, .5, 2.4], [-257.4, -225, .5, 2.4]]) {
+      part(M.trunk, w, .45, d, x, .22, z); solid(x, z, w, .45, d);
+    }
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 6 - row; i++) part(M.trunk, .34, .34, 1.4, -283.5 + i * .36 + row * .18, .17 + row * .32, -237.5);
+    solid(-282.6, -237.5, 2.2, 1, 1.4);
+    this._sign(scene, "Waldlager", -270, -243, 0);
+  },
+
+  _dressWild(scene) {
+    this._dressRivers(scene);
+    this._dressRoads(scene);
+    this._dressCamp(scene);
+  },
+});
+
+for (const id of ["openworld", "frontier"]) {
+  const build = World.MAPS[id].build;
+  World.MAPS[id] = Object.assign({}, World.MAPS[id], {
+    build(scene) {
+      build.call(this, scene);
+      this.withSeed(this._seedFromText("deko:wildnis"), () => this._dressWild(scene));
+    },
+  });
+}

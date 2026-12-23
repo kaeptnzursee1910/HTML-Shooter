@@ -107,4 +107,4 @@ Netzwerkfolgen WebRTC als Host und Gast, Speichern/Laden vergleichen, erst bei g
 - [ ] K4 Auftragskette beim Händler durch die Gefahrenzone bis zu einem Abschluss. *Test: vom ersten bis zum letzten Schritt mit echten Aktionen.*
 - [ ] K5 Basistechnik: Stromerzeuger mit Treibstoff, Lampe, Selbstschussanlage mit Munition. *Test: ohne Treibstoff oder Munition keine Wirkung; Speichern und Laden.*
 - [ ] K6 Team-Deathmatch als Host und Gast durchspielen und nur Fehlendes ergänzen. *Test: WebRTC in beiden Rollen.*
-- [ ] K7 Kartengestaltung (Wunsch vom 2026-12-23): vier Arenen neu, Alpen-Start, Rundenkarten eingekleidet, weiche Regionsübergänge in der Open World. *Test: arenas_test, dm_test, world_test.*
+- [x] K7 Kartengestaltung (Wunsch vom 2026-12-23): vier Arenen neu, Alpen-Start, Rundenkarten eingekleidet, Open World und Grenzland mit weichen Regionsübergängen, Ufern, Straßenmarken, Schildern und Waldlager. Die Einzelkarten Stadt, Downtown, Dschungel und Alpen sind noch unverändert. *Test: arenas_test, dm_test, world_test.*

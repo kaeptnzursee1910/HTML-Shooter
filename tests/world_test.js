@@ -11,7 +11,7 @@ const EXPECT = {
 for (const map of ["openworld", "openworld", "frontier", "openworld", "frontier"]) {   // wiederholt: unabhängig vom Vorher
   G.Main.selectMap(map, 123456);
   const W = G.World;
-  const got = { colliders: hash(W.colliders), trees: hash(W.treeSpots), pickups: hash(W.pickupSpots), vehicles: hash(W.vehicleSpawns) };
+  const got = { colliders: hash(W.colliders.filter(c => !c.deco)), trees: hash(W.treeSpots), pickups: hash(W.pickupSpots), vehicles: hash(W.vehicleSpawns) };
   console.log(map, JSON.stringify(got));
   const samples = [];
   for (let x = -W.HALF + 7; x < W.HALF; x += 23) for (let z = -W.HALF + 11; z < W.HALF; z += 23) samples.push(W.heightAt(x, z));
