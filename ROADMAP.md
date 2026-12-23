@@ -109,3 +109,11 @@ Netzwerkfolgen WebRTC als Host und Gast, Speichern/Laden vergleichen, erst bei g
 - [x] K6 Team-Deathmatch als Host und Gast über WebRTC durchgespielt: Beitritt, Punktestand, Teams, Punktetafel, Tod und Wiederkehr, Abschuss durch den Gast, Ergebnisbildschirm (Ende über die Zeit). Behoben: Am Team-Start blickte man nach außen gegen die Wand. *Test: yaw_test.*
 - [x] K7 Kartengestaltung (Wunsch vom 2026-12-23): vier Arenen neu, Alpen-Start, Rundenkarten eingekleidet, Open World und Grenzland mit weichen Regionsübergängen, Ufern, Straßenmarken, Schildern und Waldlager. Einzelkarte Stadt mit neuer Südsiedlung; Downtown, Dschungel und Alpen wirkten in den Bildern nicht leer und blieben so (bis auf den Alpen-Start). *Test: arenas_test, dm_test, world_test.*
 - [x] K8 Fließende Übergänge (Wunsch vom 2026-12-23) in Open World und Grenzland: Gelände ohne Kämme und Kanten an den inneren Grenzen, breiterer Farbverlauf, Bewuchs der Nachbarregion, gestufte Skyline, Umzug alter Basen. *Test: border_test, world_test.*
+
+## L – Feinschliff nach dem ersten Durchgang (ab 2026-12-23)
+
+- [x] L1 Gastschüsse auf Infizierte auch während des Spawn-Schutzes des Hosts. *Test: mods_test und WebRTC (Gast tötet, Abschuss und Erfahrung kommen an).*
+- [ ] L2 Aufsätze an der Waffe sichtbar, Zielansicht mit Rotpunktvisier. *Test: Teile erscheinen und verschwinden, nichts davon in den Arenen, Visierpunkt in der Bildmitte.*
+- [ ] L3 Team-Deathmatch: Anzeige ohne Überlappung, Ende über das Abschussziel geprüft.
+- [ ] L4 Knollenträger platzt erst nach kurzer Warnung. *Test: in der Frist kann man Abstand gewinnen.*
+- [ ] L5 Eigene Bauten abreißen (Teil des Materials zurück); zerstörte oder abgerissene Kisten lassen ihren Inhalt als Beutesack liegen.

@@ -1906,7 +1906,6 @@ const NetSys = {
     if (d.lengthSq() < .5) return;
     this._shotVisuals(m.from, m.wid, o, d, !!def.quiet);
     if (!Game.state.started || this._frozen()) return;
-    if (this._sameTeam(m.from, this.peerId) || this._protected(this.peerId)) return;
 
     // The host validates hits on authoritative bots, even while its own player is dead.
     if (this.isHost && this.matchMode === "coop") {
@@ -1922,6 +1921,9 @@ const NetSys = {
         }
       }
     }
+
+    // Ab hier geht es um den Host selbst: sein Spawn-Schutz darf Treffer auf Infizierte nicht schlucken
+    if (this._sameTeam(m.from, this.peerId) || this._protected(this.peerId)) return;
 
     // Pause protects neither the player nor an occupied vehicle.
     if (Game.state.dead) return;

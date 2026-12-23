@@ -52,5 +52,9 @@ EnemySys.applyHit = hit;
 const hp = zed.hp;
 NetSys._onRemoteShot({ from: "gast", wid: "pistol", o, d: [0, 0, -1] });
 check(zed.hp === hp - 31, "echter Treffer zieht Leben ab (" + hp + " → " + zed.hp + ")");
+NetSys._protected = () => true;                       // Host frisch eingestiegen
+const hp2 = zed.hp;
+NetSys._onRemoteShot({ from: "gast", wid: "pistol", o, d: [0, 0, -1] });
+check(zed.hp === hp2 - 31, "Spawn-Schutz des Hosts verschluckt keine Gasttreffer");
 EnemySys.hitTest = hitTest;
 done("MODS");
