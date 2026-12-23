@@ -2794,62 +2794,6 @@ const World = {
     return out;
   },
 
-  _buildTdmArena(scene) {
-    const style = this.currentMap.arenaStyle;
-    this._addFlatRect(-175, 175, -175, 175, 22);
-    const B = this.HALF + .5, BL = this.HALF * 2 + 2;
-    for (const [x, z, w, d] of [[0, -B, BL, 1], [0, B, BL, 1], [-B, 0, 1, BL], [B, 0, 1, BL]]) {
-      this.addBox(scene, this.MAT.boundary, w, 5, d, x, 2.5, z,
-        { collide: true, blocker: true, shootTarget: true, minimap: "#5c6470" });
-    }
-    this._roads.push({ x1: -170, z1: 0, x2: 170, z2: 0, w: 10 });
-    this.addRoad(scene, 0, 0, 340, 10, true, .04);
-
-    if (style === "city") {
-      this.buildShop(scene, -84, -56, 20, 13, { face: "S" });
-      this.buildHouse2(scene, -45, 54, 14, 11, { balcony: false });
-      this.buildWarehouse(scene, 80, 55, 24, 16, {});
-      this.buildShop(scene, 88, -55, 18, 12, { face: "N" });
-      this.addFence(scene, -20, -145, 22, -145);
-      this.addCrate(scene, -10, 4, 1.5); this.addBarrel(scene, 18, -5);
-      this.addTrafficLight(scene, -28, 8); this.addBusStop(scene, 45, 13);
-    } else if (style === "downtown") {
-      for (const [x, z, floors] of [[-82, -62, 3], [-82, 62, 4], [82, -62, 4], [82, 62, 3]]) {
-        this.buildTower(scene, x, z, 18, 16, { floors, face: "S", roofAccess: false });
-      }
-      this.addFountain(scene, 0, 0, 3);
-      this.addSubwayEntrance(scene, -38, -7, false);
-      this.addTaxi(scene, 20, 20, true); this.addCar(scene, -28, 24, true);
-    } else if (style === "jungle") {
-        this.buildStiltHut(scene, -86, -62, 6.5, 5.5, {});
-        this.buildStiltHut(scene, 84, 64, 6.5, 5.5, {});
-      this.addWaterPatch(scene, 0, 0, 30, 18, .06);
-      this.addBamboo(scene, -34, -22); this.addBamboo(scene, 35, 29);
-      for (const [x, z] of [[-105, 50], [-65, 92], [66, -94], [112, -38]]) this.addJungleTree(scene, x, z, 1.4);
-      this.addRock(scene, 0, -42, 2.3);
-    } else {
-      this.buildHouse(scene, -82, -62, 16, 12, { wallMat: this.MAT.wood, roofMat: this.MAT.roofRed, chimney: true });
-      this.buildChapel(scene, 78, 62);
-      this.buildWarehouse(scene, -82, 70, 20, 14, { mat: this.MAT.metalDark });
-      for (const [x, z] of [[-30, -30], [28, 34], [0, 74], [60, -35]]) this.addRock(scene, x, z, 2.2);
-      this.addFence(scene, -155, 48, -105, 48);
-    }
-
-    const material = style === "jungle" ? this.MAT.woodDark
-      : style === "alps" ? this.MAT.rock : this.MAT.concrete;
-    for (const [x, z, w, d] of [
-      [-44, -8, 8, 1.2], [-20, 34, 1.2, 8], [24, -36, 8, 1.2], [52, 4, 1.2, 8],
-      [-65, 18, 7, 1.1], [67, -16, 7, 1.1], [0, 55, 9, 1.2], [0, -68, 9, 1.2],
-    ]) this.addBox(scene, material, w, 1.8, d, x, .9, z,
-      { collide: true, blocker: true, shootTarget: true, minimap: "#777d78" });
-    this.pickupSpots.push(
-      { x: -12, z: -18, type: "weapon" }, { x: 12, z: 18, type: "ammo" },
-      { x: 0, z: 62, type: "health" }, { x: 0, z: -62, type: "ammo" },
-      { x: -92, z: 0, type: "ammo" }, { x: 92, z: 0, type: "health" },
-      { x: 0, z: 112, type: "weapon" }, { x: 0, z: -112, type: "ammo" }
-    );
-  },
-
   /* ---------- Map: Stadt (bestehende Karte: Wohnen/Laden/Industrie) ---------- */
   _buildStadt(scene) {
     /* ----- Terrasse: Stadt + Industriegebiet (Norden), breiter Blend ins
@@ -3937,7 +3881,7 @@ World.MAPS = {
   },
   alps: {
     id: "alps", name: "Alpen", desc: "Hochgebirge mit Chalets & Bergstation",
-    spawn: { x: 0, z: -38, yaw: 0 },
+    spawn: { x: 0, z: -41, yaw: 0 },
     teamSpawns: { red: { x: -48, z: -45 }, blue: { x: 48, z: -45 } },
     cover: [[-2, -45, 5, .7], [5, -50, .7, 5], [2, -38, 5, .7], [-15, -120, .7, 5]],
     sky: 0xbcd4e8, fog: 0xcfe0ee, fogNear: 60, fogFar: 230,
@@ -3960,22 +3904,6 @@ World.MAPS.frontier = Object.assign({}, World.MAPS.openworld, {
   terrain: { amp: 1.35, ridgeStart: .72, ridgeAmp: 48 },
   build: World._buildFrontier,
 });
-
-for (const [id, baseId, name, style, cover] of [
-  ["tdm_city", "stadt", "Stadt-Arena", "city", [[-38, 0, 7, 1], [38, 0, 7, 1], [0, -42, 1, 8], [0, 42, 1, 8]]],
-  ["tdm_downtown", "downtown", "Downtown-Arena", "downtown", [[-34, -8, 8, 1], [34, 8, 8, 1], [0, -48, 1, 8], [0, 48, 1, 8]]],
-  ["tdm_jungle", "jungle", "Dschungel-Arena", "jungle", [[-38, 0, 7, 1], [38, 0, 7, 1], [0, -42, 1, 8], [0, 42, 1, 8]]],
-  ["tdm_alps", "alps", "Alpen-Arena", "alps", [[-38, 0, 7, 1], [38, 0, 7, 1], [0, -42, 1, 8], [0, 42, 1, 8]]],
-]) {
-  const base = World.MAPS[baseId];
-  World.MAPS[id] = Object.assign({}, base, {
-    id, name, desc: "Taktische Team-Arena im Stil " + base.name,
-    half: 200, arenaStyle: style,
-    spawn: { x: -130, z: 0, yaw: Math.PI / 2 },
-    teamSpawns: { red: { x: -130, z: 0 }, blue: { x: 130, z: 0 } },
-    cover, build: World._buildTdmArena,
-  });
-}
 
 /* Rundenkarte „Alte Gerberei“: Angreifer im Westen, zwei Zielorte im Osten (Lagerhof A, Brennerei B),
    dazwischen drei Wege: Nordgasse, Mittelhalle, Südhof. */

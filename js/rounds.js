@@ -53,9 +53,9 @@ const RoundSys = {
   sites() { const m = this._map(); return (m && m.bombSites) || []; },
 
   /* ---------- Start / Ende ---------- */
-  mapId() {                                   // gewählte Rundenkarte (nur Karten mit Zielorten)
+  mapId(dm) {                                 // Einsatz braucht Zielorte, Team-Deathmatch nur Bot-Wege
     const m = World.MAPS[this.cfg.map];
-    return m && m.bombSites ? m.id : "rounds_depot";
+    return m && (dm ? m.navHalf : m.bombSites) ? m.id : "rounds_depot";
   },
   startSolo(cfg) {
     Object.assign(this.cfg, cfg || {});
@@ -834,6 +834,14 @@ const RoundSys = {
       if (next) {
         input.yaw = Math.atan2(-(next.x - actor.x), -(next.z - actor.z));
         input.z = 1;
+        // Festgelaufen (z. B. Gegner direkt hinter einem Stamm): ein Stück zur Seite
+        if (!bot.mark || bot.clock - bot.mark.t > 1.5) {
+          if (bot.mark && bot.clock - bot.mark.t < 1.8 && Math.hypot(actor.x - bot.mark.x, actor.z - bot.mark.z) < .8) {
+            bot.side = bot.clock + .9; bot.sideDir = Math.random() < .5 ? -1 : 1;
+          }
+          bot.mark = { t: bot.clock, x: actor.x, z: actor.z };
+        }
+        if (bot.side > bot.clock) { input.x = bot.sideDir; input.z = .2; }
       } else if (this.enabled() && this.teamOf(id) === this.defenders()) {
         const foe = this.spawnFor(this.attackers());                       // Stellung halten, Blick zum Gegner
         if (foe) input.yaw = Math.atan2(-(foe.x - actor.x), -(foe.z - actor.z)) + Math.sin(bot.offset + this.left * .6) * .8;
