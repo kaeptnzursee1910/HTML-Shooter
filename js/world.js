@@ -3816,7 +3816,8 @@ const World = {
   /* ---------- Spawn-Punkt für Gegner ----------
      Relative Distanz zum Spieler [minDist, minDist+90] – auf der großen Karte
      bleibt der Kampf lokal. Bergen/Steilhängen werden abgelehnt. */
-  randomSpawnFar(px, pz, minDist) {
+  randomSpawnFar(px, pz, minDist, player) {
+    const unsafe = (x, z) => player && SurvivalSys.enabled() && SurvivalSys.inZone({ x, z });   // Spieler nie im Sperrgebiet absetzen
     for (let i = 0; i < 60; i++) {
       const ang = Math.random() * Math.PI * 2;
       const dist = Util.rand(minDist, minDist + 90);
@@ -3828,6 +3829,7 @@ const World = {
       if (this.slopeBlocks(x - 2, z, x + 2, z) || this.slopeBlocks(x, z - 2, x, z + 2)) continue;
       const p = new THREE.Vector3(x, h, z);
       World.resolve(p, .8);
+      if (unsafe(p.x, p.z)) continue;
       return { x: p.x, z: p.z };
     }
     // Fallback: irgendwo in gemäßigter Höhe
@@ -3835,7 +3837,7 @@ const World = {
       const x = Util.rand(-this.HALF + 15, this.HALF - 15);
       const z = Util.rand(-this.HALF + 15, this.HALF - 15);
       if (Math.hypot(x - px, z - pz) < minDist * .6) continue;
-      if (this.heightAt(x, z) > this.spawnMaxH + 1) continue;
+      if (this.heightAt(x, z) > this.spawnMaxH + 1 || unsafe(x, z)) continue;
       return { x, z };
     }
     return { x: px, z: pz + minDist };   // letzter Ausweg

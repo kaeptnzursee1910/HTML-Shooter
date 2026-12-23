@@ -32,4 +32,13 @@ Main.selectMap("openworld", 123456);
 check(Math.abs(me().filter - left) < 1 && me().equip.head === "gasMask", "Filterstand bleibt gespeichert (" + me().filter + ")");
 go(S.zone.x + S.zone.r + 5, S.zone.z); fresh(); const keep = me().filter; run(3);
 check(Player.hp === 100 && me().filter === keep, "Außerhalb kein Schaden und kein Verbrauch");
+/* Niemand wird im Sperrgebiet abgesetzt */
+{
+  const z = S.zone; let inside = 0;
+  for (let i = 0; i < 400; i++) if (S.inZone(World.randomSpawnFar(z.x, z.z, 1, true))) inside++;
+  check(inside === 0, "Zufällige Spieler-Startpunkte liegen außerhalb (" + inside + ")");
+  S.structures.push({ id: "t-bed", type: "bed", owner: S._ownerKey(S._localId()), x: z.x, z: z.z, y: 0 });
+  check(!!S.bedOf(S._localId()) && !S.spawnBed(S._localId()), "Bett im Sperrgebiet ist kein Neustartpunkt");
+  S.structures.pop();
+}
 done("ZONE");

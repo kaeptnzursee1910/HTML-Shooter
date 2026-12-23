@@ -227,6 +227,11 @@ const Main = {
       const map = document.getElementById("soloMap");
       RoundSys.startSolo({ size: val("soloSize", 3), skill: val("soloSkill", 1), win: val("soloWin", 8), map: map ? map.value : "rounds_depot" });
     });
+    const soloMapSel = document.getElementById("soloMap");
+    if (soloMapSel && soloBtn) soloMapSel.addEventListener("change", () => {     // Arenen haben keine Zielorte
+      soloBtn.disabled = !(World.MAPS[soloMapSel.value] || {}).bombSites;
+      soloBtn.title = soloBtn.disabled ? "Einsatz braucht eine Karte mit Zielorten" : "";
+    });
     const dmBtn = document.getElementById("btnSoloDm");
     if (dmBtn) dmBtn.addEventListener("click", () => {
       const val = (id, d) => { const e = document.getElementById(id); return e && e.value !== "" ? +e.value : d; };

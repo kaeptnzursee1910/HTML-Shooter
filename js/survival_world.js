@@ -171,6 +171,11 @@ Object.assign(SurvivalSys, {
   bedOf(id) {
     return this.structures.filter(s => s.type === "bed" && s.owner === this._ownerKey(id)).pop() || null;
   },
+  /* Bett als Neustartpunkt – nicht, wenn es im Sperrgebiet steht (die Maske bleibt am Todesort) */
+  spawnBed(id) {
+    const bed = this.bedOf(id);
+    return bed && !this.inZone(bed) ? bed : null;
+  },
   _ownerKey(id) {
     if (!NetSys.active || id === NetSys.peerId) return "host";
     const profile = this.profiles[this.guestKeys[id]];
@@ -181,8 +186,8 @@ Object.assign(SurvivalSys, {
     const state = this.localState();
     if (!state.died || (NetSys.active && !NetSys.isHost)) return;
     state.died = false;
-    const bed = this.bedOf(this._localId());
-    const point = bed || World.randomSpawnFar(Player.pos.x, Player.pos.z, 60);
+    const bed = this.spawnBed(this._localId());
+    const point = bed || World.randomSpawnFar(Player.pos.x, Player.pos.z, 60, true);
     const x = point.x, z = point.z + (bed ? 1.4 : 0);
     Player.pos.set(x, World.heightAt(x, z), z);
     Game.camera.position.set(x, Player.pos.y + Player.EYE, z);

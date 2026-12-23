@@ -872,7 +872,7 @@ const NetSys = {
   _ensureActor(id) {
     if (this._actors[id]) return this._actors[id];
     const anchor = World.MAPS[Game.state.mapId].spawn;
-    const point = World.randomSpawnFar(anchor.x, anchor.z, 8);
+    const point = World.randomSpawnFar(anchor.x, anchor.z, 8, true);
     return this._actors[id] = {
       x: point.x, y: World.heightAt(point.x, point.z), z: point.z,
       yaw: Math.atan2(-point.x, -point.z), pitch: 0, hp: 100, w: "pistol",
@@ -975,10 +975,10 @@ const NetSys = {
   _respawnActor(id, actor) {
     let point;
     if (this.matchMode === "coop") {                   // Koop: beim Team bleiben
-      const c = World.randomSpawnFar(Player.pos.x, Player.pos.z, 8);
+      const c = World.randomSpawnFar(Player.pos.x, Player.pos.z, 8, true);
       point = { x: c.x, y: World.heightAt(c.x, c.z), z: c.z, yaw: actor.yaw };
     } else point = this._pickSpawn(id);
-    const bed = SurvivalSys.enabled() && SurvivalSys.bedOf(id);
+    const bed = SurvivalSys.enabled() && SurvivalSys.spawnBed(id);
     if (bed) point = { x: bed.x, y: World.heightAt(bed.x, bed.z + 1.4), z: bed.z + 1.4, yaw: actor.yaw };
     actor.x = point.x; actor.y = point.y; actor.z = point.z; actor.yaw = point.yaw;
     actor.hp = 100; actor.velY = 0; actor.onGround = true; actor.respawnTimer = 0;
@@ -2024,7 +2024,7 @@ const NetSys = {
   /* Faire Spawns: unter mehreren Kandidaten den mit dem größten Abstand
      zu lebenden Mitspielern wählen; Sichtkontakt kostet Punkte. */
   _placeFair() {
-    const bed = SurvivalSys.enabled() && SurvivalSys.bedOf(this.peerId);
+    const bed = SurvivalSys.enabled() && SurvivalSys.spawnBed(this.peerId);
     const p = bed ? { x: bed.x, y: World.heightAt(bed.x, bed.z + 1.4), z: bed.z + 1.4, yaw: Game.state.yaw } : this._pickSpawn(this.peerId);
     Player.pos.set(p.x, p.y, p.z);
     Game.state.yaw = p.yaw;
@@ -2047,7 +2047,7 @@ const NetSys = {
     let best = null, bestScore = -Infinity;
     const eye = new THREE.Vector3(), feye = new THREE.Vector3();
     for (let i = 0; i < 24; i++) {
-      const c = World.randomSpawnFar(Util.rand(-H, H), Util.rand(-H, H), 5);
+      const c = World.randomSpawnFar(Util.rand(-H, H), Util.rand(-H, H), 5, true);
       const y = World.heightAt(c.x, c.z);
       let minD = Infinity, seen = 0;
       eye.set(c.x, y + 1.6, c.z);
