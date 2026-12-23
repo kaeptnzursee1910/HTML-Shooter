@@ -63,3 +63,11 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] H1 Nur mit Antippen: ab leeren Händen Rucksack, Werkbank, Auftrag; Stand übersteht Neuladen. (Chromium-Touch-Emulation)
 - [x] H2 Bildzeiten in Chromium bei Nacht mit Horde, Lampe an/aus. (Logik 4,4 ms je Bild; Grafik nur in Software gemessen: Lampe 133 → 159 ms, echte Bildrate ungeprüft)
 - [x] H3 Dauerlauf je Modus: keine Seitenfehler, keine wachsenden Objektzahlen. (je 10 Spielminuten, vorgespult)
+
+## I – Fehlersuche und Lücken (2026-12-23)
+
+- [x] I1 Host verschwindet ohne Abschied: der Gast kommt ins Menü, Wiederverbinden bleibt möglich.
+- [x] I2 Abschied des Hosts bei offenem Inventar: keine neue Maussperre. *Test für „bye“.*
+- [x] I3 Bauten reparieren auch neben einem Fahrzeug; Kisten- und Fahrzeugreihen unabhängig. *Test.*
+- [ ] I4 Gäste behalten Inventar, Ausrüstung und Fortschritt, wenn der Host neu lädt. *Test über WebRTC.*
+- [ ] I5 Moduswechsel aus laufender Runde, Zufallstest mit >70 % Spielzeit (Tastatur und Touch), Alpen nach vielen Wechseln messen.

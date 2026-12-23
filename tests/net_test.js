@@ -42,7 +42,7 @@ THREE.WebGLRenderer.prototype.render = function(){};
 `;
 src += "\n;\n" + fs.readFileSync("js/main.js", "utf8");
 // top-level const sind nicht am Kontext-Objekt → explizit exportieren
-src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, MatchSys, Effects, AudioSys, EnemySys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
+src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, MatchSys, RoundSys, InvUI, Effects, AudioSys, EnemySys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
 const script = new vm.Script(src, { filename: "game-bundle.js" });
 
 function makeInstance(name) {
@@ -634,6 +634,18 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
   const mine = G2.SurvivalSys.localState().inventory;
   check(st.inventory.token === 2 && st.inventory.bandage === 1 && mine.token === 2 && mine.bandage === 1 && !mine.wood,
     "Händler: Host bucht, Gast erhält sein Inventar (" + st.inventory.token + "/" + mine.token + ")");
+
+  /* Verbindung weg ohne Abschied: Menü, Sitzung bleibt; danach Abschied des Hosts */
+  G2.Game.state.playing = true; G2.InvUI.open = true;
+  G2.NetSys._lostHost("weg");
+  check(G2.NetSys.active && !G2.Game.state.playing && !G2.InvUI.open && G2.UISys.screen === "overlayNet", "Abbruch: Gast im Menü, Sitzung bleibt");
+  G2.NetSys._resumeAfterLoss();
+  check(G2.Game.state.playing && !G2.UISys.screen, "Wiederverbunden: zurück ins Spiel");
+  let locks = 0; G2.Game.renderer.domElement.requestPointerLock = () => locks++;
+  G2.InvUI.open = true; G2.Game.state.started = true;
+  H2.NetSys.endSession(); pump();
+  check(!G2.NetSys.active && !G2.Game.state.playing && !G2.InvUI.open && G2.UISys.screen === "overlayNet" && locks === 0,
+    "Abschied des Hosts bei offenem Inventar: Menü, keine Maussperre");
 }
 
 console.log(failures === 0 ? "NET_OK" : "NET_FAIL (" + failures + ")");

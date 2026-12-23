@@ -120,7 +120,10 @@ const Main = {
         if (e.code === "KeyP") SurvivalSys.requestAction(
           SurvivalSys._nearestStructure(Player.pos, "storage") ? "storageTake" : "vehicleTake");
         if (e.code === "KeyU") SurvivalSys.requestAction("vehicleRefuel");
-        if (e.code === "KeyY") SurvivalSys.requestAction("vehicleRepair");
+        if (e.code === "KeyY") {
+          const car = SurvivalSys._nearVehicle(Player.pos);
+          SurvivalSys.requestAction((!car || car.hp >= car.maxHp) && SurvivalSys.damagedNear(Player.pos) ? "repair" : "vehicleRepair");
+        }
         if (e.code === "KeyJ") SurvivalSys.requestAction("quest");
         if (e.code === "KeyM") SurvivalSys.requestAction("buildStation");
         if (e.code === "KeyN") SurvivalSys.requestAction("buildStorage");
@@ -187,7 +190,8 @@ const Main = {
         Game.state.playing = true;
         this.mouseDown = false;
         UISys.showScreen(null);
-      } else if (!locked && alive && Game.state.started && !(typeof MatchSys !== "undefined" && MatchSys.holdsScreen())) {
+      } else if (!locked && alive && Game.state.started && !(typeof MatchSys !== "undefined" && MatchSys.holdsScreen())
+                 && !NetSys._hostLost) {                          // Verbindungsabbruch zeigt sein eigenes Menü
         if (InvUI.open || RoundSys.buyOpen) { Game.state.playing = false; this.mouseDown = false; return; }   // Inventar statt Pausenmenü
         Game.state.playing = false;
         this.mouseDown = false;
@@ -263,7 +267,13 @@ const Main = {
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => NetSys._setStatus("Protokoll kopiert."), () => {});
       else { const el = document.getElementById("netLog"); if (el) { el.select(); document.execCommand && document.execCommand("copy"); } }
     });
-    document.getElementById("btnNetBack").addEventListener("click", () => UISys.showScreen("overlayStart"));
+    document.getElementById("btnNetBack").addEventListener("click", () => {
+      if (NetSys.active && !NetSys.isHost && !NetSys.connected) {       // verlorene Sitzung aufgeben
+        Game.state.started = false;
+        NetSys.endSession();
+      }
+      UISys.showScreen("overlayStart");
+    });
 
     // Warteraum / Rundenende
     const cfgChange = () => MatchSys.setCfg({

@@ -425,7 +425,7 @@ const NetSys = {
       this._setStatus(this.isHost ? "Verbunden – Spiel läuft!" : "Mit Host verbunden – Spiel läuft!");
       if (!this.active) this.startSession();     // weitere Gäste: Host-Runde läuft weiter
       this._sendHello(false);
-      if (this.isHost) this._sendCfg();
+      if (this.isHost) this._sendCfg(); else this._resumeAfterLoss();
     };
     dc.onclose = () => {
       this.logNet((this.isHost ? "Gast " + (guest.pid || guestId) : "Host") + " getrennt");
@@ -440,8 +440,7 @@ const NetSys = {
         if (this._dc !== dc) return;            // alte Verbindung nach „Erneut verbinden“
         this.connected = false;
         for (const id of Object.keys(this.peers)) this._removePeer(id, false);
-        if (this.active) UISys.toast("Verbindung zum Host getrennt");
-        this._setStatus("Verbindung getrennt.");
+        this._lostHost("Verbindung zum Host getrennt. „Erneut verbinden“ oder zurück.");
       }
     };
     if (!this.isHost) this._dc = dc;
@@ -623,16 +622,38 @@ const NetSys = {
   /* Der Host ist gegangen: nicht herrenlos weiterspielen, sondern zurück ins Menü */
   _hostGone() {
     const text = "Host hat die Sitzung beendet";
+    Game.state.started = false; Game.state.playing = false;   // zuerst: Schließen sperrt dann die Maus nicht neu
+    if (typeof InvUI !== "undefined") InvUI.close();
     this.endSession();
-    InvUI.close();
-    Game.state.started = false; Game.state.playing = false;
     if (document.exitPointerLock) document.exitPointerLock();
     UISys.showScreen("overlayNet");
     this._setStatus(text);
     UISys.toast(text);
   },
 
+  /* Verbindung weg ohne Abschied: ins Menü, die Sitzung bleibt für „Erneut verbinden“ bestehen */
+  _lostHost(text) {
+    if (!this.active || this.isHost || this._hostLost) return;
+    this._hostLost = true;
+    if (typeof InvUI !== "undefined") InvUI.open = false;
+    if (typeof RoundSys !== "undefined") RoundSys.buyOpen = false;   // ohne close(): das würde die Maus neu sperren
+    for (const id of ["invScreen", "buyMenu"]) { const e = document.getElementById(id); if (e) e.style.display = "none"; }
+    Game.state.playing = false;
+    if (document.exitPointerLock) document.exitPointerLock();
+    UISys.showScreen("overlayNet");
+    this._setStatus(text);
+    UISys.toast(text);
+  },
+  _resumeAfterLoss() {
+    if (!this._hostLost) return;
+    this._hostLost = false;
+    Game.state.playing = true;
+    UISys.showScreen(null);
+    if (typeof Main !== "undefined") Main.lockPointer();
+  },
+
   endSession() {
+    this._hostLost = false;
     if (this.isHost && this.active) this._send({ t: "bye", id: this.peerId });
     if (typeof MatchSys !== "undefined") MatchSys.reset();
     RoundSys.reset();
@@ -702,8 +723,7 @@ const NetSys = {
       if (Date.now() - Math.max(this._lastPongAt, this._lastHostMessageAt) > 12000) {
         if (this.connected) {
           this.connected = false;
-          this._setStatus("Host nicht erreichbar. Erneut verbinden oder Raumcode neu eingeben.");
-          UISys.toast("Verbindung zum Host verloren");
+          this._lostHost("Host nicht erreichbar. „Erneut verbinden“ oder zurück.");
         }
       }
     }

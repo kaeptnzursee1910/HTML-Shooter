@@ -250,7 +250,7 @@ const SurvivalSys = {
     }
     const allowed = ["loot", "eat", "drink", "bandage", "medkit", "filter", "build",
       "buildStation", "buildStorage", "buildGate", "toggleGate", "door", "storageStore", "storageTake",
-      "vehicleStore", "vehicleTake", "vehicleRefuel", "vehicleRepair", "quest"];
+      "vehicleStore", "vehicleTake", "vehicleRefuel", "vehicleRepair", "repair", "quest"];
     if (!allowed.includes(action)) return false;
     const pos = this._positionFor(id);
     if (!pos) return false;
@@ -425,7 +425,7 @@ const SurvivalSys = {
         message = "Fahrzeug mit Treibstoff versorgt";
         changed = true;
       }
-    } else if (action === "vehicleRepair" && !this._nearVehicle(pos)) {
+    } else if (action === "repair" || (action === "vehicleRepair" && !this._nearVehicle(pos))) {
       message = this.repairStructure(id);
       if (message.startsWith("!")) { this._notify(id, message.slice(1)); return false; }
       changed = !!message;

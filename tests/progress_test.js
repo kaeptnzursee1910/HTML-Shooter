@@ -247,4 +247,25 @@ const fits = needs => Object.entries(needs).reduce((w, [k, n]) => w + n * ITEM_D
 for (const r of RECIPES) check(Object.keys(r.needs).every(k => found.has(k)) && fits(r.needs), "Rezept " + r.id + " ist erreichbar und tragbar");
 for (const [id, def] of Object.entries(G.SURVIVAL_STRUCTURE_DEFS)) if (def.cost)
   check(Object.keys(def.cost).every(k => found.has(k)) && fits(def.cost), "Bauteil " + id + " ist erreichbar und tragbar");
+/* Auto, Kiste und beschädigte Wand nebeneinander: alles bleibt bedienbar */
+{
+  const car = G.VehicleSys.vehicles[0], px = car.x + 2, pz = car.z;
+  go(px, pz);
+  const wall = { id: "t-wall", type: "wall", x: px, y: Player.pos.y, z: pz + 1.5, yaw: 0, hp: 40, storage: {}, owner: "host" };
+  S._createStructureModel(wall);
+  const chest = Object.assign({}, wall, { id: "t-chest", type: "storage", z: pz - 1.5, hp: 100 });
+  S.structures.push(wall, chest);
+  const rows = [], orig = G.InvUI._row;
+  G.InvUI._row = (list, label) => rows.push(label);
+  G.InvUI.open = true; G.InvUI.render ? G.InvUI.render() : G.InvUI.refresh();
+  G.InvUI._row = orig; G.InvUI.open = false;
+  check(rows.some(r => /Lagerkiste|Kiste/.test(r) && !/Holz|—/.test(r)) && rows.some(r => /Fahrzeug/.test(r)) && rows.some(r => /beschädigt/.test(r)),
+    "Inventar zeigt Kiste, Fahrzeug und Reparatur zugleich (" + rows.filter(r => /▣|✚/.test(r)).join(" | ") + ")");
+  restore({ wood: 2, scrap: 4 }); car.hp = car.maxHp - 50;
+  S.requestAction("repair");
+  check(wall.hp === 75 && have("wood") === 1 && car.hp === car.maxHp - 50, "Reparieren trifft die Wand, nicht das Auto (" + wall.hp + ")");
+  S.requestAction("vehicleRepair");
+  check(car.hp === car.maxHp && wall.hp === 75, "Fahrzeugreparatur trifft das Auto");
+  S.structures.splice(S.structures.indexOf(wall), 2);
+}
 done("PROGRESS");
