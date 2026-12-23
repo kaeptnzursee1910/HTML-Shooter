@@ -58,6 +58,7 @@ const ENEMY_TYPES = {
   },
 };
 
+const BURST_FUSE = 1.2;     // Sekunden zwischen Tod und Platzen eines Knollenträgers
 const EnemySys = {
   scene: null, groups: [], enemies: [], corpses: [],
   spawnTimer: 2, _idCounter: 0, _shotRay: null,
@@ -69,6 +70,7 @@ const EnemySys = {
     for (const c of this.corpses) { this.scene.remove(c.group); Util.disposeGroup(c.group); }
     this.enemies = []; this.corpses = []; this.groups = [];
     for (const pod of this.pods.slice()) this._removePod(pod);
+    for (const fuse of this.fuses.slice()) this._removeFuse(fuse);
     this.spawnTimer = 1.5;
   },
 
@@ -404,7 +406,7 @@ const EnemySys = {
       enemy.deathTimer = 0;
       this.groups = this.groups.filter(g => g !== enemy.group);
       SurvivalSys.onCreatureDeath(enemy, source);
-      if (enemy.def.blast) this.burstAt(enemy);
+      if (enemy.def.blast) this.armBurst(enemy);
       if (enemy.def.passive || source === "turret") { /* Wild und Abschüsse der Anlage zählen für niemanden */ }
       else if (NetSys.active && NetSys.matchMode === "coop") {
         NetSys.awardBotKill(source, enemy.def.name, enemy.def.score);
@@ -721,6 +723,7 @@ const EnemySys = {
   },
   _removePod(pod) { this.scene.remove(pod.mesh); Util.disposeGroup(pod.mesh); this.pods.splice(this.pods.indexOf(pod), 1); },
   updatePods(dt) {
+    this.updateFuses(dt);
     for (const pod of this.pods.slice()) {
       pod.t += dt / pod.dur;
       const t = Math.min(1, pod.t), a = pod.from, b = pod.to;
@@ -752,18 +755,40 @@ const EnemySys = {
       NetSys.damagePlayer(id, dmg, from);
     }
   },
-  burstAt(enemy) {
+  /* Knollenträger: erst zischen und anschwellen, dann platzen – Zeit zum Wegrennen */
+  fuses: [],
+  armBurst(enemy) {
     if (NetSys.active && !NetSys.isHost) return;
-    const p = enemy.group.position, at = new THREE.Vector3(p.x, p.y + .8, p.z);
-    this.cloud(at);
-    this.blast(at, enemy.def.blast.r, enemy.def.blast.dmg);
-    if (NetSys.active) NetSys._send({ t: "spore", burst: [at.x, at.y, at.z] });
+    const p = enemy.group.position, at = new THREE.Vector3(p.x, p.y + .8, p.z), dur = BURST_FUSE;
+    this.addFuse(at, dur, enemy.def.blast);
+    if (NetSys.active) NetSys._send({ t: "spore", fuse: [at.x, at.y, at.z], dur });
+  },
+  addFuse(at, dur, blast) {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(.35, 10, 8), new THREE.MeshStandardMaterial(
+      { color: 0xc9d26a, emissive: 0x6b7a10, transparent: true, opacity: .85 }));
+    mesh.position.set(at.x, at.y, at.z);
+    this.scene.add(mesh);
+    this.fuses.push({ mesh, dur, t: 0, blast });
+    AudioSys.spatial(mesh.position, () => AudioSys.sporeFuse(), 60);
+  },
+  _removeFuse(fuse) { this.scene.remove(fuse.mesh); Util.disposeGroup(fuse.mesh); this.fuses.splice(this.fuses.indexOf(fuse), 1); },
+  updateFuses(dt) {
+    for (const fuse of this.fuses.slice()) {
+      fuse.t += dt;
+      const k = Math.min(1, fuse.t / fuse.dur);
+      fuse.mesh.scale.setScalar(1 + k * 1.6 + Math.sin(fuse.t * (14 + k * 30)) * .12);
+      if (k < 1) continue;
+      const at = fuse.mesh.position.clone();
+      this._removeFuse(fuse);
+      this.cloud(at);
+      if (fuse.blast) this.blast(at, fuse.blast.r, fuse.blast.dmg);             // nur beim Host gesetzt
+    }
   },
   /* Gast: nur Bild und Ton, den Schaden rechnet der Host */
   onSpore(m) {
     const v = a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite) ? { x: a[0], y: a[1], z: a[2] } : null;
-    const burst = v(m.burst), o = v(m.o), d = v(m.d);
-    if (burst) this.cloud(new THREE.Vector3(burst.x, burst.y, burst.z));
+    const fuse = v(m.fuse), o = v(m.o), d = v(m.d);
+    if (fuse) { if (this.fuses.length < 24) this.addFuse(fuse, Util.clamp(+m.dur || BURST_FUSE, .3, 3), null); }
     else if (o && d && this.pods.length < 24) this.addPod(o, d, Util.clamp(+m.dur || 1, .3, 3), 0);
   },
 

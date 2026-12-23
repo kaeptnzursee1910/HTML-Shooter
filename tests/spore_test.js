@@ -23,11 +23,20 @@ check(Math.hypot(thrower.group.position.x - Player.pos.x, thrower.group.position
 clear(); place(spot.x, spot.z);
 const tuber = E.spawn("tuber", { x: spot.x + 3, z: spot.z });
 E.applyHit(tuber, 999, tuber.group.position.clone(), false);
-check(Player.hp <= 65, "Knollenträger platzt in der Nähe (" + Player.hp + ")");
+check(Player.hp === 100 && E.fuses.length === 1, "Erst zischt er, noch kein Schaden");
+E.updatePods(.9); check(Player.hp === 100, "Nach 0,9 s noch Zeit zum Wegrennen");
+E.updatePods(.5);
+check(!E.fuses.length && Player.hp <= 65, "Knollenträger platzt in der Nähe (" + Player.hp + ")");
 place(spot.x, spot.z);
 const far = E.spawn("tuber", { x: spot.x + 9, z: spot.z });
 E.applyHit(far, 999, far.group.position.clone(), false);
+E.updatePods(1.5);
 check(Player.hp === 100, "Auf Abstand passiert nichts");
+clear(); place(spot.x, spot.z);
+const runner = E.spawn("tuber", { x: spot.x + 3, z: spot.z });
+E.applyHit(runner, 999, runner.group.position.clone(), false);
+place(spot.x - 4, spot.z); E.updatePods(1.5);
+check(Player.hp === 100, "Wer in der Frist wegrennt, bleibt unverletzt");
 
 /* Wand dazwischen */
 clear(); place(spot.x, spot.z);
@@ -35,6 +44,7 @@ World.addBox(Game.scene, World.MAT.concrete, .4, 4, 8, spot.x + 1.5, World.heigh
 Game.scene.updateMatrixWorld(true);
 const behind = E.spawn("tuber", { x: spot.x + 3, z: spot.z });
 E.applyHit(behind, 999, behind.group.position.clone(), false);
+E.updatePods(1.5);
 check(Player.hp === 100, "Wand schützt vor dem Platzen");
 E.lobSpore(E.spawn("sporer", { x: spot.x + 6, z: spot.z }), Game.camera.position.clone().setY(Player.pos.y + .2));
 E.pods[0].from.y = E.pods[0].to.y; fly();
