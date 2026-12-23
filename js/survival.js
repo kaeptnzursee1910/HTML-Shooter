@@ -54,7 +54,7 @@ const SurvivalSys = {
   },
 
   enabled() {
-    return (Game.state.mapId === "openworld" || Game.state.mapId === "frontier")
+    return World.isSurvivalMap(Game.state.mapId)
       && !(NetSys.active && NetSys.matchMode === "tdm");
   },
 
@@ -718,6 +718,7 @@ const SurvivalSys = {
     const spot = this.gridSpot(type, pos, yaw);
     if (spot.error) return "!" + spot.error;
     if (World.inSafeZone(spot.x, spot.z)) return "!In der sicheren Zone darf nicht gebaut werden";
+    if (World._wet(spot.x, spot.z)) return "!Im Wasser lässt sich nicht bauen";
     if (this.structures.some(s => s.type === type && Math.hypot(s.x - spot.x, s.z - spot.z) < .5 && Math.abs(s.y - spot.y) < 1)) return "!Hier steht schon eines";
     const record = { id: type + "-" + id + "-" + (++this._structureCounter) + "-" + Date.now() % 100000, type,
       x: spot.x, y: spot.y, z: spot.z, yaw: spot.yaw, hp: 100, opened: false, storage: {}, owner: this._ownerKey(id),

@@ -316,6 +316,12 @@ const Main = {
       this.lockPointer();
     });
 
+    // Wer schon eine Open-World-Basis hat, hostet Koop weiter dort, bis er die Insel wählt
+    try {
+      const coop = document.getElementById("coopMap");
+      if (localStorage.getItem("htmlshooter_seed_openworld") && !localStorage.getItem("htmlshooter_seed_island") && coop) coop.value = "openworld";
+    } catch (e) { /* storage may be unavailable */ }
+
     // Spielfeld-Auswahl (Startmenü): Map sofort laden + Spawn zurücksetzen
     for (const id of Object.keys(World.MAPS)) {
       const btn = document.getElementById("btnMap_" + id);
@@ -369,7 +375,7 @@ const Main = {
     if (!World.MAPS[id]) return;
     if (!/^(tdm|rounds)_/.test(id)) this._homeMap = id;   // Modus-Arenen merken wir uns nicht
     let mapSeed = Number.isInteger(seed) ? seed >>> 0 : null;
-    if (mapSeed === null && (id === "openworld" || id === "frontier")) {
+    if (mapSeed === null && World.isSurvivalMap(id)) {
       try {
         const savedSeed = Number(localStorage.getItem("htmlshooter_seed_" + id));
         if (Number.isInteger(savedSeed) && savedSeed > 0) mapSeed = savedSeed >>> 0;
@@ -378,7 +384,7 @@ const Main = {
     if (mapSeed === null) mapSeed = World.newSeed();
     // Nur Welten dieses Browsers merken: nicht die eines Hosts und keine Deathmatch-Wegwerfwelt
     const own = !NetSys.active || (NetSys.isHost && NetSys.matchMode === "coop");
-    if (own && (id === "openworld" || id === "frontier")) {
+    if (own && World.isSurvivalMap(id)) {
       try { localStorage.setItem("htmlshooter_seed_" + id, String(mapSeed)); }
       catch (e) { /* storage may be unavailable */ }
     }

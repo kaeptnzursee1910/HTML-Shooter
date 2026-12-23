@@ -33,7 +33,8 @@ Object.assign(SurvivalSys, {
     for (let f = 0; f < list.length; f += step) {
       const b = list[Math.floor(f)];
       let r = rand() * total;
-      const type = BUILDING_TYPES.find(t => (r -= t.share) < 0) || BUILDING_TYPES[0];
+      let type = BUILDING_TYPES.find(t => (r -= t.share) < 0) || BUILDING_TYPES[0];
+      if (b.type) type = BUILDING_TYPES.find(t => t.id === b.type) || type;      // fest entworfene Orte
       const weight = type.loot.reduce((a, e) => a + e[1], 0);
       for (let n = 0; n < 2; n++) {
         const spot = this._freeSpot(b, rand);

@@ -123,3 +123,13 @@ Netzwerkfolgen WebRTC als Host und Gast, Speichern/Laden vergleichen, erst bei g
 - [x] M1 Alpenpass ohne senkrechte Böschungen (vorher bis zu 49 m); Grundrisse unverändert, alte Spielstände ziehen mit. *Test: border_test, world_test (nur Höhen neu).*
 - [x] M2 Sitzungen als Gast über WebRTC: Sammeln, Spitzhacke, Haus mit Tür, Bett und Kiste; mit echten Tasten durch die Tür ins Haus und den Pass hinauf; Infizierte bringen den Gast nachts um; Beutesack wiederholen; erneuter Beitritt behält Gepäck, Rucksack und Aufsatz (diese drei dafür direkt gegeben). Versetzen zwischen den Orten per Skript. Schaden an Bauten und Autofahrt als Gast nicht geprüft (Auto nur allein).
 - [x] M3 Aus M1/M2: schwebende Gipfelmäuerchen behoben (border_test prüft alle Objekte); Gäste bekommen Rückmeldung bei vollem Inventar, fremder Tür, fehlendem Platz oder Material.
+
+## N – Inselkarte (Wunsch vom 2026-12-23: Karte wie bei Unturned)
+
+Eigene Insel mit eigenen Namen und eigenem Grundriss, keine Nachbildung einer fremden Karte.
+
+- [x] N1 Unregelmäßige Küste, Strände, Meer ringsum, Waten ohne Schwimmen; Berg und Hügel. *Test: island_test.*
+- [x] N2 Elf benannte Orte mit Freiland dazwischen, Ringstraße und Stichstraßen; Gebäude eben, trocken, neben der Fahrbahn; alle Orte und alle Beute zu Fuß erreichbar. *Test: island_test.*
+- [x] N3 Beute passt zur Art des Gebäudes; Sperrgebiet auf der abgelegenen Basis; abseits der Orte weniger Infizierte. *Test: island_test (Beute, Sperrgebiet).*
+- [x] N4 Große Karte und Minikarte mit Gelände und Ortsnamen; Ortsname beim Betreten.
+- [x] N5 Koop-Welt wählbar; bisherige Welten und Spielstände bleiben. *Test: world_test (alte Karten unverändert); WebRTC als Gast: Beute aufheben, Auto fahren.*

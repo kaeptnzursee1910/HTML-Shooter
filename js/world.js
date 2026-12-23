@@ -1459,6 +1459,11 @@ const World = {
   waterRects: [],
   /* Wasser in Reichweite (zum Angeln) */
   nearWater(x, z, range) {
+    if (this._grid) {                               // Meer: Boden unter dem Spiegel in Reichweite
+      for (const d of [0, range / 2, range]) for (let a = 0; a < (d ? 12 : 1); a++)
+        if (this.heightAt(x + Math.cos(a * Math.PI / 6) * d, z + Math.sin(a * Math.PI / 6) * d) < this._grid.SEA) return true;
+      return false;
+    }
     return this.waterRects.some(r => Math.hypot(Math.max(Math.abs(x - r.x) - r.w / 2, 0), Math.max(Math.abs(z - r.z) - r.d / 2, 0)) <= range);
   },
   addWaterPatch(scene, x, z, w, d, y) {
@@ -2087,6 +2092,7 @@ const World = {
 
   _scatterOk(x, z, margin) {
     if (Math.abs(x) > this.HALF - 4 || Math.abs(z) > this.HALF - 4) return false;
+    if (this._grid && this.heightAt(x, z) < this._grid.SEA + .9) return false;
     for (const e of this._excl) {
       if (x > e.minX - margin && x < e.maxX + margin && z > e.minZ - margin && z < e.maxZ + margin) return false;
     }
@@ -2165,6 +2171,7 @@ const World = {
      Bergkamm um ein bespielbares Tal. Begehbare Areale (Stadt, Industrie,
      Spawn) werden als Terrassen geebnet. */
   heightAt(x, z) {
+    if (this._grid) return this._grid.height(x, z);   // Inselkarte: festes Höhenraster
     if (this._openWorldZones && !this._buildingOpenWorldZone) {
       const zone = this._openWorldZones.find(q =>
         x >= q.ox - q.half && x <= q.ox + q.half && z >= q.oz - q.half && z <= q.oz + q.half);
@@ -2406,7 +2413,9 @@ const World = {
           r += mixC.r * weight; g += mixC.g * weight; bl += mixC.b * weight; total += weight;
         }
       }
-      if (total > 0) { colors[i * 3] = r / total; colors[i * 3 + 1] = g / total; colors[i * 3 + 2] = bl / total; }
+      if (this.currentMap.shade) this.currentMap.shade(tmpC, wx, wz, h, steep, m1, m2);
+      if (this.currentMap.shade) { colors[i * 3] = tmpC.r; colors[i * 3 + 1] = tmpC.g; colors[i * 3 + 2] = tmpC.b; }
+      else if (total > 0) { colors[i * 3] = r / total; colors[i * 3 + 1] = g / total; colors[i * 3 + 2] = bl / total; }
       else {
         const c = shade(terrainZone ? terrainZone.palette : pal, h, steep, m1, m2);
         colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
@@ -2611,6 +2620,7 @@ const World = {
     this.traders.length = 0;
     this.openWorldWater.length = 0; this.openWorldBridges.length = 0; this.lighthouses.length = 0;
     this._openWorldZones = null;
+    this._grid = null; this.places = [];
     this._helipads.length = 0; this.stiltHuts.length = 0;
     this.furniture.length = 0; this._roads.length = 0; this.treeSpots.length = 0; this.waterRects = [];
     this._clutterQueue.length = 0; this._grades.length = 0;
@@ -3903,9 +3913,25 @@ const World = {
         }
       }
     }
+    if (this._grid) this._stayAshore(pos, radius, feet);
     const lim = this.HALF - .7;
     pos.x = Util.clamp(pos.x, -lim, lim);
     pos.z = Util.clamp(pos.z, -lim, lim);
+  },
+
+  /* Es wird nicht geschwommen: aus zu tiefem Wasser zurück ans Ufer (außer auf einem Steg) */
+  _stayAshore(pos, radius, feet) {
+    const wade = this._grid.WADE;
+    for (let i = 0; i < 40; i++) {
+      const h = this.heightAt(pos.x, pos.z);
+      if (h >= wade - .001 || this.supportHeight(pos.x, pos.z, feet, radius) > wade) return;
+      let gx = this.heightAt(pos.x + 4, pos.z) - this.heightAt(pos.x - 4, pos.z);
+      let gz = this.heightAt(pos.x, pos.z + 4) - this.heightAt(pos.x, pos.z - 4);
+      let len = Math.hypot(gx, gz);
+      if (len < 1e-4) { gx = -pos.x; gz = -pos.z; len = Math.hypot(gx, gz) || 1; }   // flacher Meeresgrund: zur Inselmitte
+      const step = Util.clamp((wade - h) * 4, .1, 8);
+      pos.x += gx / len * step; pos.z += gz / len * step;
+    }
   },
 
   /* ---------- Standfläche über Kollisions-Boxen (Treppen, Balkone, Decken) ----------
@@ -3964,7 +3990,7 @@ const World = {
       let z = pz + Math.sin(ang) * dist;
       if (Math.abs(x) > this.HALF - 8 || Math.abs(z) > this.HALF - 8) continue;
       const h = this.heightAt(x, z);
-      if (h > this.spawnMaxH) continue;                      // kein Bergspawn
+      if (h > this.spawnMaxH || this._wet(x, z)) continue;   // kein Bergspawn, nicht im Meer
       if (this.slopeBlocks(x - 2, z, x + 2, z) || this.slopeBlocks(x, z - 2, x, z + 2)) continue;
       const p = new THREE.Vector3(x, h, z);
       World.resolve(p, .8);
@@ -3976,11 +4002,15 @@ const World = {
       const x = Util.rand(-this.HALF + 15, this.HALF - 15);
       const z = Util.rand(-this.HALF + 15, this.HALF - 15);
       if (Math.hypot(x - px, z - pz) < minDist * .6) continue;
-      if (this.heightAt(x, z) > this.spawnMaxH + 1 || unsafe(x, z)) continue;
+      if (this.heightAt(x, z) > this.spawnMaxH + 1 || this._wet(x, z) || unsafe(x, z)) continue;
       return { x, z };
     }
+    if (this._grid) return { x: this.currentMap.spawn.x, z: this.currentMap.spawn.z };
     return { x: px, z: pz + minDist };   // letzter Ausweg
   },
+  _wet(x, z) { return !!this._grid && this.heightAt(x, z) < this._grid.SEA + .5; },
+  /* Karten mit Survival-Regeln (Infizierte, Beute, Bauen, Fahrzeuge, gespeicherter Stand) */
+  isSurvivalMap(id) { const m = this.MAPS[id]; return !!(m && m.survival); },
 };
 
 /* ---------- Map-Registry: alle Spielfelder ----------
@@ -3988,6 +4018,7 @@ const World = {
    und das Layout. Auswahl im Startmenü → World.loadMap(scene, id). */
 World.MAPS = {
   openworld: {
+    survival: true,
     id: "openworld", name: "Open World", desc: "Eine zusammenhängende Welt mit Stadt, Downtown, Dschungel und Alpen",
     half: 400,
     spawn: { x: -275, z: -235, yaw: 0 },

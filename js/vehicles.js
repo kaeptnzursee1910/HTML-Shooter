@@ -29,7 +29,7 @@ const VehicleSys = {
 
   loadMap() {
     this.reset();
-    if ((Game.state.mapId !== "openworld" && Game.state.mapId !== "frontier") || !World.root) return;
+    if (!World.isSurvivalMap(Game.state.mapId) || !World.root) return;
     const colors = [0x9b3c32, 0x315c83, 0x63814b, 0x777d84, 0xb28b44, 0x704d7d];
     World.vehicleSpawns.forEach((spawn, i) => {
       const kind = VEHICLE_ORDER[i % VEHICLE_ORDER.length], type = VEHICLE_TYPES[kind];

@@ -1,0 +1,121 @@
+"use strict";
+/* Inselkarte: erreichbare Orte und Beute, nichts im Meer, nichts auf der Straße, Wasser nur am Ufer. */
+const { makeInstance, check, done } = require("./harness");
+const G = makeInstance("Insel");
+const { Main, SurvivalSys: S, World, Player, VehicleSys, THREE } = G;
+const load = seed => { Main.selectMap("island", seed); G.Game.state.started = true; G.Game.state.dead = false; G.Game.state.playing = true; };
+load(4711);
+const state = () => JSON.stringify([World.colliders.map(c => [c.minX, c.minZ, c.maxY]), S.loot.map(l => [l.kind, l.x, l.z]), World.treeSpots.length]);
+const first = state();
+load(99); const other = state(); load(4711);
+check(state() === first && other !== first, "gleicher Seed gleiche Welt, anderer Seed anderer Bewuchs");
+check(S.enabled() && World.HALF === 400 && VehicleSys.vehicles.length >= 6, "Survival mit Fahrzeugen");
+
+const ISL = World.places.length && World.places;
+const sea = -1.6, wade = -2.6, h = (x, z) => World.heightAt(x, z);
+const spawn = World.MAPS.island.spawn;
+check(h(spawn.x, spawn.z) > -.2 && World.inSafeZone(spawn.x, spawn.z), "Start an Land im sicheren Lager");
+check(h(390, 390) < -5 && h(0, -390) < -5 && h(-390, 0) < -5, "rundum Meer");
+
+/* Sichtbares Netz und Höhenfunktion stimmen überein (auch zwischen den Eckpunkten) */
+const ground = World.ground;
+ground.updateMatrixWorld(true);
+const ray = new THREE.Raycaster();
+let worst = 0;
+for (let i = 0; i < 40; i++) {
+  const x = -300 + (i * 97.3) % 600, z = -300 + (i * 61.7) % 600;
+  ray.set(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0));
+  const hit = ray.intersectObject(ground, false)[0];
+  worst = Math.max(worst, hit ? Math.abs(hit.point.y - h(x, z)) : 99);
+}
+check(worst < .02, "Boden wie gezeichnet (" + worst.toFixed(3) + " m)");
+
+/* Gebäude: eben, trocken, nicht auf der Straße */
+const bad = [];
+for (const b of World.buildings) {
+  for (const dx of [-b.w / 2, 0, b.w / 2]) for (const dz of [-b.d / 2, 0, b.d / 2]) {
+    const x = b.cx + dx, z = b.cz + dz;
+    if (Math.abs(h(x, z)) > .08) bad.push("uneben " + b.cx + "/" + b.cz + " " + h(x, z).toFixed(2));
+    if (World._roads.some(r => World._distToSeg(x, z, r.x1, r.z1, r.x2, r.z2) < r.w / 2)) bad.push("Straße " + b.cx + "/" + b.cz);
+  }
+}
+check(World.buildings.length >= 30 && !bad.length, World.buildings.length + " Gebäude eben und neben der Straße " + [...new Set(bad)].slice(0, 6));
+
+/* Straßen: über Wasser, frei und befahrbar */
+let steep = 0, wet = 0, blocked = [];
+for (const r of World._roads) {
+  const len = Math.hypot(r.x2 - r.x1, r.z2 - r.z1);
+  steep = Math.max(steep, Math.abs(h(r.x2, r.z2) - h(r.x1, r.z1)) / len);
+  if (h(r.x1, r.z1) < -.4) wet++;
+  const x = (r.x1 + r.x2) / 2, z = (r.z1 + r.z2) / 2, y = h(x, z);
+  if (World.colliders.some(c => x > c.minX - 1 && x < c.maxX + 1 && z > c.minZ - 1 && z < c.maxZ + 1 && (c.maxY === undefined || c.maxY > y + .4) && (c.minY === undefined || c.minY < y + 1.5))) blocked.push(Math.round(x) + "/" + Math.round(z));
+}
+check(steep < .6 && !wet, "Straßen befahrbar (Steigung " + steep.toFixed(2) + ") und trocken");
+check(!blocked.length, "Straßen frei " + blocked.slice(0, 6));
+
+/* Zu Fuß vom Start: alle Orte und alle Beute */
+const cell = 1, N = 800, seen = new Uint8Array(N * N);
+const solid = new Map();
+for (const c of World.colliders) {
+  for (let i = Math.floor((c.minX - .4 + 400) / cell); i <= (c.maxX + .4 + 400) / cell; i++)
+    for (let j = Math.floor((c.minZ - .4 + 400) / cell); j <= (c.maxZ + .4 + 400) / cell; j++) {
+      const k = j * N + i; if (!solid.has(k)) solid.set(k, []); solid.get(k).push(c);
+    }
+}
+const pos = i => -400 + (i + .5) * cell;
+const free = (i, j) => {
+  const x = pos(i), z = pos(j), y = h(x, z);
+  if (y < wade) return false;
+  return !(solid.get(j * N + i) || []).some(c => x > c.minX - .3 && x < c.maxX + .3 && z > c.minZ - .3 && z < c.maxZ + .3
+    && (c.maxY === undefined || c.maxY > y + .6) && (c.minY === undefined || c.minY < y + 1.6));
+};
+const start = [Math.floor(spawn.x + 400), Math.floor(spawn.z + 400)], queue = [start];
+seen[start[1] * N + start[0]] = 1;
+while (queue.length) {
+  const [i, j] = queue.pop();
+  for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const a = i + di, b = j + dj;
+    if (a < 1 || b < 1 || a >= N - 1 || b >= N - 1 || seen[b * N + a]) continue;
+    if (h(pos(a), pos(b)) - h(pos(i), pos(j)) > .8 * cell || !free(a, b)) continue;
+    seen[b * N + a] = 1; queue.push([a, b]);
+  }
+}
+const near = (x, z, r) => {
+  for (let i = Math.floor(x + 400 - r); i <= x + 400 + r; i++) for (let j = Math.floor(z + 400 - r); j <= z + 400 + r; j++)
+    if (seen[j * N + i] && Math.hypot(pos(i) - x, pos(j) - z) <= r) return true;
+  return false;
+};
+const unreached = World.places.filter(p => !near(p.x, p.z, 8)).map(p => p.name);
+check(World.places.length >= 10 && !unreached.length, "alle Orte zu Fuß erreichbar " + unreached);
+const house = S.loot.filter(l => l.building);
+const lost = house.filter(l => !near(l.x, l.z, 1.8));
+check(house.length >= 50 && !lost.length, house.length + " Beutestücke erreichbar " + lost.slice(0, 4).map(l => Math.round(l.x) + "/" + Math.round(l.z)));
+check(S.loot.every(l => h(l.x, l.z) > sea && Math.abs(l.y - h(l.x, l.z)) < 1), "Beute liegt an Land auf dem Boden");
+
+/* Beute passt zum Ort */
+const inPlace = (l, id) => { const p = World.places.find(q => q.id === id); return Math.hypot(l.x - p.x, l.z - p.z) <= p.r + 6; };
+check(house.filter(l => inPlace(l, "base")).every(l => l.building === "military" || l.building === "zone"), "Sperrbasis: Militärbeute");
+check(house.some(l => l.building === "grocery") && house.some(l => l.building === "clinic") && house.some(l => l.building === "police"), "Laden, Praxis und Wache vorhanden");
+check(S.zone && inPlace(S.zone, "base"), "Sperrgebiet liegt auf der Sperrbasis");
+check(S.loot.some(l => l.building === "military" && inPlace(l, "checkpoint")), "Kontrollposten bleibt ohne Maske nutzbar");
+
+/* Wasser */
+check(!World.nearWater(-110, 40, 3.5) && !World.nearWater(0, 0, 3.5), "im Inland kein Wasser");
+check(World.nearWater(-55, 320, 3.5), "am Steg kann man angeln und trinken");
+const p = new THREE.Vector3(380, -6, 10); World.resolve(p, .5);
+check(h(p.x, p.z) >= wade - .05 && p.x < 380, "kein Schwimmen: aus dem tiefen Wasser zurück ans Ufer (" + h(p.x, p.z).toFixed(2) + ")");
+const pier = new THREE.Vector3(-55, -.25, 317); World.resolve(pier, .5);
+check(Math.abs(pier.x + 55) < .01 && Math.abs(pier.z - 317) < .01, "auf dem Steg bleibt man stehen");
+let dry = true;
+for (let i = 0; i < 300; i++) { const q = World.randomSpawnFar(-200 + (i % 20) * 20, -200 + (i % 15) * 28, 45); if (h(q.x, q.z) < sea + .4) dry = false; }
+check(dry, "niemand erscheint im Meer");
+S.createNodes();
+check(S.nodes.length > 40 && S.nodes.every(n => h(n.x, n.z) > sea), "keine Vorkommen im Meer");
+
+/* Bauen: an Land ja, im Wasser nein */
+const id = S._localId(), me = S._ensurePlayer(id);
+Object.assign(me.inventory, { wood: 40, scrap: 10 });
+G.Game.state.yaw = 0; Player.pos.set(-55, -.25, 320);
+S.handleAction(id, "build:wall");
+check(!S.structures.length, "im Meer wird nicht gebaut");
+done("ISLAND");

@@ -13,6 +13,7 @@ Ein kompletter 3D-Egoshooter (Three.js), der **komplett offline** per Doppelklic
 | 🏙️ **Downtown** | Wolkenkratzer-Bezirk – jeder Turm hat ein **begehbbares Treppenhaus**, abwechselnd Glas- und Steinfassaden, auf hohen Dächern Klimaanlagen/Wassertanks, auf dem höchsten Turm ein **Hubschrauberlandeplatz (per Dachzugang erreichbar)**, Plaza mit Brunnen, Baustelle mit Kran |
 | 🌴 **Dschungel (Vietnam)** | Dichter Urwald im Nebel: Hütten + **Stelzenhütten** (begehbar), Dorf-Lagerfeuer, **bewässerte Reisfelder**, Teich mit Palmen, Bambus, Tempelruine, **zwei Wachtürme** |
 | ⛰️ **Alpen** | Hochgebirge mit Chalet-Dorf, **Kapelle + Dorfbrunnen**, Passstraße mit Lawinenbarrieren, Alm mit Heuschobern, **Bergbahn-Seilbahn**, Frostsee, Felsgruppen – verschneite Gipfel ab ~11 m |
+| 🏝️ **Insel Kieselholm** | Fest entworfene Survival-Insel (800 × 800 m) mit Küste, Meer, Berg, elf benannten Orten, Straßennetz und Geländekarte |
 | 🗺️ **Open World** | Generiertes Gebiet von 800 × 800 m mit Ozeanrand, vier Landschaftsstilen, Fahrzeugen und Survival |
 | 🌾 **Grenzland** | Seed-basierte 1.200 × 1.200-m-Wildnis mit vier Farm-/Hafenposten, Lootzonen und Fahrzeugen |
 | **TDM-Arenen** | Eigene taktische Karten für Stadt, Downtown, Dschungel und Alpen; zwei Teams mit fortlaufenden Respawns und Team-Killwertung |
@@ -54,7 +55,7 @@ Zwei Teams, kein Wiedereinstieg in der laufenden Runde. Rundenkarten: **Alte Ger
 - Bots kaufen und werfen auch Granaten.
 - Tot? Klick, Leertaste oder Feuer-Taste wechselt zum nächsten lebenden Mitspieler.
 
-## Survival (Open World und Grenzland)
+## Survival (Insel, Open World und Grenzland)
 
 Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Gebäuden (Wohnhaus, Laden, Praxis, Werkstatt, Polizei, Militär) oder entstehen beim Craften. **I** öffnet Inventar, Crafting, Hausbau und Fertigkeiten; **F** sammelt, öffnet Türen und bestellt Beete; **Z** setzt das letzte Bauteil erneut.
 
@@ -81,6 +82,7 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
 ## Features
 
 - **Welt (400×400 m) als echte Stadt:** Straßengrid mit Hauptallee, Nebenstraße und drei Nord-Süd-Achsen; Wohnblocks mit Einfamilienhäusern und **zweistöckigen Häusern**, Ladenzeilen mit Schaufenstern/Markise/Regalen, Stadtpark, Schrebergärten am Stadtrand, Industriegebiet mit Lagerhallen und Container-Yard im Osten, ländlicher Süden mit Bauernhof und Scheune, Waldgebiete und Felsen im Umland. Dazu Laternen, parkende Autos und Roller, Kisten/Fässer in den Gassen – alles auf der Minimap sichtbar.
+- **Insel Kieselholm (800×800 m):** Eine eigene Insel nach den Prinzipien klassischer Survival-Inselkarten: unregelmäßige Küste mit Stränden, ringsum Meer (hineinwaten ja, schwimmen nein), Berg mit Serpentine und Funkstation, Ringstraße mit Stichstraßen und die Orte Salzhaven (Fischerhafen mit Steg), Birkfeld (Kleinstadt), Heidehof, Sägewerk Tannbruch, Zeltplatz Seeblick, Flugfeld Nordwind, Kap Möwe, Kontrollposten, Sperrbasis Ostwacht (Sperrgebiet, beste Beute) und das sichere Lager Anker mit Händler. Jedes Gebäude hat die Beute seiner Art (Laden, Praxis, Wache, Werkstatt, Militär). Große Karte (**M**) und Minikarte zeigen Gelände und Ortsnamen. Küste, Orte und Straßen sind fest, der Seed bestimmt Bewuchs und Beute. Im Koop wählt der Host die Welt (Insel, Open World, Grenzland).
 - **Open World (800×800 m):** Vier durch Straßen verbundene Regionen übernehmen die vorhandenen Stadt-, Downtown-, Dschungel- und Alpenlayouts mit ihren jeweils passenden Gebäuden, Pflanzen, Wasserflächen und Geländeprofilen. Fahrzeug-Spawns sind über die Welt verteilt; der Spieler kann einsteigen, fahren und aussteigen. An den Regionsgrenzen gehen die Themen ineinander über: Das Gelände läuft weich aus, Bodenfarben und Bewuchs der Nachbarregion mischen sich, und die Skyline steigt erst zur Innenstadt hin an. Bauten aus älteren Spielständen werden beim Laden auf das neue Gelände gesetzt.
 - **Grenzland (1200×1200 m):** Größere seed-basierte Karte mit zusätzlichen äußeren Wildnisgebieten, vier Farm- und Hafenposten, eigenen Lootquellen und Fahrzeugspawns. Der Seed wird browserlokal gemerkt, damit dieselbe Karte erneut geladen werden kann.
 - **Survival (Open World/Grenzland):** Hunger, Durst und Ausdauer erscheinen im HUD. Sprinten verbraucht Ausdauer; sie regeneriert beim Gehen oder Rasten. Hunger und Durst sinken allmählich, verursachen bei Erschöpfung Schaden und verlangsamen die Bewegung. Loot hat lesbare Quellen: Versorgungshöfe/Lagerdepots liefern eher Metall, Stoff, Proviant und Treibstoff; Waldsäume/Gebirgspfade eher Holz, Beeren und Heilkräuter. Beute respawnt nach rund einer Minute. Das Inventar fasst zu Beginn 12 Stapel und 30 kg (Rucksäcke erweitern das); Gegenstände zeigen Quelle, Typ und Menge. G isst Beeren oder Dosenproviant; T trinkt Wasser. C stellt aus 2 Stoff einen Feldverband, H aus Stoff+2 Kräutern einen stärkeren Kräuterumschlag und V aus Stoff+Holz eine Filterflasche her. B baut mit 4 Holz+2 Metallteilen eine zerstörbare Schutzwand; N/L errichten Lagerkiste oder Tor, die Werkbank entsteht über das Inventar (I). K schaltet ein Tor, O/P transferieren Stapel zwischen Inventar und naher Lagerkiste oder Fahrzeug.
@@ -111,7 +113,7 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
 
 ### Multiplayer-Protokoll und Browser-Test
 
-Das Datenprotokoll ist Version **19** (Welt-/Regelversion **1**). Gäste senden sequenzierte Eingaben mit **60 Hz**; der Host simuliert ihre Bewegung mit 60 Hz und sendet Positionen mit 60 Hz über einen eigenen ungeordneten Kanal, Rangliste und Fahrzeuge mit 10 Hz zuverlässig. Gäste gleichen bestätigte Eingaben ab und korrigieren ihre Vorhersage. Schüsse prüft der Host gegen die Position, die der Schütze gesehen hat (Lag-Kompensation bis 250 ms). Treffer, Survival-Loot, Überleben, Bauen und Fahrzeugzustand werden vom Host entschieden. Ein neuer Beitritt oder Rejoin synchronisiert Version, Karte, Seed, Spieler, Rangliste, Survival-Zustand, Fahrzeuge und gegebenenfalls Koop-Gegner. Inkompatible Protokoll-/Weltversionen werden gemeldet; ein ungültiger vollständiger Snapshot wird nicht angewendet.
+Das Datenprotokoll ist Version **20** (Welt-/Regelversion **1**). Gäste senden sequenzierte Eingaben mit **60 Hz**; der Host simuliert ihre Bewegung mit 60 Hz und sendet Positionen mit 60 Hz über einen eigenen ungeordneten Kanal, Rangliste und Fahrzeuge mit 10 Hz zuverlässig. Gäste gleichen bestätigte Eingaben ab und korrigieren ihre Vorhersage. Schüsse prüft der Host gegen die Position, die der Schütze gesehen hat (Lag-Kompensation bis 250 ms). Treffer, Survival-Loot, Überleben, Bauen und Fahrzeugzustand werden vom Host entschieden. Ein neuer Beitritt oder Rejoin synchronisiert Version, Karte, Seed, Spieler, Rangliste, Survival-Zustand, Fahrzeuge und gegebenenfalls Koop-Gegner. Inkompatible Protokoll-/Weltversionen werden gemeldet; ein ungültiger vollständiger Snapshot wird nicht angewendet.
 
 Der Heartbeat läuft alle 2 Sekunden. Nach 15 Sekunden ohne Nachricht trennt der Host einen Gast; dessen Spielstand bleibt 30 Sekunden für einen Rejoin erhalten. Im Code-Raum kann der Gast über **Erneut verbinden** neu beitreten. Bei Copy-&-Paste-Verbindungen muss nach einem Abbruch ein neuer Verbindungscode ausgetauscht werden. Das ist hostautoritatives P2P, kein unabhängiger Server: Der Host-Browser ist die Instanz, der die Gäste vertrauen, und ist zugleich ein einzelner Fehlerpunkt. Lokale Persistenz ist nicht zwischen Hosts/Geräten geteilt.
 
@@ -153,6 +155,7 @@ vendor/three.min.js – Three.js r128 (lokal, offline)
 js/core.js          – Game-Kontext + Hilfsfunktionen
 js/audio.js         – WebAudio-Sounds
 js/effects.js       – Partikel, Tracer, Decals, Screen-Shake
+js/island.js        – Inselkarte: Küste, Höhenraster, Orte, Straßen, Kartenbild
 js/world.js         – Map-System, Open World/TDM-Arenen, Gelände, Gebäude, Props, Kollision
 js/chat.js         – Chat und Funkbefehle
 js/map.js          – große Karte mit Wegpunkt

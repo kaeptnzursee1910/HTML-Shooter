@@ -402,6 +402,7 @@
   </div>
   <div class="mapRow" id="mapRow">
     <button class="mapCard active" id="btnMap_stadt"><b>🏘️ Stadt</b><span>Wohnblocks, Läden &amp; Industriegebiet</span></button>
+    <button class="mapCard" id="btnMap_island"><b>🏝️ Insel Kieselholm</b><span>Küste, Orte, Berg und Survival</span></button>
     <button class="mapCard" id="btnMap_openworld"><b>🗺️ Open World</b><span>Vier Zonen, Fahrzeuge und Survival</span></button>
     <button class="mapCard" id="btnMap_frontier"><b>🌾 Grenzland</b><span>Große Wildnis mit Farmen, Hafenposten und Survival</span></button>
     <button class="mapCard" id="btnMap_downtown"><b>🏙️ Downtown</b><span>New York: Skyline, Taxis &amp; Treppenhäuser</span></button>
@@ -440,6 +441,10 @@
       <option value="tdm">Team-Deathmatch</option>
       <option value="ffa">Frei für alle</option>
     </select>
+  </div>
+  <div class="netRow" id="coopMapRow">
+    <label for="coopMap" style="opacity:.75;">Koop-Welt</label>
+    <select id="coopMap"><option value="island">Insel Kieselholm</option><option value="openworld">Open World</option><option value="frontier">Grenzland</option></select>
   </div>
   <div class="netRow" id="roundMapRow">
     <label for="roundMap" style="opacity:.75;">Einsatz-Karte</label>
@@ -615,6 +620,7 @@
 <script src="js/audio.js"></script>
 <script src="js/effects.js"></script>
 <script src="js/world.js"></script>
+<script src="js/island.js"></script>
 <script src="js/arenas.js"></script>
 <script src="js/weapons.js"></script>
 <script src="js/enemies.js"></script>

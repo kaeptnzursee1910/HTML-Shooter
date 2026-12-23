@@ -79,7 +79,9 @@ const MapUI = {
     const px = x => (x + e) * k, pz = z => (z + e) * k;
     c.clearRect(0, 0, S, S);
     c.fillStyle = "#1b222b"; c.fillRect(0, 0, S, S);
-    c.strokeStyle = "#414a57";
+    const chart = World.places.length ? ISLAND.chart() : null;
+    if (chart) { const h = ISLAND.SIZE / 2; c.drawImage(chart, px(-h), pz(-h), 2 * h * k, 2 * h * k); }
+    c.strokeStyle = chart ? "#3a3d42" : "#414a57";
     for (const r of World._roads) {
       c.lineWidth = Math.max(2, r.w * k);
       c.beginPath(); c.moveTo(px(r.x1), pz(r.z1)); c.lineTo(px(r.x2), pz(r.z2)); c.stroke();
@@ -99,6 +101,9 @@ const MapUI = {
       c.fillStyle = "rgba(184,216,32,.2)"; c.strokeStyle = this.COLORS.zone; c.lineWidth = 2;
       c.beginPath(); c.arc(px(zone.x), pz(zone.z), zone.r * k, 0, Math.PI * 2); c.fill(); c.stroke();
     }
+    c.font = "bold " + Math.round(S / 36) + "px sans-serif";
+    for (const p of World.places) text(p.name, px(p.x), pz(p.z) + (p.label || S / 24), "#fff");
+    c.font = "bold " + Math.round(S / 42) + "px sans-serif";
     const labelled = {};
     for (const m of this.markers()) {
       const x = px(m.x), y = pz(m.z), color = this.COLORS[m.kind], size = S / 90;

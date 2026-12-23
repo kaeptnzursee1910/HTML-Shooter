@@ -228,6 +228,9 @@ const UISys = {
     ctx.fillStyle = "rgba(16,20,26,.82)";
     ctx.fillRect(0, 0, S, S);
 
+    const chart = World.places.length ? ISLAND.chart() : null;
+    if (chart) { const h = ISLAND.SIZE / 2; ctx.drawImage(chart, px(-h), pz(-h), 2 * h * scale, 2 * h * scale); }
+
     // Straßen (mit Namen der Straße, auf der man steht)
     ctx.strokeStyle = "#3a414d";
     let street = "";
@@ -236,6 +239,10 @@ const UISys = {
       ctx.beginPath(); ctx.moveTo(px(r.x1), pz(r.z1)); ctx.lineTo(px(r.x2), pz(r.z2)); ctx.stroke();
       if (!street && this.onRoad(r, playerPos)) street = STREET_NAMES[i % STREET_NAMES.length];
     });
+    if (World.places.length) {                       // Inselkarte: Name des Ortes statt Straßennamen
+      const place = World.places.find(p => Math.hypot(playerPos.x - p.x, playerPos.z - p.z) <= p.r);
+      street = place ? place.name : "";
+    }
     if (street !== this._street) {
       this._street = street;
       const label = document.getElementById("streetName");

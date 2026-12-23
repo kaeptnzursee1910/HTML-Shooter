@@ -16,7 +16,7 @@ const NET_MAX_ENTITIES = 14;                // Spieler + Bots im Rundenmodus
 const NET_REWIND_MAX = 250;                 // Lag-Kompensation: höchstens so weit zurück (ms)
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
-const NET_PROTOCOL_VERSION = 19;
+const NET_PROTOCOL_VERSION = 20;
 const NET_WORLD_VERSION = 1;
 const NET_SIM_HZ = 60;
 const NET_SNAPSHOT_HZ = 60;               // Positionen (unzuverlässiger Kanal)
@@ -596,7 +596,8 @@ const NetSys = {
       const arena = document.getElementById("tdmMap");
       const pick = document.getElementById("roundMap");
       if (this.matchMode === "rounds" && !forceMode && pick) RoundSys.cfg.map = pick.value;
-      const mapId = this.matchMode === "coop" ? "openworld"
+      const coop = document.getElementById("coopMap");
+      const mapId = this.matchMode === "coop" ? (coop && World.isSurvivalMap(coop.value) ? coop.value : "openworld")
         : this.matchMode === "rounds" ? RoundSys.mapId()
         : this.matchMode === "tdm" && forceMode ? RoundSys.mapId(true)
         : this.matchMode === "tdm" ? (arena && World.MAPS[arena.value] ? arena.value : "tdm_city")

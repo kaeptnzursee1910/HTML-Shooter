@@ -272,16 +272,19 @@ const EnemySys = {
   /* ---------- Spawn & Wellen ---------- */
   targetCount() {
     const k = Game.state.kills;
-    const nightPressure = (Game.state.mapId === "openworld" || Game.state.mapId === "frontier")
+    const nightPressure = World.isSurvivalMap(Game.state.mapId)
       ? Math.round((World.nightLevel || 0) * 4) : 0;
-    return Util.clamp(3 + Math.floor(k / 3) + nightPressure, 3, 13);
+    const n = Util.clamp(3 + Math.floor(k / 3) + nightPressure, 3, 13);
+    /* Orte ziehen Infizierte an: draußen in der Wildnis ist es ruhiger */
+    const c = Game.camera.position;
+    return World.places.length && !World.places.some(p => Math.hypot(c.x - p.x, c.z - p.z) < p.r + 60) ? Math.ceil(n / 2) : n;
   },
 
   pickType() {
     const k = Game.state.kills;
     const r = Math.random();
     // Survival-Karten: nur Infizierte (normal, schnell, selten ein Koloss)
-    if (Game.state.mapId === "openworld" || Game.state.mapId === "frontier") {
+    if (World.isSurvivalMap(Game.state.mapId)) {
       const night = World.nightLevel || 0;
       const brute = .04 + night * .06, tuber = brute + .07, sporer = tuber + .09;
       return r < brute ? "brute" : r < tuber ? "tuber" : r < sporer ? "sporer" : r < sporer + .18 + night * .2 ? "runner" : "infected";
@@ -510,7 +513,7 @@ const EnemySys = {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
         this.spawn();
-        const nightPressure = (Game.state.mapId === "openworld" || Game.state.mapId === "frontier")
+        const nightPressure = World.isSurvivalMap(Game.state.mapId)
           ? (World.nightLevel || 0) : 0;
         this.spawnTimer = Util.rand(1.8, 3.5) * (1 - nightPressure * .35);
       }

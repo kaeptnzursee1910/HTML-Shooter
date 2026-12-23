@@ -347,7 +347,7 @@ Object.assign(SurvivalSys, {
       const x = (rand() * 2 - 1) * half, z = (rand() * 2 - 1) * half, y = World.heightAt(x, z);
       const blocked = World.colliders.some(o => x > o.minX - 2 && x < o.maxX + 2 && z > o.minZ - 2 && z < o.maxZ + 2)
         || World._roads.some(r => UISys.onRoad(r, { x, z }));
-      if (blocked || World.inSafeZone(x, z)) continue;
+      if (blocked || World.inSafeZone(x, z) || World._wet(x, z)) continue;
       const group = new THREE.Group();
       const mat = new THREE.MeshStandardMaterial({ color: 0x7d7f7a, roughness: 1, flatShading: true });
       const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(.85, 0), mat);
