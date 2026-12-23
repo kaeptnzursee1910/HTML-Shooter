@@ -796,11 +796,24 @@ const RoundSys = {
     const site = this.sites()[bot.site];
     const onSite = b.state === "carried" && b.carrier === id && site && Math.hypot(actor.x - site.x, actor.z - site.z) < site.r * .7;
 
-    if (target && !(onBomb && b.progress > 1)) {
+    // Patt auflösen: wer lange feuert, ohne zu treffen, wechselt die Stellung
+    if (target) {
+      const hp = bot.target === NetSys.peerId ? Player.hp : (NetSys._actors[bot.target] || {}).hp;
+      bot.dry = bot.dryOn === bot.target && !(hp < bot.dryHp) ? (bot.dry || 0) + dt : 0;
+      bot.dryOn = bot.target; bot.dryHp = hp;
+      if (bot.dry > 4) { bot.dry = 0; bot.push = 2; bot.path = this.findPath(actor, target); bot.goal = null; }
+    }
+    bot.push = Math.max(0, (bot.push || 0) - dt);
+
+    if (bot.push > 0 && !onBomb && !onSite) {
+      while (bot.path.length && Math.hypot(bot.path[0].x - actor.x, bot.path[0].z - actor.z) < 1.1) bot.path.shift();
+      const next = bot.path[0] || target;
+      if (next) { input.yaw = Math.atan2(-(next.x - actor.x), -(next.z - actor.z)); input.z = 1; }
+    } else if (target && !(onBomb && b.progress > 1)) {
       bot.seen += dt;
       const dx = target.x - actor.x, dz = target.z - actor.z, dist = Math.hypot(dx, dz);
       input.yaw = Math.atan2(-dx, -dz);
-      input.pitch = Math.atan2(target.y + 1.1 - (actor.y + Player.EYE), dist);
+      input.pitch = Math.atan2(target.y + 1.25 - (actor.y + Player.EYE), dist);
       if (dist > 22 && input.w !== "sniper") input.z = .6;                 // nachrücken
       else if (input.w !== "sniper") input.x = Math.sin(bot.offset + bot.clock * 2) * .7;   // seitlich ausweichen
       bot.shot -= dt;
@@ -831,7 +844,7 @@ const RoundSys = {
   _botShoot(id, actor, bot, input, skill, dist) {
     const def = WEAPON_DEFS[input.w];
     bot.shot = Math.max(def.rate, .14) * skill.fire * (.8 + Math.random() * .5);
-    const err = skill.err * (.6 + Math.min(1.2, dist / 40));
+    const err = skill.err * (.6 + Math.min(1.2, dist / 40)) * (input.w === "sniper" ? .3 : 1);   // Zielfernrohr
     const yaw = input.yaw + (Math.random() - .5) * 2 * err, pitch = input.pitch + (Math.random() - .5) * 2 * err;
     const cp = Math.cos(pitch);
     const shot = { wid: input.w, f: 1.2, origin: [actor.x, actor.y + Player.EYE, actor.z],

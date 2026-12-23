@@ -176,10 +176,17 @@ const SurvivalSys = {
     }
   },
 
+  /* Einmal deutlich sagen, dass nichts gespeichert wird */
+  _warnUnsaved(text) {
+    if (this._warnedUnsaved) return;
+    this._warnedUnsaved = true;
+    UISys.toast(text);
+  },
+
   _savePersistentState() {
     if (!this.enabled() || (NetSys.active && !NetSys.isHost) || typeof localStorage === "undefined") return;
     if (NetSys.active && NetSys.matchMode !== "coop") return;   // Deathmatch-Welten füllen sonst den Speicher
-    if (this._saveBlocked) return;          // unlesbaren Stand nicht mit einer leeren Welt überschreiben
+    if (this._saveBlocked) { this._warnUnsaved("Spielstand unlesbar, es wird nicht gespeichert (Pause → Welt neu beginnen)"); return; }
     try {
       const state = this.networkState();
       const local = this.localState();
@@ -197,6 +204,7 @@ const SurvivalSys = {
       }));
     } catch (error) {
       console.warn("Survival-Speicher konnte nicht geschrieben werden:", error);
+      this._warnUnsaved("Speichern fehlgeschlagen: der Browser-Speicher ist voll oder gesperrt");
     }
   },
 

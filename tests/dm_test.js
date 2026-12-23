@@ -24,6 +24,22 @@ for (const map of ["rounds_depot", "rounds_yard"]) {
   check(respawned, map + ": gefallene Bots steigen wieder ein");
   N.endSession();
 }
+/* Scharfschützen-Patt auf große Entfernung: nach kurzer Zeit muss sich etwas tun */
+for (let run = 0; run < 5; run++) {
+  R.startDm({ dmSize: 2, skill: 1, map: "rounds_yard" }); step(4.5);
+  Player.hp = 0; Game.state.dead = true; N._respawnTimer = 999;
+  const bots = Object.keys(R.bots), one = bots[0], two = bots.find(i => N.stats[i].team !== N.stats[one].team);
+  const rest = bots.filter(i => i !== one && i !== two);
+  for (const i of rest) delete R.bots[i], N._actors[i].hp = 0, N._actors[i].respawnTimer = 999;
+  const a = N._actors[one], b = N._actors[two];
+  Object.assign(a, { x: -45, z: 4, y: G.World.heightAt(-45, 4) }); Object.assign(b, { x: 13, z: 0, y: G.World.heightAt(13, 0) });
+  for (const i of [one, two]) R._data(i).primary = "sniper";
+  const from = [a.x, a.z, b.x, b.z]; let t = 0;
+  const still = () => a.hp > 0 && b.hp > 0 && Math.hypot(a.x - from[0], a.z - from[1]) < 3 && Math.hypot(b.x - from[2], b.z - from[3]) < 3;
+  while (t < 20 && still()) { step(.1); t += .1; }
+  check(t < 12, "Patt löst sich (Lauf " + (run + 1) + ", " + t.toFixed(1) + " s)");
+  N.endSession();
+}
 R.startDm({ dmSize: 2, skill: 1, map: "rounds_depot" }); step(4.5);
 R._botThink = () => {};
 W.ammo.rifle = 0; N._protectUntil = 0;
