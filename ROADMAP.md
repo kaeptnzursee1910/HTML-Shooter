@@ -121,4 +121,5 @@ Netzwerkfolgen WebRTC als Host und Gast, Speichern/Laden vergleichen, erst bei g
 ## M – Gelände und Durchspielen (ab 2026-12-23)
 
 - [x] M1 Alpenpass ohne senkrechte Böschungen (vorher bis zu 49 m); Grundrisse unverändert, alte Spielstände ziehen mit. *Test: border_test, world_test (nur Höhen neu).*
-- [x] M2 Eine Sitzung als Gast über WebRTC ohne direktes Setzen des Inventars (Sammeln, Spitzhacke, Haus mit Tür, Bett, Kiste, Nacht, Tod, Neustart am Bett, erneuter Beitritt). Kein Fehler gefunden.
+- [x] M2 Sitzungen als Gast über WebRTC: Sammeln, Spitzhacke, Haus mit Tür, Bett und Kiste; mit echten Tasten durch die Tür ins Haus und den Pass hinauf; Infizierte bringen den Gast nachts um; Beutesack wiederholen; erneuter Beitritt behält Gepäck, Rucksack und Aufsatz (diese drei dafür direkt gegeben). Versetzen zwischen den Orten per Skript. Schaden an Bauten und Autofahrt als Gast nicht geprüft (Auto nur allein).
+- [x] M3 Aus M1/M2: schwebende Gipfelmäuerchen behoben (border_test prüft alle Objekte); Gäste bekommen Rückmeldung bei vollem Inventar, fremder Tür, fehlendem Platz oder Material.
