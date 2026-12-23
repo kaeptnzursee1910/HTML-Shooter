@@ -67,7 +67,7 @@ const SurvivalSys = {
       inventory: { wood: 0, scrap: 0, cloth: 0, berries: 0, water: 0, herbs: 0, cannedFood: 0, fuelCan: 0 },
       quest: null,
       equip: { head: null, body: null, legs: null, backpack: null },
-      bleeding: false, brokenLeg: false, infection: 0, xp: 0,
+      bleeding: false, brokenLeg: false, infection: 0, xp: 0, filter: 0,
       damageTimer: 1,
     };
   },
@@ -130,7 +130,7 @@ const SurvivalSys = {
     this._structureCounter = 0;
     this._ensurePlayer(this._localId());
     this._harvestAt = {};
-    if (this.enabled()) { this.createNodes(); this._createLoot(); this.createBuildingLoot(); } else this.createNodesClear();
+    if (this.enabled()) { this.createNodes(); this._createLoot(); this.createBuildingLoot(); this.createZone(); } else { this.createNodesClear(); this.clearZone(); }
     this._hordeTimer = 45;
     this._loadPersistentState();
     this.applyRespawn();
@@ -874,7 +874,7 @@ const SurvivalSys = {
       }
       state.hunger = Math.max(0, state.hunger - dt * .075);
       state.thirst = Math.max(0, state.thirst - dt * .13);
-      const hurt = this.ailmentDamage(state);
+      const hurt = this.ailmentDamage(state) + this.zoneDamage(state, pos, dt);
       if (hurt > 0) {
         state.damageTimer -= dt;
         if (state.damageTimer <= 0) {
@@ -937,7 +937,7 @@ const SurvivalSys = {
       const p = this.players[id];
       players[id] = { hunger: p.hunger, thirst: p.thirst, stamina: p.stamina, hp: p.hp,
         inventory: Object.assign({}, p.inventory), quest: p.quest && Object.assign({}, p.quest),
-        equip: Object.assign({}, p.equip), died: !!p.died, skills: Object.assign({}, p.skills), bleeding: p.bleeding, brokenLeg: p.brokenLeg, infection: p.infection, xp: p.xp, orders: p.orders || 0 };
+        equip: Object.assign({}, p.equip), died: !!p.died, skills: Object.assign({}, p.skills), bleeding: p.bleeding, brokenLeg: p.brokenLeg, infection: p.infection, xp: p.xp, orders: p.orders || 0, filter: p.filter || 0 };
     }
     return {
       players,
@@ -977,6 +977,7 @@ const SurvivalSys = {
     next.infection = Util.clamp(+p.infection || 0, 0, 100);
     next.xp = Util.clamp(Math.floor(+p.xp || 0), 0, 1e6);
     next.orders = Util.clamp(Math.floor(+p.orders || 0), 0, 1e6);
+    next.filter = Util.clamp(+p.filter || 0, 0, FILTER_SECONDS);
     if (p.quest) next.quest = { index: ORDERS[p.quest.index] ? p.quest.index : 0 };   // alte Stände: Heilkräuter
     return next;
   },
@@ -1105,7 +1106,7 @@ const SurvivalSys = {
     }
     const usage = this.inventoryUsage(state.inventory), max = this.limits(state);
     const ailments = document.getElementById("ailments");
-    if (ailments) ailments.textContent = [state.bleeding && "Blutung", state.brokenLeg && "Beinbruch",
+    if (ailments) ailments.textContent = [this.zoneText(state), state.bleeding && "Blutung", state.brokenLeg && "Beinbruch",
       state.infection > 0 && "Immunität " + Math.ceil(100 - state.infection) + " %"].filter(Boolean).join(" · ");
     if (inventory) inventory.textContent = Object.keys(SURVIVAL_ITEMS).filter(kind => state.inventory[kind] > 0)
       .map(kind => SURVIVAL_ITEMS[kind] + ": " + state.inventory[kind]).concat(

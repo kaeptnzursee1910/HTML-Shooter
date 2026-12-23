@@ -50,6 +50,8 @@ const MapUI = {
   markers() {
     const out = [], add = (kind, x, z, label) => out.push({ kind, x, z, label });
     if (SurvivalSys.enabled()) {
+      const z = SurvivalSys.zone;
+      if (z) add("zone", z.x, z.z, "Sperrgebiet");
       for (const t of World.traders) add("trader", t.x, t.z, "Händler");
       const mine = SurvivalSys._ownerKey(typeof NetSys !== "undefined" && NetSys.peerId);
       const bed = SurvivalSys.bedOf(SurvivalSys._localId());
@@ -69,7 +71,7 @@ const MapUI = {
     return out;
   },
 
-  COLORS: { trader: "#f2c14e", bench: "#c98d52", storage: "#a9825a", bed: "#7fe08a", air: "#ffc93c", car: "#e8edf2", mate: "#4db8ff", way: "#ff5fd2" },
+  COLORS: { trader: "#f2c14e", bench: "#c98d52", storage: "#a9825a", bed: "#7fe08a", air: "#ffc93c", car: "#e8edf2", mate: "#4db8ff", way: "#ff5fd2", zone: "#b8d820" },
 
   draw() {
     if (!this.open) return;
@@ -92,6 +94,11 @@ const MapUI = {
     const text = (t, x, y, color) => {
       c.lineWidth = 3; c.strokeStyle = "#10141a"; c.strokeText(t, x, y); c.fillStyle = color; c.fillText(t, x, y);
     };
+    const zone = SurvivalSys.enabled() && SurvivalSys.zone;
+    if (zone) {
+      c.fillStyle = "rgba(184,216,32,.2)"; c.strokeStyle = this.COLORS.zone; c.lineWidth = 2;
+      c.beginPath(); c.arc(px(zone.x), pz(zone.z), zone.r * k, 0, Math.PI * 2); c.fill(); c.stroke();
+    }
     const labelled = {};
     for (const m of this.markers()) {
       const x = px(m.x), y = pz(m.z), color = this.COLORS[m.kind], size = S / 90;

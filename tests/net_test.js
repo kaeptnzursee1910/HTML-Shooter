@@ -362,7 +362,7 @@ check(G2.NetSys.stats[H.NetSys.peerId].k === 1 && G2.NetSys.stats[G.NetSys.peerI
   let fullNotice = null;
   const dc = { readyState: "open", send: x => { const m = JSON.parse(x); if (m.t === "full") fullNotice = m; }, close() {} };
   H.NetSys._wireDataChannel(dc, "guest4"); dc.onopen();
-  dc.onmessage({ data: JSON.stringify({ t: "hello", from: "gast4", name: "Vier", v: 6 }) });
+  dc.onmessage({ data: JSON.stringify({ t: "hello", from: "gast4", name: "Vier", v: 7 }) });
   check(fullNotice && !H.NetSys.stats.gast4, "Host weist einen fünften Spieler zuverlässig ab");
   H.NetSys._guests = saved;
 }

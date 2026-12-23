@@ -15,6 +15,11 @@ const BUILDING_TYPES = [
 ];
 const MAX_LOOT_BUILDINGS = 70;
 
+/* Sperrgebiet: verseuchte Zone um den abgelegensten Militärposten mit der besten Beute */
+const ZONE_RADIUS = 45, ZONE_DAMAGE = 4, FILTER_SECONDS = 60;
+const ZONE_LOOT = [["ammo_rifle", 2, 20, 40], ["ammo_heavy", 2, 6, 14], ["w_lmg", .8, 1, 1], ["w_sniper", .8, 1, 1], ["w_dmr", .8, 1, 1],
+  ["vest", .6, 1, 1], ["medkit", 1, 1, 2], ["antibiotics", 1, 1, 3], ["filterCartridge", 2, 1, 3], ["gasMask", .4, 1, 1], ["packLarge", .4, 1, 1]];
+
 Object.assign(SurvivalSys, {
   _hordeTimer: 45,
 
@@ -44,6 +49,68 @@ Object.assign(SurvivalSys, {
       }
     }
   },
+  zone: null, _zoneGroup: null,
+
+  /* Lage der Zone und ihre Beute. Nutzt eine eigene Zufallsfolge – die übrige Welt bleibt, wie sie war. */
+  createZone() {
+    this.clearZone();
+    const spawn = World.MAPS[Game.state.mapId].spawn;
+    const calm = [spawn, ...World.traders, ...World.safeZones];
+    const room = p => Math.min(...calm.map(c => Math.hypot(p.x - c.x, p.z - c.z)));
+    const own = this.loot.filter(i => i.building === "military");
+    const spot = (own.length ? own : this.loot.filter(i => i.building)).reduce((best, i) => !best || room(i) > room(best) ? i : best, null);
+    if (!spot || room(spot) < ZONE_RADIUS + 30) return;
+    this.zone = { x: spot.x, z: spot.z, r: ZONE_RADIUS };
+    let seed = (World.generationSeed % 2147483646) + 99;
+    const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    for (let i = 0; i < 3; i++) rand();
+    const weight = ZONE_LOOT.reduce((a, e) => a + e[1], 0);
+    for (const item of this.loot) {
+      if (!item.building || !this.inZone(item)) continue;
+      let pick = rand() * weight;
+      const [kind, , min, max] = ZONE_LOOT.find(e => (pick -= e[1]) < 0) || ZONE_LOOT[0];
+      this.scene.remove(item.group); Util.disposeGroup(item.group);
+      item.kind = kind; item.amount = min + Math.floor(rand() * (max - min + 1)); item.source = "Sperrgebiet"; item.building = "zone";
+      item.group = this._buildLoot(kind);
+      item.group.position.set(item.x, item.y + .2, item.z); item.group.scale.setScalar(.7);
+      this.scene.add(item.group);
+    }
+    /* Warnpfosten am Rand (ohne Kollision) */
+    this._zoneGroup = new THREE.Group();
+    const post = new THREE.BoxGeometry(.16, 1.3, .16), band = new THREE.BoxGeometry(.19, .3, .19);
+    const dark = new THREE.MeshStandardMaterial({ color: 0x23241f, roughness: .9 });
+    const glow = new THREE.MeshStandardMaterial({ color: 0xb8d820, emissive: 0x5c7000, roughness: .6 });
+    for (let i = 0; i < 40; i++) {
+      const a = i / 40 * Math.PI * 2, x = this.zone.x + Math.cos(a) * ZONE_RADIUS, z = this.zone.z + Math.sin(a) * ZONE_RADIUS;
+      const y = World.heightAt(x, z);
+      const stick = new THREE.Mesh(post, dark); stick.position.set(x, y + .65, z);
+      const cap = new THREE.Mesh(band, glow); cap.position.set(x, y + 1.2, z);
+      this._zoneGroup.add(stick, cap);
+    }
+    this.scene.add(this._zoneGroup);
+  },
+  clearZone() {
+    if (this._zoneGroup) { this.scene.remove(this._zoneGroup); Util.disposeGroup(this._zoneGroup); this._zoneGroup = null; }
+    this.zone = null;
+  },
+  inZone(p) { return !!this.zone && Math.hypot(p.x - this.zone.x, p.z - this.zone.z) <= this.zone.r; },
+
+  /* Schaden je Sekunde in der Zone; eine Maske mit Filter schützt und verbraucht ihn (nur Host/Solo) */
+  zoneDamage(state, pos, dt) {
+    if (!this.inZone(pos)) return 0;
+    if (state.equip.head !== "gasMask") return ZONE_DAMAGE;
+    if (!(state.filter > 0) && state.inventory.filterCartridge > 0) { state.inventory.filterCartridge--; state.filter = FILTER_SECONDS; }
+    if (!(state.filter > 0)) return ZONE_DAMAGE;
+    state.filter = Math.max(0, state.filter - dt);
+    return 0;
+  },
+  zoneText(state) {
+    if (!this.inZone(Player.pos)) return "";
+    if (state.equip.head !== "gasMask") return "☣ Sperrgebiet: Atemschutzmaske nötig!";
+    if (state.filter > 0 || state.inventory.filterCartridge > 0) return "☣ Sperrgebiet: Filter " + Math.ceil(state.filter || 0) + " s (+" + (state.inventory.filterCartridge || 0) + ")";
+    return "☣ Sperrgebiet: kein Filter mehr!";
+  },
+
   /* Freier Platz auf dem Boden innerhalb des Gebäudes (nicht in Möbeln oder Wänden) */
   _freeSpot(b, rand) {
     for (let i = 0; i < 14; i++) {
@@ -95,7 +162,7 @@ Object.assign(SurvivalSys, {
     if (pos) this.dropBag(pos.x, pos.z, items);
     for (const k in state.inventory) state.inventory[k] = 0;
     for (const slot in state.equip) state.equip[slot] = null;
-    Object.assign(state, { bleeding: false, brokenLeg: false, infection: 0, hunger: 100, thirst: 100, stamina: 100 });
+    Object.assign(state, { bleeding: false, brokenLeg: false, infection: 0, hunger: 100, thirst: 100, stamina: 100, filter: 0 });
     if (id === this._localId()) state.died = true;
     this._broadcastState();
     this._savePersistentState();

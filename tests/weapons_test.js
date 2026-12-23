@@ -20,4 +20,5 @@ for (const id of Object.keys(G.ITEM_DEFS)) if (G.ITEM_DEFS[id].weapon && !D[G.IT
   check(found.includes(id), id + ": kommt in Beute, Abwurf oder Rezept vor");
 const keys = Object.values(G.ROUND_SHOP).map(s => s.key).filter(Boolean);
 check(new Set(keys).size === keys.length && Object.keys(G.ROUND_SHOP).length <= 10 + keys.length, "Jeder Kaufeintrag hat eine eigene Taste");
+for (const id of ["gasMask", "filterCartridge"]) check(found.includes(id), id + ": erhältlich");
 done("WEAPONS");

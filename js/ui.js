@@ -253,6 +253,13 @@ const UISys = {
     }
     ctx.globalAlpha = 1;
 
+    // Sperrgebiet
+    if (SurvivalSys.enabled() && SurvivalSys.zone) {
+      const z = SurvivalSys.zone;
+      ctx.fillStyle = "rgba(184,216,32,.22)"; ctx.strokeStyle = "#b8d820"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(px(z.x), pz(z.z), z.r * scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+
     // Pickups
     for (const p of WeaponSys.pickups) {
       if (!p.active) continue;
