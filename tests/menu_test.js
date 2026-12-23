@@ -22,4 +22,14 @@ click("btnRestartPause");
 check(G.RoundSys.enabled() && G.Game.state.mapId === "rounds_yard", "Neustart im Einsatz startet die Partie neu");
 click("btnMenuPause");
 check(!G.NetSys.active && G.Game.state.mapId === "openworld", "Hauptmenü stellt die gewählte Karte wieder her");
+// Netzwerkpartie: Pausenmenü bietet keinen Neustart, der den Raum schließen würde
+G.NetSys.init(); G.NetSys.isHost = true; G.NetSys.connected = true; G.NetSys.code = "1234"; G.NetSys.startSession("ffa");
+G.UISys.showScreen("overlayPause");
+check(G.els.btnRestartPause.style.display === "none", "Netzwerk: Neustart-Knopf ausgeblendet");
+click("btnRestartPause");
+check(G.NetSys.active && G.NetSys.code === "1234", "Netzwerk: Neustart beendet die Sitzung nicht");
+click("btnMenuPause");
+check(!G.NetSys.active, "Netzwerk: Hauptmenü verlässt die Partie");
+G.UISys.showScreen("overlayPause");
+check(G.els.btnRestartPause.style.display === "", "Danach ist Neustart wieder da");
 done("MENU");

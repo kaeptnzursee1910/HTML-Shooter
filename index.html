@@ -14,6 +14,7 @@
     font-family: "Segoe UI", system-ui, Arial, sans-serif; user-select: none; }
   canvas { display: block; touch-action: none; }
   .touchOnly { display: none; } body.touch .touchOnly { display: initial; }
+  body.rounds #scorePanel, body.touch.rounds #scorePanel { display: none; }
   /* Touch: HUD kompakter, damit die Bedienelemente nichts verdecken */
   body.touch #minimapWrap { left: 10px; top: 10px; transform: scale(.62); transform-origin: top left; }
   body.touch #scorePanel { left: 50%; right: auto; top: 8px; transform: translateX(-50%); padding: 4px 14px; font-size: 11px; text-align: center; }

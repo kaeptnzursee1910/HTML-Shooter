@@ -171,11 +171,12 @@ const Main = {
 
     document.addEventListener("pointerlockchange", () => {
       const locked = document.pointerLockElement === Game.renderer.domElement;
-      if (locked && !Game.state.dead) {
+      const alive = !Game.state.dead || RoundSys.enabled();    // Einsatz: auch Zuschauer pausieren
+      if (locked && alive) {
         Game.state.playing = true;
         this.mouseDown = false;
         UISys.showScreen(null);
-      } else if (!Game.state.dead && Game.state.started && !(typeof MatchSys !== "undefined" && MatchSys.holdsScreen())) {
+      } else if (!locked && alive && Game.state.started && !(typeof MatchSys !== "undefined" && MatchSys.holdsScreen())) {
         if (InvUI.open || RoundSys.buyOpen) { Game.state.playing = false; this.mouseDown = false; return; }   // Inventar statt Pausenmenü
         Game.state.playing = false;
         this.mouseDown = false;
@@ -278,6 +279,7 @@ const Main = {
     document.getElementById("btnResume").addEventListener("click", () => this.lockPointer());
     document.getElementById("btnRestart").addEventListener("click", () => this.startGame());
     document.getElementById("btnRestartPause").addEventListener("click", () => {
+      if (NetSys.active && NetSys.code) return;            // im Netzwerk gibt es keinen Alleingang-Neustart
       if (RoundSys.enabled() && !NetSys.code) RoundSys.startSolo(); else this.startGame();
     });
     document.getElementById("btnSettingsStart").addEventListener("click", () => {

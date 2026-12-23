@@ -614,5 +614,27 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
     && st.inventory.wood === 0, "Survival: erschossener Gast lässt seinen Beutesack liegen");
 }
 
+/* Händler über das Netz: der Host prüft und bucht (frisches Paar) */
+{
+  const H2 = makeInstance("Wirt"), G2 = makeInstance("Kunde");
+  H2.NetSys.init(); G2.NetSys.init(); H2.NetSys.isHost = true; G2.NetSys.isHost = false;
+  H2.Main.selectMap("openworld");
+  const [a, b] = dcPair();
+  H2.NetSys._wireDataChannel(a, "kunde"); G2.NetSys._wireDataChannel(b, "host"); a.onopen(); b.onopen(); pump();
+  H2.MatchSys.reset(); H2.NetSys.matchMode = G2.NetSys.matchMode = "ffa";
+  const gid = G2.NetSys.peerId, S = H2.SurvivalSys, t = H2.World.traders[0], actor = H2.NetSys._ensureActor(gid);
+  const st = S._ensurePlayer(gid); st.inventory = { wood: 8 };
+  G2.Game.state.dead = false; G2.Game.state.started = true;
+  const ask = action => { H2.NetSys._lastActionAt[gid] = 0; G2.SurvivalSys.requestAction(action); pump(); };
+  Object.assign(actor, { x: t.x + 40, z: t.z });
+  ask("sell:wood");
+  check(st.inventory.wood === 8 && !st.inventory.token, "Händler: fern vom Stand lehnt der Host ab");
+  Object.assign(actor, { x: t.x, y: H2.World.heightAt(t.x, t.z + 1.5), z: t.z + 1.5 });
+  ask("sell:wood"); ask("sell:wood"); ask("buy:bandage");
+  const mine = G2.SurvivalSys.localState().inventory;
+  check(st.inventory.token === 2 && st.inventory.bandage === 1 && mine.token === 2 && mine.bandage === 1 && !mine.wood,
+    "Händler: Host bucht, Gast erhält sein Inventar (" + st.inventory.token + "/" + mine.token + ")");
+}
+
 console.log(failures === 0 ? "NET_OK" : "NET_FAIL (" + failures + ")");
 process.exit(failures === 0 ? 0 : 1);

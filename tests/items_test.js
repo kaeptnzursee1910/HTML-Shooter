@@ -218,6 +218,8 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
     const [n, price] = G.TRADE_BUY[kind];
     if (price <= n * (G.TRADE_SELL[kind] || 0)) check(false, "Endlos-Gewinn mit " + kind);
   }
+  st.inventory = { token: 620 }; S._savePersistentState(); G.Main.selectMap("stadt"); G.Main.selectMap("openworld");
+  check(S.localState().inventory.token === 620, "Marken überleben Speichern und Laden (" + S.localState().inventory.token + ")");
   G.Main.selectMap("frontier");
   check(W.traders.length === 3, "Grenzland: Lager und zwei Häfen haben Händler");
 }

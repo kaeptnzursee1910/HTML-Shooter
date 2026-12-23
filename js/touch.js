@@ -217,7 +217,7 @@ const TouchSys = {
     } catch (e) {}
   },
   pause() {
-    if (!Game.state.playing || Game.state.dead) return;
+    if (!Game.state.playing || (Game.state.dead && !RoundSys.enabled())) return;
     Game.state.playing = false; Main.mouseDown = false;
     WeaponSys.zooming = false; UISys.setScope(false);
     this.release();

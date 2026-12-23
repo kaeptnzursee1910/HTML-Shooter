@@ -116,11 +116,13 @@ check(Game.state.dead && R.drops.length === 1 && R.drops[0].wid === "rifle" && R
 step(4);
 check(Game.state.dead, "Kein Wiedereinstieg in der laufenden Runde");
 const mine = R.teamOf(N.peerId), mates = Object.keys(N.peers).filter(k => R.teamOf(k) === mine);
-for (const k of mates) N.peers[k].hp = 100;
 R._spectate();
 const first = R.specId;
 R.cycleSpectate(); R._spectate();
-check(mates.length > 0 && mates.includes(first) && (mates.length === 1 || R.specId !== first) && R.hint().includes(N.nameOf(R.specId)), "Zuschauen: lebende Mitspieler durchschalten");
+check(mates.length > 1 && mates.includes(first) && R.specId !== first && R.hint().includes(N.nameOf(R.specId)), "Zuschauen: lebende Mitspieler durchschalten");
+N._actors[first].protectUntil = 0; R.hurt(first, 500, null, "bomb", null); step(.1);
+const seen = new Set(); for (let i = 0; i < 4; i++) { R.cycleSpectate(); R._spectate(); seen.add(R.specId); }
+check(!seen.has(first) && seen.size === mates.length - 1, "Zuschauen überspringt Tote");
 R._botThink = botThink;
 
 // Seitenwechsel

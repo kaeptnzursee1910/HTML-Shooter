@@ -59,7 +59,13 @@ const RoundSys = {
     NetSys.startLocal("rounds");
     MatchSys.startRound();
   },
+  _bodyMode(on) {                                // Punktetafel weicht der Rundenanzeige
+    const c = document.body && document.body.classList;
+    if (c) c.toggle("rounds", on);
+  },
   reset() {
+    this._bodyMode(false);
+    if (typeof WeaponSys !== "undefined" && WeaponSys.gunGroup) WeaponSys.gunGroup.visible = true;
     this.phase = "off"; this.round = 0; this.score = { red: 0, blue: 0 }; this.swapped = false;
     this.data = {}; this.bots = {}; this._lossStreak = { red: 0, blue: 0 }; this._loadoutKey = ""; this.bomb = null;
     this.clearField();
@@ -471,7 +477,7 @@ const RoundSys = {
       if (NetSys.isHost) this._hostTick(dt);
       else if (this.left > 0) this.left = Math.max(0, this.left - dt);
     }
-    this._spectate();
+    this._spectate(dt);
     this._syncMarkers();
     this._updateHud();
   },
@@ -776,8 +782,11 @@ const RoundSys = {
     if (mates.length) this.specId = mates[(mates.indexOf(this.specId) + 1) % mates.length];
     return true;
   },
-  _spectate() {
-    if (!Game.state.dead) { this.specId = null; return; }
+  _spectate(dt) {
+    if (WeaponSys.gunGroup) WeaponSys.gunGroup.visible = !Game.state.dead;   // Zuschauer halten keine Waffe
+    if (!Game.state.dead) { this.specId = null; this._deadFor = 0; return; }
+    this._deadFor = (this._deadFor || 0) + (dt || 0);
+    if (this._deadFor > 3) UISys.hideDeath();                                // Sicht freigeben
     const mates = this._mates();
     if (!mates.includes(this.specId)) this.specId = mates[0] || null;
     const id = this.specId;
@@ -826,6 +835,7 @@ const RoundSys = {
     if (!hud) return;
     const show = MatchSys.st === "run" && this.phase !== "off";
     hud.style.display = show ? "block" : "none";
+    this._bodyMode(show);
     if (!show) { this.closeBuy(); return; }
     const d = this.me(), b = this.bomb || {};
     const time = b.state === "planted" ? b.left : this.left, secs = Math.max(0, Math.ceil(time));

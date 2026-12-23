@@ -195,11 +195,13 @@ const UISys = {
   /* ---------- Screens ---------- */
   showScreen(name) {
     this.screen = name;
+    const restart = document.getElementById("btnRestartPause");
+    if (restart) restart.style.display = NetSys.active && NetSys.code ? "none" : "";
     for (const id of ["overlayStart", "overlayPause", "overlayGameOver", "overlaySettings", "overlayNet", "overlayLobby", "overlayMatch"]) {
       const el = document.getElementById(id);
       if (el) { el.style.display = (id === name) ? "flex" : "none"; if (id === name) el.scrollTop = 0; }   // oben beginnen
     }
-    this.el.hud.style.display = (name === null && Game.state.started && !Game.state.dead) ? "block" : "none";
+    this.el.hud.style.display = (name === null && Game.state.started && (!Game.state.dead || RoundSys.enabled())) ? "block" : "none";
   },
 
   /* ---------- Minimap ---------- */
