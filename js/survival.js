@@ -235,7 +235,9 @@ const SurvivalSys = {
 
   _createLoot() {
     const zones = { supplyYard: [], depot: [], woodland: [], trail: [] };
+    const designed = World.places.length > 0;      // entworfene Karte: genau die Fundstellen mit Quelle, ohne Obergrenze
     for (const spot of World.pickupSpots) {
+      if (designed && !spot.source) continue;      // Waffen-/Munitionsplätze der Häuser sind keine Rohstoffe
       const sourceId = spot.source === "farm" ? "woodland"
         : spot.source === "port" ? "supplyYard"
           : spot.x < 0 ? (spot.z < 0 ? "supplyYard" : "woodland")
@@ -245,7 +247,7 @@ const SurvivalSys = {
     let index = 0;
     for (const sourceId of Object.keys(SURVIVAL_SOURCES)) {
       const source = SURVIVAL_SOURCES[sourceId];
-      for (const spot of zones[sourceId].slice(0, 8)) {
+      for (const spot of zones[sourceId].slice(0, designed ? 99 : 8)) {
         const kind = source.items[(index + Math.floor(World.generationSeed % source.items.length)) % source.items.length];
         const amount = 1 + ((index + Math.floor(World.generationSeed / 7)) % 3);
         const group = this._buildLoot(kind);

@@ -403,6 +403,7 @@ const Main = {
       SurvivalSys.reset();
       WeaponSys.placePickups();     // Pickups der neuen Karte verteilen
     });
+    if (NetSys.active) NetSys.afterLoad();
   },
 
   switchByIndex(i) {

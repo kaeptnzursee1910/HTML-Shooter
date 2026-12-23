@@ -16,7 +16,7 @@ const NET_MAX_ENTITIES = 14;                // Spieler + Bots im Rundenmodus
 const NET_REWIND_MAX = 250;                 // Lag-Kompensation: höchstens so weit zurück (ms)
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
-const NET_PROTOCOL_VERSION = 21;
+const NET_PROTOCOL_VERSION = 22;
 const NET_WORLD_VERSION = 1;
 const NET_SIM_HZ = 60;
 const NET_SNAPSHOT_HZ = 60;               // Positionen (unzuverlässiger Kanal)
@@ -465,6 +465,7 @@ const NetSys = {
         if (!guest.pid) {
           if (m.t !== "hello" || m.from.length > 32 || !/^[a-z0-9_-]+$/i.test(m.from)) return;
           guest.pid = m.from;
+          guest.joinedAt = Date.now();
           guest.key = typeof m.key === "string" ? m.key.slice(0, 40) : "";
           // Neu geladener Browser: die stumme Altverbindung weicht sofort (nicht erst nach 15 s)
           if (guest.key) for (const o of this._guests.slice()) {
@@ -734,9 +735,16 @@ const NetSys = {
     for (const id of Object.keys(this._actors)) if (!this._actors[id].disconnectedAt) this._respawnActor(id, this._actors[id]);
   },
 
+  /* Das Laden einer Karte blockiert das Gerät: Zeitgrenzen danach neu beginnen */
+  afterLoad() {
+    this._lastPongAt = this._lastHostMessageAt = Date.now();
+    for (const id in this._lastSeenAt) this._lastSeenAt[id] = Date.now();
+  },
+
   update(dt) {
     if (typeof MatchSys !== "undefined") MatchSys.update(dt);
     if (!this.active || !this.connected) return;
+
 
     if (this.isHost) {
       this._fixedAccumulator = Math.min(this._fixedAccumulator + dt, .25);
@@ -780,7 +788,9 @@ const NetSys = {
     if (this.isHost) {
       const now = Date.now();
       for (const guest of this._guests.slice()) {
-        if (!guest.pid || now - (this._lastSeenAt[guest.pid] || now) <= 15000) continue;
+        /* frisch beigetreten lädt der Gast noch die große Insel (auf langsamen Geräten lange) */
+        const limit = World.places.length && now - (guest.joinedAt || 0) < 60000 ? 45000 : 15000;
+        if (!guest.pid || now - (this._lastSeenAt[guest.pid] || now) <= limit) continue;
         this._setStatus(this.nameOf(guest.pid) + " reagiert nicht – Verbindung wird bereinigt.");
         try { guest.dc.close(); } catch (e) {}
       }

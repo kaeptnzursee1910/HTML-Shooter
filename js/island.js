@@ -21,7 +21,7 @@ const ISLAND = {
     lighthouse: [303, 270], radio: [190, -130], checkpoint: [38, -50], base: [-236, -228], camp: [90, 232], fuel: [0, 0] },
   /* Orte: Bauplatz (eben) und Name auf Karte und Anzeige; r = Radius des Ortes */
   PLACES: [
-    { id: "harbor", name: "Salzhaven", x: -115, z: 549, r: 58 },
+    { id: "harbor", name: "Salzhaven", x: -115, z: 549, r: 58, rect: [-165, -65, 500, 578] },
     { id: "town", name: "Birkfeld", x: -220, z: 80, r: 64 },
     { id: "farm", name: "Heidehof", x: 290, z: 144, r: 52 },
     { id: "sawmill", name: "Sägewerk Tannbruch", x: -172, z: -416, r: 36 },
@@ -56,7 +56,7 @@ const ISLAND = {
     { id: "town2", w: 7, via: [[380, 312], [430, 312], [470, 312], [512, 312]] },
     { id: "farm2", w: 5, via: [[-380, -240], [-380, -190]] },
     { id: "sawmill2", w: 5, via: [[522, 34], [534, 3]] },
-    { id: "camping2", w: 5, via: [[60, 172], [30, 163]] },
+    { id: "camping2", w: 5, via: [[42, 157]] },
     { id: "checkpoint2", w: 6, via: [[-430, 394], [-428, 418]] },
     { id: "fuel", w: 6, via: [[92, -247]] },
   ],
@@ -411,6 +411,7 @@ Object.assign(World, {
       this.addFence(scene, -164, 68, -90, 70);
       this.addCar(scene, -138, 36, true);
       this.addMarketStall(scene, -99, 72);
+        supply(-104, 74, "farm"); supply(-142, 14, "farm"); supply(-72, 14, "port");
         car(...[-150, 42, 1.57]);
       },
       farm: group => {

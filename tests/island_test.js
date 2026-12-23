@@ -109,6 +109,13 @@ check(house.some(l => l.building === "grocery") && house.some(l => l.building ==
 check(S.zone && inPlace(S.zone, "base"), "Sperrgebiet liegt auf der Sperrbasis");
 check(S.loot.some(l => l.building === "military" && inPlace(l, "checkpoint")), "Kontrollposten bleibt ohne Maske nutzbar");
 
+/* Jeder Ort hat draußen etwas zu holen (außer dem Startlager) */
+const supplies = S.loot.filter(l => !l.building);
+const empty = World.places.filter(p => p.id !== "camp" && !supplies.some(l => Math.hypot(l.x - p.x, l.z - p.z) <= p.r + 6));
+check(!empty.length, supplies.length + " Außenfunde, jeder Ort hat welche " + empty.map(p => p.name));
+check(supplies.every(l => near(l.x, l.z, 1.8)), "Außenfunde erreichbar " + supplies.filter(l => !near(l.x, l.z, 1.8)).map(l => Math.round(l.x) + "/" + Math.round(l.z)));
+check(h(-102, 615) < sea - 1 && h(-110, 616) < sea - 1, "Kutter und Stegende stehen wirklich im Wasser");
+
 /* Wasser */
 check(!World.nearWater(-220, 80, 3.5) && !World.nearWater(0, 0, 3.5), "im Inland kein Wasser");
 check(World.nearWater(-110, 619, 3.5), "am Steg kann man angeln und trinken");
@@ -120,7 +127,7 @@ let dry = true;
 for (let i = 0; i < 300; i++) { const q = World.randomSpawnFar(-400 + (i % 20) * 40, -400 + (i % 15) * 56, 45); if (h(q.x, q.z) < sea + .4) dry = false; }
 check(dry, "niemand erscheint im Meer");
 S.createNodes();
-check(S.nodes.length > 40 && S.nodes.every(n => h(n.x, n.z) > sea), "keine Vorkommen im Meer");
+check(S.nodes.length > 250 && S.nodes.every(n => h(n.x, n.z) > sea), "keine Vorkommen im Meer");
 
 /* Bauen: an Land ja, im Wasser nein */
 const id = S._localId(), me = S._ensurePlayer(id);
@@ -128,4 +135,15 @@ Object.assign(me.inventory, { wood: 40, scrap: 10 });
 G.Game.state.yaw = 0; Player.pos.set(-110, -.25, 619);
 S.handleAction(id, "build:wall");
 check(!S.structures.length, "im Meer wird nicht gebaut");
+/* Bauen an Land, speichern, neu laden: alles steht wieder an seinem Platz */
+S.clearZone();
+Object.assign(me.inventory, { wood: 40, scrap: 10 });
+G.Game.state.yaw = 0;
+Object.assign(me.inventory, { stone: 10 });
+for (let x = 20; x < 120 && !S.structures.length; x += 4) { Player.pos.set(x, h(x, 320), 320); S.handleAction(id, "build:generator"); }
+const mine = () => S.structures.map(s => [s.type, s.x, s.z, +s.y.toFixed(2)].join()).join(";");
+const built = mine();
+S._savePersistentState();
+load(99); load(4711);
+check(built && mine() === built, "Gebautes übersteht Speichern und Laden (" + built + ")");
 done("ISLAND");
