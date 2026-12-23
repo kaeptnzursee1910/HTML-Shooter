@@ -2317,21 +2317,13 @@ const World = {
       }
       return paletteColors.get(palette);
     };
-    for (let i = 0; i < pos.count; i++) {
-      const h = pos.getZ(i);                       // lokale +Z = world +Y
-      const wx = pos.getX(i), wz = -pos.getY(i);
-      const terrainZone = this._openWorldZones && this._openWorldZones.find(q =>
-        wx >= q.ox - q.half && wx <= q.ox + q.half && wz >= q.oz - q.half && wz <= q.oz + q.half);
-      const vertexPalette = terrainZone ? terrainZone.palette : pal;
+    const zones = this._openWorldZones, mixC = new THREE.Color();
+    const zoneAt = (x, z) => zones && zones.find(q => x >= q.ox - q.half && x <= q.ox + q.half && z >= q.oz - q.half && z <= q.oz + q.half);
+    const shade = (vertexPalette, h, steep, m1, m2) => {
       const palette = getPaletteColors(vertexPalette);
       const snowLine = vertexPalette.snowLine === undefined ? 9 : vertexPalette.snowLine;
-      const steep = 1 - nrm.getZ(i);               // 0 = flach, →1 = senkrecht (Mesh noch unrotiert: lokale +Z = oben)
       const tRock = Util.clamp((steep - .14) / .16, 0, 1);
       const highT = Util.clamp((h - 9) / 7, 0, 1) * .85;
-      // Großflächige Variation (Wiesenflecken, trockene Stellen) bricht die
-      // Kachelung der Grastextur auf
-      const m1 = this._vnoise(wx * .021 + 31, wz * .021 - 17);          // [-1,1]
-      const m2 = this._vnoise(wx * .075 - 5, wz * .075 + 9);
       tmpC.copy(palette.low).lerp(palette.high, Util.clamp(h / 8 + m1 * .35 + .1, 0, 1) * .65);
       tmpC.multiplyScalar(.9 + m2 * .12);
       tmpC.lerp(palette.rock, Math.max(tRock, highT));
@@ -2339,7 +2331,34 @@ const World = {
         // Schnee liegt auf sanfteren Hängen; an Steilwänden bleibt Fels
         tmpC.lerp(palette.snow, Util.clamp((h - snowLine) / 5, 0, 1) * (1 - tRock * .75));
       }
-      colors[i * 3] = tmpC.r; colors[i * 3 + 1] = tmpC.g; colors[i * 3 + 2] = tmpC.b;
+      return tmpC;
+    };
+    /* Gewicht der Seite „x > 0“: weicher Übergang von BLEND Metern beidseits der Regionsgrenze */
+    const BLEND = 38, side = d => { const t = Util.clamp(d / BLEND * .5 + .5, 0, 1); return t * t * (3 - 2 * t); };
+    for (let i = 0; i < pos.count; i++) {
+      const h = pos.getZ(i);                       // lokale +Z = world +Y
+      const wx = pos.getX(i), wz = -pos.getY(i);
+      const terrainZone = zoneAt(wx, wz);
+      const steep = 1 - nrm.getZ(i);               // 0 = flach, →1 = senkrecht (Mesh noch unrotiert: lokale +Z = oben)
+      // Großflächige Variation (Wiesenflecken, trockene Stellen) bricht die
+      // Kachelung der Grastextur auf
+      const m1 = this._vnoise(wx * .021 + 31, wz * .021 - 17);          // [-1,1]
+      const m2 = this._vnoise(wx * .075 - 5, wz * .075 + 9);
+      let r = 0, g = 0, bl = 0, total = 0;
+      if (zones && terrainZone && (Math.abs(wx) < BLEND + 16 || Math.abs(wz) < BLEND + 16)) {
+        const fx = side(wx + this._vnoise(wx * .06 + 7, wz * .06) * 16), fz = side(wz + this._vnoise(wx * .06, wz * .06 - 3) * 16);
+        for (const [sx, sz, weight] of [[-1, -1, (1 - fx) * (1 - fz)], [1, -1, fx * (1 - fz)], [-1, 1, (1 - fx) * fz], [1, 1, fx * fz]]) {
+          const q = weight > 0 && zoneAt(sx * terrainZone.half, sz * terrainZone.half);
+          if (!q) continue;
+          mixC.copy(shade(q.palette, h, steep, m1, m2));
+          r += mixC.r * weight; g += mixC.g * weight; bl += mixC.b * weight; total += weight;
+        }
+      }
+      if (total > 0) { colors[i * 3] = r / total; colors[i * 3 + 1] = g / total; colors[i * 3 + 2] = bl / total; }
+      else {
+        const c = shade(terrainZone ? terrainZone.palette : pal, h, steep, m1, m2);
+        colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+      }
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 
