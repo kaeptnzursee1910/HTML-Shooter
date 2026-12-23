@@ -2510,6 +2510,8 @@ const World = {
         if (o.isMesh && o.geometry && !shared.has(o.geometry)) o.geometry.dispose();
       });
     }
+    // Zylinder haben oft zufällige Maße: ohne Leeren wüchse der Cache mit jedem Kartenwechsel
+    for (const k in this._geoCache) if (/^c[0-9.]/.test(k)) { this._geoCache[k].dispose(); delete this._geoCache[k]; }
     this.root = null;
     this.colliders.length = 0; this.blockers.length = 0; this.shootTargets.length = 0;
     this.minimapRects.length = 0; this.pickupSpots.length = 0;
