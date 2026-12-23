@@ -224,6 +224,7 @@
   #flash { position: fixed; inset: 0; background: #fff; z-index: 9; display: none; pointer-events: none; }
   #buyMenu { display: none; position: fixed; inset: 0; z-index: 12; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: rgba(8,11,16,.82); color: #eef2f6; }
   #buyList { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-width: 94vw; } #buyMenu button { margin: 0; padding: 8px 12px; font-size: 13px; text-align: left; } #buyMenu button:disabled { opacity: .35; }
+  @media (max-height: 460px) { #buyList { grid-template-columns: 1fr 1fr 1fr; gap: 4px; } #buyMenu button { padding: 6px 8px; font-size: 11px; } #buyMenu h3 { margin: 0; } }
   .soloRounds { justify-content: center; flex-wrap: wrap; gap: 6px; } .soloRounds select { background: #18202b; color: #fff; border-radius: 8px; padding: 6px; }
   .settingRow label { text-align: left; opacity: .9; letter-spacing: .5px; }
   .settingRow output { text-align: right; color: #ffd24d; font-weight: 700; }
@@ -366,7 +367,7 @@
     <b>E</b><span>Fahrzeug ein-/aussteigen · Einsatz: Sprengsatz legen/entschärfen</span>
     <b>I / F / Z</b><span>Survival: Inventar &amp; Bauen · Sammeln · Bauteil wiederholen</span>
     <b>B / G / V</b><span>Einsatz: Kaufen · Granate werfen · Waffe ablegen</span>
-    <b>1–5 / Rad / Q</b><span>Waffe wechseln</span>
+    <b>1–8 / Rad / Q</b><span>Waffe wechseln</span>
     <b>Rechtsklick</b><span>Zielen (Gewehr/Scharfschütze)</span>
     <b>0</b><span>Taschenlampe</span>
     <b>Esc</b><span>Pause</span>

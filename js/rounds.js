@@ -16,8 +16,11 @@ const ROUND_SHOP = {
   flash:   { name: "Blendgranate",     price: 200, nade: true, max: 2 },
   smoke:   { name: "Rauchgranate",     price: 300, nade: true, max: 1 },
   kit:     { name: "Entschärfset (Verteidiger)", price: 400 },
+  magnum:  { name: "Revolver",         price: 900,  weapon: true, key: "Q" },
+  dmr:     { name: "Präzisionsgewehr", price: 2200, weapon: true, key: "E" },
+  lmg:     { name: "Leichtes MG",      price: 3700, weapon: true, key: "R" },
 };
-const ROUND_AMMO = { pistol: 36, smg: 90, rifle: 90, shotgun: 32, sniper: 20 };
+const ROUND_AMMO = { pistol: 36, smg: 90, rifle: 90, shotgun: 32, sniper: 20, magnum: 24, dmr: 48, lmg: 150 };
 const ECON = { start: 800, max: 12000, kill: 300, win: 3000, lossBase: 1500, lossStep: 500, lossMax: 3000, plant: 300, defuse: 300 };
 const ROUND_TIME = { freeze: 8, buyLive: 12, live: 115, over: 5, bomb: 40, plant: 3, defuse: 8, defuseKit: 4 };
 const BOT_NAMES = ["Kiesel", "Funke", "Moos", "Distel", "Krähe", "Flint", "Birke", "Zunder", "Quarz", "Nessel"];
@@ -99,7 +102,7 @@ const RoundSys = {
     MatchSys.startRound();
   },
   armAll() {                                       // freie Waffenwahl: alles geladen
-    for (const w of ["pistol", "smg", "rifle", "shotgun", "sniper"]) {
+    for (const w of ["pistol", "smg", "rifle", "shotgun", "sniper", "magnum", "dmr", "lmg"]) {
       WeaponSys.owned[w] = true;
       WeaponSys.ammo[w] = WEAPON_DEFS[w].mag;
       WeaponSys.reserve[w] = WEAPON_DEFS[w].reserveMax;
@@ -107,7 +110,7 @@ const RoundSys = {
     UISys.updateWeaponHud();
   },
   _armBot(id) {
-    const kit = ["smg", "rifle", "rifle", "shotgun", "sniper"];
+    const kit = ["smg", "rifle", "rifle", "shotgun", "sniper", "dmr", "lmg"];
     this._data(id).primary = kit[Math.floor(Math.random() * kit.length)];
   },
   startDmMatch() {                                 // Host, vor NetSys.resetRound
@@ -996,7 +999,7 @@ const RoundSys = {
     Object.keys(ROUND_SHOP).forEach((item, i) => {
       const s = ROUND_SHOP[item], btn = document.createElement("button");
       const have = s.weapon ? d.primary === item : s.nade ? d[item] >= s.max : item === "vest" ? d.armor : d[item];
-      btn.textContent = ((i + 1) % 10) + "  " + s.name + "  –  $" + s.price + (have ? "  ✓" : "");
+      btn.textContent = (s.key || (i + 1) % 10) + "  " + s.name + "  –  $" + s.price + (have ? "  ✓" : "");
       btn.disabled = !!have || d.money < s.price || (item === "kit" && this.teamOf(NetSys.peerId) !== this.defenders());
       btn.addEventListener("click", () => this.request({ a: "buy", item }));
       list.appendChild(btn);
@@ -1004,9 +1007,11 @@ const RoundSys = {
   },
   /* Zifferntasten im Kaufmenü */
   buyKey(code) {
+    if (!this.buyOpen) return false;
     const m = /^Digit(\d)$/.exec(code);
-    if (!this.buyOpen || !m) return false;
-    const item = Object.keys(ROUND_SHOP)[(+m[1] + 9) % 10];
+    const item = m ? Object.keys(ROUND_SHOP)[(+m[1] + 9) % 10]
+      : Object.keys(ROUND_SHOP).find(k => "Key" + ROUND_SHOP[k].key === code);
+    if (!m && !item) return false;
     if (item) this.request({ a: "buy", item });
     return true;
   },

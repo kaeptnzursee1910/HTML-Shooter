@@ -14,6 +14,9 @@ const WEAPON_DEFS = {
   axe:     { name: "Axt",           dmg: 45,  rate: .75,  mag: 1,  reload: 0,   spread: 0, range: 2.6, auto: true,  pellets: 1, reserveMax: 0, recoilKick: 0, shakeAmt: .08, melee: true },
   pickaxe: { name: "Spitzhacke",    dmg: 38,  rate: .8,   mag: 1,  reload: 0,   spread: 0, range: 2.6, auto: true,  pellets: 1, reserveMax: 0, recoilKick: 0, shakeAmt: .08, melee: true },
   sniper:  { name: "Scharfschütze", dmg: 130, rate: .7,   mag: 5,  reload: 2.6, spread: .0015, range: 500, auto: false, pellets: 1, reserveMax: 40,       recoilKick: 1.5, shakeAmt: .2, zoomFov: 20 },
+  magnum:  { name: "Revolver",      dmg: 62,  rate: .42,  mag: 6,  reload: 2.2, spread: .008,  range: 180, auto: false, pellets: 1, reserveMax: 48,       recoilKick: 1.1, shakeAmt: .14 },
+  dmr:     { name: "Präzisionsgewehr", dmg: 55, rate: .28, mag: 12, reload: 2.1, spread: .006,  range: 350, auto: false, pellets: 1, reserveMax: 96,       recoilKick: .9,  shakeAmt: .11, zoomFov: 35 },
+  lmg:     { name: "Leichtes MG",   dmg: 24,  rate: .095, mag: 75, reload: 4.2, spread: .038,  range: 200, auto: true,  pellets: 1, reserveMax: 225,      recoilKick: .55, shakeAmt: .09 },
   bow:     { name: "Bogen",         dmg: 55,  rate: .5,   mag: 1,  reload: .8,  spread: .008,  range: 80,  auto: false, pellets: 1, reserveMax: 40,       recoilKick: .2,  shakeAmt: .02, silent: true },
 };
 
@@ -24,12 +27,16 @@ const RECOIL = {
   rifle:   { up: .009, side: [0, .1, .3, .5, .5, .2, -.2, -.5, -.6, -.3] },
   shotgun: { up: .035, side: [.2, -.2] },
   sniper:  { up: .05,  side: [.15, -.15] },
+  magnum:  { up: .028, side: [.15, -.15] },
+  dmr:     { up: .022, side: [0, .2, -.2, .3, -.3] },
+  lmg:     { up: .008, side: [0, .2, .4, .6, .3, -.1, -.4, -.6, -.3, 0] },
   bow:     { up: .012, side: [.2, -.2] },
 };
 const SPREAD_MAX = 4;                       // größter Streuungsfaktor (auch Obergrenze beim Host)
 
 /* Munitionsart je Waffe auf Survival-Karten */
-const AMMO_OF = { pistol: "ammo_light", smg: "ammo_light", rifle: "ammo_rifle", shotgun: "ammo_shell", sniper: "ammo_heavy", bow: "ammo_arrow" };
+const AMMO_OF = { pistol: "ammo_light", smg: "ammo_light", rifle: "ammo_rifle", shotgun: "ammo_shell", sniper: "ammo_heavy", bow: "ammo_arrow",
+  magnum: "ammo_light", dmr: "ammo_rifle", lmg: "ammo_rifle" };
 
 const WeaponSys = {
   move: 0, shotIndex: 0, lastShotTime: 0, ejectTimer: 0,
@@ -368,14 +375,78 @@ const WeaponSys = {
         addHand(0, -.11, .05, -.11, false);
         addHand(.005, -.02, -.3, null, true);                    // linke Hand am Vorderschaft
         break;
+      case "magnum": {
+        box(.05, .055, .12, 0, .04, -.06);                       // Rahmen
+        tube(.038, .085, 0, .035, -.11, greyMetal);              // Trommel
+        tube(.02, .2, 0, .05, -.25);                             // schwerer Lauf
+        box(.02, .02, .2, 0, .025, -.25, darkPoly);              // Ausstoßerstange
+        box(.01, .025, .016, 0, .083, -.33, greyMetal);          // Korn
+        box(.03, .03, .025, 0, .075, .005, greyMetal);           // Hahn
+        box(.012, .035, .012, 0, -.02, -.06, greyMetal);         // Abzug
+        box(.014, .012, .08, 0, -.045, -.07, darkPoly);          // Abzugsbügel
+        const mgGrip = box(.052, .14, .075, 0, -.08, .03, woodMat);
+        mgGrip.rotation.x = .42;
+        box(.035, .016, .014, 0, .082, -.02, greyMetal);         // Kimme
+        for (const side of [1, -1]) box(.004, .012, .012, side * .028, -.085, .032, greyMetal);   // Griffschrauben
+        g.userData.mag = [];
+        muzzleZ = -.36;
+        addHand(0, -.09, .035, -.09, false);
+        addHand(-.01, -.12, .09, null, true);
+        break;
+      }
+      case "dmr": {
+        box(.064, .08, .42, 0, 0, -.14);                         // Gehäuse
+        box(.066, .06, .24, 0, -.01, -.44, woodMat);             // Holzvorderschaft
+        tube(.016, .34, 0, .015, -.72);                          // Lauf
+        tube(.022, .07, 0, .015, -.91, greyMetal);
+        box(.012, .035, .016, 0, .065, -.84, greyMetal);         // Korn
+        tube(.032, .24, 0, .09, -.14, gunmetal);                 // kurzes Zielfernrohr
+        const dLens = new THREE.Mesh(new THREE.CircleGeometry(.027, 14), lensMat);
+        dLens.position.set(0, .09, -.262); g.add(dLens);
+        box(.022, .04, .04, 0, .052, -.08, greyMetal);
+        box(.022, .04, .04, 0, .052, -.22, greyMetal);
+        const dMag = box(.044, .12, .09, 0, -.095, -.15, gunmetal);
+        dMag.rotation.x = .14;
+        g.userData.mag = [dMag];
+        const dGrip = box(.05, .12, .07, 0, -.1, .04, woodMat);
+        dGrip.rotation.x = .4;
+        box(.055, .09, .26, 0, -.035, .24, woodMat);             // Holzschaft
+        box(.06, .12, .03, 0, -.045, .38, darkPoly);
+        muzzleZ = -.95;
+        addHand(0, -.1, .05, -.1, false);
+        addHand(.005, -.02, -.42, null, true);
+        break;
+      }
+      case "lmg": {
+        box(.085, .11, .42, 0, 0, -.14);                         // breites Gehäuse
+        box(.07, .03, .26, 0, .07, -.1, greyMetal);              // Zuführdeckel
+        box(.02, .03, .03, 0, .1, -.34, greyMetal);
+        tube(.024, .42, 0, .015, -.56);                          // dicker Lauf
+        for (let i = 0; i < 5; i++) tube(.033, .018, 0, .015, -.4 - i * .05, greyMetal);   // Kühlrippen
+        tube(.03, .07, 0, .015, -.79, greyMetal);
+        const drum = box(.13, .14, .14, -.01, -.13, -.14, darkPoly);   // Munitionskasten
+        const lid = box(.136, .02, .146, -.01, -.055, -.14, greyMetal);
+        g.userData.mag = [drum, lid];
+        const lGrip = box(.05, .13, .07, 0, -.12, .06, darkPoly);
+        lGrip.rotation.x = .3;
+        box(.07, .11, .22, 0, -.01, .23, darkPoly);              // Kolben
+        box(.075, .13, .03, 0, -.02, .35, greyMetal);
+        tube(.011, .2, .045, -.07, -.56, greyMetal);             // Zweibein (angeklappt)
+        tube(.011, .2, -.045, -.07, -.56, greyMetal);
+        muzzleZ = -.83;
+        addHand(0, -.12, .07, -.12, false);
+        addHand(.005, -.02, -.36, null, true);
+        break;
+      }
     }
 
     // Mündungspunkt (für Tracer/Mündungsfeuer) – exakt vor dem Laufende
     const muzzle = new THREE.Object3D();
-    muzzle.position.set(0, id === "pistol" ? .045 : id === "shotgun" ? .035 : .015, muzzleZ);
+    muzzle.position.set(0, id === "magnum" ? .05 : id === "pistol" ? .045 : id === "shotgun" ? .035 : .015, muzzleZ);
     g.add(muzzle);
     g.userData.muzzle = muzzle;
-    const port = { pistol: [.04, .06, -.02], smg: [.05, .012, -.12], rifle: [.045, .045, -.1], shotgun: [.05, .012, -.06], sniper: [.045, .012, -.1], bow: [0, 0, 0] }[id];
+    const port = { pistol: [.04, .06, -.02], smg: [.05, .012, -.12], rifle: [.045, .045, -.1], shotgun: [.05, .012, -.06], sniper: [.045, .012, -.1], bow: [0, 0, 0],
+      magnum: [0, 0, 0], dmr: [.042, .02, -.1], lmg: [.055, -.01, -.08] }[id];
     const eject = new THREE.Object3D(); eject.position.set(...port); g.add(eject); g.userData.eject = eject;
     for (const part of (g.userData.mag || []).concat(g.userData.leftHand || [])) part.userData.base = part.position.clone();
 
@@ -710,7 +781,7 @@ const WeaponSys = {
     for (const p of this.pickups) { this.scene.remove(p.group); Util.disposeGroup(p.group); }
     this.pickups = [];
     this.pickupCycle = 0;          // deterministisch: gleiche Karte → gleiche Pickups (Index = Kennung im Multiplayer)
-    const weaponOrder = ["smg", "rifle", "shotgun", "sniper"];
+    const weaponOrder = ["smg", "rifle", "shotgun", "sniper", "magnum", "dmr", "lmg"];
 
     for (const spot of World.pickupSpots) {
       let group, kind = spot.type, wid = null;
@@ -966,7 +1037,7 @@ const WeaponSys = {
   },
 
   ownedList() {
-    const order = ["fists", "knife", "axe", "pickaxe", "pistol", "smg", "rifle", "shotgun", "sniper", "bow"];
+    const order = ["fists", "knife", "axe", "pickaxe", "pistol", "smg", "rifle", "shotgun", "sniper", "magnum", "dmr", "lmg", "bow"];
     return order.filter(id => this.owned[id]);
   },
 };

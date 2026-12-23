@@ -43,6 +43,9 @@ const ITEM_DEFS = {
   fishingRod: { name: "Angel", cat: "res", weight: .7, color: 0x8a6a40, stack: 1 },
   rawFish:    { name: "Roher Fisch", cat: "food", weight: .5, color: 0x8fa9b8, food: 12, sick: true },
   cookedFish: { name: "Gebratener Fisch", cat: "food", weight: .4, color: 0xa9713a, food: 50 },
+  w_magnum:   { name: "Revolver", cat: "weapon", weight: 1.5, color: 0x333840, stack: 1, weapon: "magnum" },
+  w_dmr:      { name: "Präzisionsgewehr", cat: "weapon", weight: 4.2, color: 0x333840, stack: 1, weapon: "dmr" },
+  w_lmg:      { name: "Leichtes MG", cat: "weapon", weight: 6.5, color: 0x333840, stack: 1, weapon: "lmg" },
   w_sniper:   { name: "Scharfschützengewehr", cat: "weapon", weight: 5, color: 0x333840, stack: 1, weapon: "sniper" },
 
   cap:        { name: "Mütze", cat: "gear", weight: .2, color: 0x55606e, stack: 1, equip: "head", armor: .03 },

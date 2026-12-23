@@ -39,7 +39,7 @@ THREE.WebGLRenderer.prototype.render = function(){};
 `;
 src += "\n;\n" + fs.readFileSync("js/main.js", "utf8");
 // top-level const sind nicht am Kontext-Objekt → explizit exportieren
-src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, MatchSys, RoundSys, InvUI, THREE, ITEM_DEFS, RECIPES, SURVIVAL_STRUCTURE_DEFS, TRADE_BUY, TRADE_SELL, ORDERS, Effects, AudioSys, EnemySys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
+src += "\n;globalThis.__api = { Game, World, Main, NetSys, Player, WeaponSys, UISys, VehicleSys, SurvivalSys, MatchSys, RoundSys, InvUI, THREE, ITEM_DEFS, RECIPES, SURVIVAL_STRUCTURE_DEFS, TRADE_BUY, TRADE_SELL, ORDERS, WEAPON_DEFS, ROUND_SHOP, ROUND_AMMO, AMMO_OF, RECOIL, Effects, AudioSys, EnemySys, TouchSysStub: (globalThis.TouchSys = { enabled: false, mx: 0, mz: 0, update() {}, init() {}, release() {}, engage() {} }) };";
 const script = new vm.Script(src, { filename: "game-bundle.js" });
 
 function makeInstance(name) {

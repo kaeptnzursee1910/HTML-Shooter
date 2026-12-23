@@ -33,7 +33,7 @@ Alle vier Karten haben zusätzliche, begehbare Deckungsriegel und versetzte Durc
 | J | Kräuterauftrag am Waldlager annehmen/abgeben |
 | M / N / L / K | Werkbank / Lagerkiste / Tor bauen / Tor öffnen-schließen |
 | O / P / U / Y | Nahes Kisten- oder Fahrzeuglager ein-/ausräumen / tanken / reparieren |
-| 1–5, Mausrad, Q | Waffe wechseln |
+| 1–8, Mausrad, Q | Waffe wechseln |
 | Rechtsklick halten | Zielen (Sturmgewehr: Visierzoom, Scharfschütze: Zielfernrohr) |
 | Esc | Pause |
 
@@ -43,7 +43,7 @@ Startmenü → „Team-Deathmatch gegen Bots“ (Karte, Teamgröße, Bot-Stärke
 
 ## Einsatz (Runden-Teammodus)
 
-Zwei Teams, kein Wiedereinstieg in der laufenden Runde. **Angreifer** tragen einen Sprengsatz zu Zielort A oder B (E halten zum Legen, 40 s bis zur Zündung), **Verteidiger** halten sie auf oder entschärfen (E halten, 8 s, mit Set 4 s). Geld gibt es für Start, Abschüsse, Legen/Entschärfen und Rundenende (Niederlagenserie erhöht den Trostbonus). **B** öffnet in der Kaufzeit am Startpunkt das Kaufmenü (Waffen, Weste, Helm, Granaten, Set; Ziffern 1–0 kaufen direkt). **G** wirft die nächste Granate, **6/7/8** Spreng-, Blend-, Rauchgranate. Waffen und Sprengsatz bleiben beim Tod liegen; **V** legt die Waffe ab (für Mitspieler). Der gelegte Sprengsatz piept immer schneller. Seitenwechsel zur Halbzeit; gewonnen hat, wer zuerst 4, 8 oder 13 Runden holt.
+Zwei Teams, kein Wiedereinstieg in der laufenden Runde. **Angreifer** tragen einen Sprengsatz zu Zielort A oder B (E halten zum Legen, 40 s bis zur Zündung), **Verteidiger** halten sie auf oder entschärfen (E halten, 8 s, mit Set 4 s). Geld gibt es für Start, Abschüsse, Legen/Entschärfen und Rundenende (Niederlagenserie erhöht den Trostbonus). **B** öffnet in der Kaufzeit am Startpunkt das Kaufmenü (Waffen, Weste, Helm, Granaten, Set; Ziffern 1–0 sowie Q, E, R kaufen direkt). **G** wirft die nächste Granate, **6/7/8** Spreng-, Blend-, Rauchgranate. Waffen und Sprengsatz bleiben beim Tod liegen; **V** legt die Waffe ab (für Mitspieler). Der gelegte Sprengsatz piept immer schneller. Seitenwechsel zur Halbzeit; gewonnen hat, wer zuerst 4, 8 oder 13 Runden holt.
 
 - **Allein:** Startmenü → „Einsatz gegen Bots“ (2–5 je Team, drei Bot-Stärken) – ganz ohne Netz.
 - **Mit Freunden:** Multiplayer → Spielmodus „Einsatz“; Bots füllen die Teams auf (max. 4 Menschen).
@@ -87,7 +87,7 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
   - **Sichtlinien & Kugeln:** Hügel/Berge blockieren Sichtlinien (Raymarching) und Kugeln (analytische Geländetastung mit Bisektion – kein teurer Mesh-Raycast).
   - **Straßen** folgen als Riemchen-Mesh dem Gelände; **Gebäude stehen auf Terrassenfundamenten** (Sockel + geebnete Zonen mit sanftem Blend); Stadt-/Industrieareale sind flache Becken im Gebirge.
   - **Gelände-Textur:** Vertex-Farben mischen Gras → trockenes Erdreich → Fels je nach Höhe und Steilheit.
-- **5 Waffen** mit eigenen Modellen und Stats: Pistole (unendliche Reserve), SMG, Sturmgewehr, Schrotflinte (8 Pellets), Scharfschütze (Kopfschuss ×2 Schaden, Zielfernrohr). Waffen/Munition/Health als Pickups in der Welt (respawnen nach ~35 s).
+- **8 Schusswaffen** mit eigenen Modellen und Stats: Pistole (unendliche Reserve), Revolver, SMG, Sturmgewehr, Leichtes MG, Schrotflinte (8 Pellets), Präzisionsgewehr (halbautomatisch, Zielfernrohr) und Scharfschütze (Kopfschuss ×2 Schaden, Zielfernrohr). Waffen/Munition/Health als Pickups in der Welt (respawnen nach ~35 s).
 - **First-Person-Viewmodel wie bei regulären Ego-Shootern:** Jede Waffe ist ein detailliertes 3D-Modell (Empfänger, Lauf mit Mündungsvorrichtung, Schiene, Kimme/Korn, Magazin, Kolben; Sniper mit Zielfernrohr inkl. Glaslinse, Schrotflinte mit Pumppumpe), unten rechts auf dem Bildschirm mit **gehandschuhten Händen und Unterarmen**. Dazu: Mündungsfeuer (Sternform + Licht) exakt an der Mündung, Rückstoß, Laufwackeln beim Gehen, Sprint-Pose, Nachlade-Animation (Waffe kippt), dezentes Idle-Atmen; beim Zielfernrohr-Zoom verschwindet das Viewmodel hinter dem Scope-Overlay.
 - **Plausible Innenräume:** Möbel-Helfer in `world.js` (Tisch mit 4 Beinen, Stühle mit Lehne, Bett mit Gestell auf dem Boden + Kopfteil + Kissen, Regale mit Seiten/Rückwand, Sofa, Theken) – **alles geerdet**, nichts schwebt; Möbel stehen nie in Tür-/Fensterdurchgängen. Regressionstest prüft, dass jedes Möbelstück seine Unterkante auf Bodenniveau (EG oder OG) hat.
 - **4 Gegnertypen:** Späher (schnell), Söldner (präzise), Schwerer (Panzer) und ein bewaffnungsloser Nahkampf-Infizierter. In der Open World mischen sich Infizierte und Roboter; vorhandene Gegner auf den anderen Karten bleiben erhalten.

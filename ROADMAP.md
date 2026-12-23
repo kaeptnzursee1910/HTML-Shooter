@@ -89,7 +89,7 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 
 - [x] J0 Gespeicherte Welten schützen: derselbe Seed ergibt bei jedem Laden dieselbe Welt (vorher wich jeder zweite Aufbau ab). *Test.*
 - [x] J1 Kisten und Fahrzeuge: wählen, was und wie viel ein- und ausgeladen wird.
-- [ ] J2 Mehr Waffen (schwere Pistole, leichtes MG, Halbautomatik-Zielgewehr).
+- [x] J2 Mehr Waffen: Revolver, Präzisionsgewehr, Leichtes MG (Arena, Einsatz-Kaufmenü, Survival-Beute). *Test.*
 - [ ] J3 Große Karte mit Basis, Bett, Fahrzeugen, Händler, Abwurf, Mitspielern und Wegpunkt.
 - [ ] J4 Chat und Funkbefehle (Team/alle).
 - [ ] J5 Mitfahren in Fahrzeugen; Laster und kleines schnelles Fahrzeug.

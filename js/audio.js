@@ -116,6 +116,9 @@ const AudioSys = {
       case "shotgun": this._noise(.28, .5, 900, .7); this._tone(140, .18, "square", .3, 40); break;
       case "sniper":  this._noise(.4, .55, 1400, .6); this._tone(220, .3, "sawtooth", .3, 30); break;
       case "smg":     this._noise(.07, .3, 2200, 1); this._tone(500, .06, "square", .18, 90); break;
+      case "magnum":  this._noise(.2, .5, 1200, .7); this._tone(260, .18, "square", .3, 45); break;
+      case "dmr":     this._noise(.22, .5, 1500, .7); this._tone(260, .18, "sawtooth", .28, 45); break;
+      case "lmg":     this._noise(.11, .42, 1200, .8); this._tone(220, .09, "sawtooth", .28, 55); break;
       case "rifle":   this._noise(.12, .4, 1600, .9); this._tone(320, .1, "sawtooth", .25, 60); break;
       default:        this._noise(.09, .35, 1800, 1); this._tone(650, .08, "square", .2, 80); break;
     }

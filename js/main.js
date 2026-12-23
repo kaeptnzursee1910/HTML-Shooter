@@ -141,6 +141,9 @@ const Main = {
         case "Digit3": this.switchByIndex(2); break;
         case "Digit4": this.switchByIndex(3); break;
         case "Digit5": this.switchByIndex(4); break;
+        case "Digit6": this.switchByIndex(5); break;      // im Einsatz sind 6–8 die Granaten
+        case "Digit7": this.switchByIndex(6); break;
+        case "Digit8": this.switchByIndex(7); break;
         case "KeyQ": WeaponSys.cycle(-1); break;
       }
     });
@@ -381,7 +384,7 @@ const Main = {
   },
 
   switchByIndex(i) {
-    const order = WeaponSys.survival() || RoundSys.enabled() ? WeaponSys.ownedList() : ["pistol", "smg", "rifle", "shotgun", "sniper"];
+    const order = WeaponSys.survival() || RoundSys.enabled() ? WeaponSys.ownedList() : ["pistol", "smg", "rifle", "shotgun", "sniper", "magnum", "dmr", "lmg"];
     if (WeaponSys.owned[order[i]]) WeaponSys.switchTo(order[i]);
   },
 
