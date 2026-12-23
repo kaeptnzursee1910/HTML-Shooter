@@ -441,6 +441,17 @@ const InvUI = {
         this._row(craft, "⚖ " + ITEM_DEFS[kind].name + (amount > 1 ? " × " + amount : "") + " — " + price + " Marken", [["Kaufen", "buy:" + kind, money < price]]);
       }
     }
+    /* Alles, wofür es am Rechner nur eine Taste gibt (Touch) */
+    const storage = SurvivalSys._nearestStructure(Player.pos, "storage"), vehicle = SurvivalSys._nearVehicle(Player.pos);
+    if (storage) this._row(craft, "▣ Lagerkiste " + SurvivalSys.storageSlots(storage) + "/" + SURVIVAL_STRUCTURE_DEFS.storage.slots + " Stapel", [["Einlagern", "storageStore"], ["Entnehmen", "storageTake"]]);
+    else if (vehicle) this._row(craft, "▣ Fahrzeug", [["Einladen", "vehicleStore"], ["Ausladen", "vehicleTake"], ["Tanken", "vehicleRefuel", !(state.inventory.fuelCan > 0)], ["Reparieren", "vehicleRepair"]]);
+    if (SurvivalSys._nearestStructure(Player.pos, "gate")) this._row(craft, "▣ Tor", [["Öffnen/Schließen", "toggleGate"]]);
+    for (const [name, action, cost] of [["Werkbank", "buildStation", { wood: 6, scrap: 2 }], ["Lagerkiste", "buildStorage", { wood: 4, scrap: 1 }],
+      ["Tor", "buildGate", { wood: 5, scrap: 2 }], ["Schutzwand", "build", { wood: 4, scrap: 2 }]]) {
+      const needs = Object.keys(cost).map(k => ITEM_DEFS[k].name + " " + (state.inventory[k] || 0) + "/" + cost[k]).join(", ");
+      const ok = Object.keys(cost).every(k => (state.inventory[k] || 0) >= cost[k]);
+      this._row(craft, "⌂ " + name + " — " + needs, [["Setzen", () => { this.close(); SurvivalSys.requestAction(action); }, !ok]]);
+    }
     const broken = SurvivalSys.damagedNear(Player.pos);
     if (broken) this._row(craft, "✚ " + (SURVIVAL_STRUCTURE_DEFS[broken.type].name || "Bauteil") + " beschädigt (" + Math.round(broken.hp) + " %) — Holz " + (state.inventory.wood || 0) + "/1",
       [["Reparieren", "vehicleRepair", !(state.inventory.wood >= 1)]]);

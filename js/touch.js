@@ -122,12 +122,16 @@ const TouchSys = {
   },
 
   /* ---- Eingabe-Helfer ---- */
+  /* Kein nachgereichter „Klick“: sonst träfe derselbe Fingertipp den Knopf, der gerade darunter aufgeht */
+  _noGhost(el) { el.addEventListener("touchstart", e => e.preventDefault(), { passive: false }); },
   _tap(el, fn) {
+    this._noGhost(el);
     el.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); el.classList.add("down"); fn(); });
     const up = e => { e.preventDefault(); el.classList.remove("down"); };
     el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
   },
   _hold(el, fn) {
+    this._noGhost(el);
     el.addEventListener("pointerdown", e => { e.preventDefault(); e.stopPropagation(); el.setPointerCapture(e.pointerId); el.classList.add("down"); fn(true); });
     const up = e => { e.preventDefault(); el.classList.remove("down"); fn(false); };
     el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);

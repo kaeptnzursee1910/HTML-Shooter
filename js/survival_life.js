@@ -49,6 +49,11 @@ Object.assign(SurvivalSys, {
   },
   /* ---------- Erste Schritte: das nächste sinnvolle Ziel ---------- */
   nextGoal(state) {
+    const touch = typeof touchOn === "function" && touchOn();        // ohne Tastatur keine Tastennamen
+    const text = this._goalText(state);
+    return touch ? text.replace(/ \((I|M|J)\)/g, "") : text;
+  },
+  _goalText(state) {
     const inv = state.inventory, built = type => this.structures.some(s => s.type === type);
     const need = cost => Object.keys(cost).map(k => (ITEM_DEFS[k].name) + " " + Math.min(inv[k] || 0, cost[k]) + "/" + cost[k]).join(", ");
     const recipe = id => RECIPES.find(r => r.id === id).needs;
