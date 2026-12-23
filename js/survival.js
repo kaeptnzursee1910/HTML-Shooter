@@ -331,11 +331,19 @@ const SurvivalSys = {
     }
     const allowed = ["loot", "eat", "drink", "bandage", "medkit", "filter", "build",
       "buildStation", "buildStorage", "buildGate", "toggleGate", "door", "storageStore", "storageTake",
-      "vehicleStore", "vehicleTake", "vehicleRefuel", "vehicleRepair", "repair", "quest", "mission"];
+      "vehicleStore", "vehicleTake", "vehicleRefuel", "vehicleRepair", "repair", "quest", "mission", "dismantle"];
     if (!allowed.includes(action)) return false;
     const pos = this._positionFor(id);
     if (!pos) return false;
     const state = this._ensurePlayer(id);
+    if (action === "dismantle") {
+      const msg = this.dismantle(id);
+      if (!msg) return false;
+      this._notify(id, msg.replace(/^!/, ""));
+      if (msg[0] === "!") return false;
+      this.updateHud(); this._broadcastState(); this._savePersistentState();
+      return true;
+    }
     let changed = false;
     let message = "";
     /* F: Beute und Beutesack zuerst, sonst das nächste Ziel (dieselbe Wahl wie die Anzeige) */
@@ -808,12 +816,52 @@ const SurvivalSys = {
     if (n >= 0) World.minimapRects.splice(n, 1);
   },
 
+  /* Das Bauteil, das "Abreißen" treffen würde: das nächste in Reichweite */
+  dismantleTarget(pos) {
+    let best = null, bd = 3.2 * 3.2;
+    for (const s of this.structures) {
+      const d = (s.x - pos.x) ** 2 + (s.z - pos.z) ** 2;
+      if (d < bd && Math.abs((pos.y || 0) - s.y) < 3.2) { best = s; bd = d; }
+    }
+    return best;
+  },
+  /* Trägt das Teil noch etwas? */
+  _carries(record) {
+    const near = (o, r) => Math.abs(o.x - record.x) <= r && Math.abs(o.z - record.z) <= r;
+    const others = this.structures.filter(o => o !== record);
+    if (record.type === "foundation") return others.some(o => near(o, GRID / 2 + .1) && o.y > record.y + .1);
+    if (record.type === "doorframe" && others.some(o => o.type === "door" && near(o, .5))) return true;
+    if (record.type !== "doorframe" && record.type !== "housewall") return false;
+    return others.some(roof => roof.type === "roof" && Math.hypot(roof.x - record.x, roof.z - record.z) <= GRID / 2 + .1
+      && !others.some(o => (o.type === "doorframe" || o.type === "housewall") && Math.hypot(roof.x - o.x, roof.z - o.z) <= GRID / 2 + .1));
+  },
+  /* Eigenes Bauteil abbauen: halbes Material zurück, Inhalt und Übriges als Beutesack */
+  dismantle(id) {
+    const pos = this._positionFor(id), record = pos && this.dismantleTarget(pos);
+    if (!record) return "!Kein Bauteil in Reichweite";
+    const def = SURVIVAL_STRUCTURE_DEFS[record.type];
+    if (record.owner !== this._ownerKey(id)) return "!Das hat jemand anderes gebaut";
+    if (this._carries(record)) return "!Darauf steht noch etwas – erst das abbauen";
+    const state = this._ensurePlayer(id), spill = Object.assign({}, record.storage);
+    for (const kind in def.cost || {}) {
+      let n = Math.floor(def.cost[kind] / 2);
+      while (n > 0 && this.canCarry(state.inventory, kind, 1, state)) { this.give(state, kind, 1); n--; }
+      if (n) spill[kind] = (spill[kind] || 0) + n;
+    }
+    this._removeStructure(record);
+    this.structures.splice(this.structures.indexOf(record), 1);
+    this._lightBase();
+    this.dropBag(record.x, record.z, spill);
+    return def.name + " abgerissen";
+  },
+
   damageStructure(record, amount) {
     if (!record || !this.structures.includes(record) || !Number.isFinite(amount) || amount <= 0
         || (NetSys.active && !NetSys.isHost)) return false;
     const tough = (SURVIVAL_STRUCTURE_DEFS[record.type] || {}).hp || 100;
     record.hp = Math.max(0, record.hp - Math.min(amount, 250) * 100 / tough);
     if (record.hp <= 0) {
+      this.dropBag(record.x, record.z, record.storage);        // Inhalt bleibt als Beutesack liegen
       this._removeStructure(record);
       this.structures.splice(this.structures.indexOf(record), 1);
       this._lightBase();                        // ohne Erzeuger geht das Licht aus

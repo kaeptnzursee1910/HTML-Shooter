@@ -476,7 +476,7 @@ const InvUI = {
     const bench = SurvivalSys.nearBench(Player.pos), fire = SurvivalSys.nearFire(Player.pos);
     const trader = SurvivalSys.nearTrader(Player.pos), camp = trader || World.inSafeZone(Player.pos.x, Player.pos.z);
     const chest = SurvivalSys._nearestStructure(Player.pos, "storage"), car = SurvivalSys._nearVehicle(Player.pos);
-    const key = JSON.stringify([state.inventory, state.mods, state.equip, bench, fire, state.xp, state.skills, trader, camp, state.quest, state.orders, state.mission,
+    const key = JSON.stringify([state.inventory, state.mods, state.equip, bench, fire, state.xp, state.skills, trader, camp, state.quest, state.orders, state.mission, (SurvivalSys.dismantleTarget(Player.pos) || {}).id,
       chest && chest.storage, car && car.cargo, this.moveAmount]);
     if (key === this._key) return;
     this._key = key;
@@ -514,6 +514,8 @@ const InvUI = {
       this._row(inv, d.name + " × " + n + (ATTACHMENTS[kind] ? " — " + ATTACHMENTS[kind].label : ""), buttons);
     }
     if (!inv.firstChild) this._row(inv, "Nichts dabei", []);
+    const scrapIt = SurvivalSys.dismantleTarget(Player.pos);
+    if (scrapIt) this._row(craft, "⚒ " + SURVIVAL_STRUCTURE_DEFS[scrapIt.type].name + " abreißen (halbes Material zurück)", [["Abreißen", "dismantle"]]);
     if (camp) {
       const order = ORDERS[state.quest ? state.quest.index : (state.orders || 0) % ORDERS.length];
       const have = state.inventory[order.kind] || 0;

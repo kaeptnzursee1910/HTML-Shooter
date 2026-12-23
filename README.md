@@ -59,7 +59,7 @@ Zwei Teams, kein Wiedereinstieg in der laufenden Runde. Rundenkarten: **Alte Ger
 Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Gebäuden (Wohnhaus, Laden, Praxis, Werkstatt, Polizei, Militär) oder entstehen beim Craften. **I** öffnet Inventar, Crafting, Hausbau und Fertigkeiten; **F** sammelt, öffnet Türen und bestellt Beete; **Z** setzt das letzte Bauteil erneut.
 
 - **Rohstoffe:** Bäume geben Holz (mit Axt doppelt), Felsen mit Spitzhacke Stein und Metall; beides wächst nach.
-- **Bauen im 4-m-Raster:** Fundament, Wand, Türrahmen, Tür (nur der Besitzer öffnet sie), Dach, Bett (Neustartpunkt), Lagerfeuer, Beet.
+- **Bauen im 4-m-Raster:** Fundament, Wand, Türrahmen, Tür (nur der Besitzer öffnet sie), Dach, Bett (Neustartpunkt), Lagerfeuer, Beet. Eigene Bauteile reißt du im Inventar (**I**) wieder ab und bekommst die Hälfte des Materials zurück; der Inhalt abgerissener oder zerstörter Bauten bleibt als Beutesack liegen.
 - **Gefahren:** Infizierte (normal, schnell, Koloss, **Sporenschleuderer** mit Wurfkapseln, **Knollenträger**, deren Knollen nach dem Tod kurz zischen und dann platzen – wegrennen; Wände schützen) hören Schüsse, nachts kommen Horden; geduckt wirst du später bemerkt. Blutung (Verband), Beinbruch (Schiene), Infektion (Antibiotika).
 - **Nacht:** Taste **0** (Touch: LICHT) schaltet die Taschenlampe.
 - **Sperrgebiet:** Um den abgelegensten Militärposten liegt eine verseuchte Zone (Warnpfosten, grüner Kreis auf den Karten) mit der besten Beute. Ohne **Atemschutzmaske** und **Filterpatrone** verlierst du dort Leben; ein Filter hält 60 Sekunden. Beides lässt sich herstellen, Filter verkauft auch der Händler.
