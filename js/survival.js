@@ -278,16 +278,25 @@ const SurvivalSys = {
         changed = true;
       }
       if (nearest) {
-        if (!this.canCarry(state.inventory, nearest.kind, nearest.amount)) {
+        let n = nearest.amount;                                   // so viel, wie noch getragen werden kann
+        while (n > 0 && !this.canCarry(state.inventory, nearest.kind, n, state)) n--;
+        if (n <= 0) {
           if (id === this._localId()) UISys.toast("Inventar voll");
           return false;
         }
-        nearest.active = false;
-        nearest.respawn = 55 + (nearest.x * 17 + nearest.z * 31 + World.generationSeed) % 35;
-        if (nearest.respawn < 55) nearest.respawn += 35;
-        nearest.group.visible = false;
-        state.inventory[nearest.kind] += nearest.amount;
-        message = nearest.source + ": " + SURVIVAL_ITEMS[nearest.kind] + " +" + nearest.amount;
+        state.inventory[nearest.kind] += n;
+        message = nearest.source + ": " + SURVIVAL_ITEMS[nearest.kind] + " +" + n;
+        if (n < nearest.amount) {                                 // der Rest bleibt liegen
+          nearest.full = nearest.full || nearest.amount;
+          nearest.amount -= n;
+          message += " (Rest " + nearest.amount + " bleibt)";
+        } else {
+          nearest.amount = nearest.full || nearest.amount;        // wächst vollständig nach
+          nearest.active = false;
+          nearest.respawn = 55 + (nearest.x * 17 + nearest.z * 31 + World.generationSeed) % 35;
+          if (nearest.respawn < 55) nearest.respawn += 35;
+          nearest.group.visible = false;
+        }
         changed = true;
       }
     } else if (action === "eat" && (state.inventory.cannedFood > 0 || state.inventory.berries > 0) && state.hunger < 100) {
@@ -814,6 +823,7 @@ const SurvivalSys = {
       players,
       activeLoot: this.loot.filter(item => item.active).map(item => item.id),
       lootRespawn: this.loot.filter(item => !item.active).map(item => ({ id: item.id, seconds: item.respawn })),
+      lootLeft: this.loot.filter(item => item.full && item.amount < item.full).map(item => [item.id, item.amount]),
       structures: this.structures.map(s => ({ id: s.id, type: s.type, x: s.x, y: s.y, z: s.z,
         yaw: s.yaw, hp: s.hp, opened: s.opened, storage: s.storage, owner: s.owner, plantedAt: s.plantedAt || 0 })),
       dayTime: World.dayTime,
@@ -872,6 +882,13 @@ const SurvivalSys = {
         const item = this.loot.find(loot => loot.id === entry.id);
         if (!item || item.active || !Number.isFinite(entry.seconds)) continue;
         item.respawn = Util.clamp(entry.seconds, 0, 120);
+      }
+    }
+    if (Array.isArray(snapshot.lootLeft)) {
+      const left = new Map(snapshot.lootLeft.filter(e => Array.isArray(e) && typeof e[0] === "string").map(e => [e[0], Math.floor(+e[1]) || 0]));
+      for (const item of this.loot) {
+        if (left.has(item.id)) { item.full = item.full || item.amount; item.amount = Util.clamp(left.get(item.id), 1, item.full); }
+        else if (item.full) item.amount = item.full;
       }
     }
     this._syncStructures(snapshot.structures);

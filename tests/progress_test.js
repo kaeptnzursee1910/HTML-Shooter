@@ -1,0 +1,136 @@
+/* Durchspielen ab leeren Händen: nur echte Spielaktionen (hinstellen, sammeln, abbauen,
+   herstellen, bauen, jagen, handeln). Findet Sackgassen, die gesetzte Inventare verstecken. */
+"use strict";
+const { makeInstance, check, done } = require("./harness");
+const G = makeInstance("Neuling");
+const { SurvivalSys: S, World, Player, EnemySys: E, ITEM_DEFS, RECIPES, ORDERS, Game } = G;
+G.Main.selectMap("openworld"); Game.state.started = true; Game.state.dead = false;
+const me = () => S.localState(), have = k => me().inventory[k] || 0;
+const go = (x, z, y) => Player.pos.set(x, y === undefined ? World.heightAt(x, z) : y, z);
+const act = a => { S._harvestAt = {}; return S.requestAction(a); };
+
+check(Object.values(me().inventory).every(n => !n) && !me().equip.backpack, "Start mit leeren Händen");
+
+/* Sammeln: alle Funde der gewünschten Art abklappern */
+function loot(kind, want) {
+  for (const l of S.loot) {
+    if (have(kind) >= want) break;
+    if (!l.active || l.kind !== kind) continue;
+    go(l.x, l.z, l.y); act("loot");
+  }
+  return have(kind) >= want;
+}
+function harvest(nodeKind, item, want) {
+  for (const n of S.nodes.filter(n => n.kind === nodeKind)) {
+    if (have(item) >= want) break;
+    go(n.x - 1.6, n.z);
+    for (let i = 0; i < 8 && have(item) < want && !(n.respawn > 0); i++) if (!act("harvest:" + n.id)) break;
+  }
+  return have(item) >= want;
+}
+
+check(loot("cloth", 4) && act("craft:packSmall") && act("equip:packSmall"), "Rucksack aus gefundenem Stoff");
+check(harvest("tree", "wood", 8), "Holz mit bloßen Händen (" + have("wood") + ")");
+check(loot("scrap", 5), "Metall in Gebäuden (" + have("scrap") + ")");
+check(act("craft:axe") && act("craft:pickaxe"), "Axt und Spitzhacke");
+check(harvest("tree", "wood", 8) && harvest("rock", "stone", 4), "Holz und Stein mit Werkzeug innerhalb der Traglast");
+
+/* Lager bauen: eine freie ebene Stelle */
+let spot = null;
+for (let r = 60; r < 400 && !spot; r += 8) for (let a = 0; a < 6.3 && !spot; a += .4) {
+  const x = Math.round(Math.cos(a) * r / 4) * 4, z = Math.round(Math.sin(a) * r / 4) * 4;
+  if (!World.inSafeZone(x, z) && Math.abs(World.heightAt(x, z) - World.heightAt(x, z + 4)) < .05
+      && !World.colliders.some(c => x + 9 > c.minX && x - 9 < c.maxX && z + 9 > c.minZ && z - 9 < c.maxZ)) spot = { x, z };
+}
+const home = (dx, dz, yaw) => { go(spot.x + dx, spot.z + dz); Game.state.yaw = yaw; };
+loot("scrap", 2); harvest("tree", "wood", 6); home(0, 0, 0);
+check(act("buildStation"), "Werkbank (" + have("wood") + " Holz, " + have("scrap") + " Metall)");
+harvest("tree", "wood", 3); harvest("rock", "stone", 2); home(0, 0, Math.PI);
+check(act("build:campfire"), "Lagerfeuer");
+harvest("tree", "wood", 4); harvest("rock", "stone", 2); home(12, 0, 0);
+check(act("build:foundation"), "Fundament");
+
+/* Volle Traglast: ein Stapel wird teilweise genommen, der Rest bleibt (auch nach Abgleich) */
+{
+  const pile = S.loot.find(l => l.active && l.amount >= 3);
+  const saved = Object.assign({}, me().inventory), size = pile.amount, w = ITEM_DEFS[pile.kind].weight;
+  for (const k in me().inventory) me().inventory[k] = 0;
+  let fill = 0; while (S.canCarry(me().inventory, pile.kind, fill + 1, me())) fill++;
+  me().inventory[pile.kind] = fill - 1;
+  go(pile.x, pile.z, pile.y);
+  const near = S.loot.filter(l => l.active && Math.hypot(l.x - pile.x, l.z - pile.z) < 2.2);
+  near.forEach(l => { if (l !== pile) l.active = false; });
+  check(act("loot") && me().inventory[pile.kind] === fill && pile.active && pile.amount === size - 1, "Teilaufheben bei voller Traglast (" + w + " kg je Stück)");
+  const snap = JSON.parse(JSON.stringify(S.networkState()));
+  pile.amount = size; S.applyNetworkState(snap);
+  check(pile.amount === size - 1, "Rest bleibt nach Abgleich erhalten");
+  for (const k in me().inventory) me().inventory[k] = 0;
+  go(pile.x, pile.z, pile.y); act("loot");
+  check(!pile.active && pile.amount === size, "Rest aufgehoben, wächst später voll nach");
+  Object.assign(me().inventory, saved);
+  near.forEach(l => { if (l !== pile) l.active = true; });
+}
+
+/* Aufträge: am Händlerstand annehmen und abgeben */
+const trader = World.traders[0];
+const atTrader = () => { go(trader.x, trader.z + 1.5); Game.state.yaw = 0; };
+function order(kind, gather) {
+  atTrader(); if (!me().quest) act("quest");
+  const o = ORDERS[me().quest.index];
+  if (o.kind !== kind) return check(false, "Auftrag " + kind + " erwartet, bekam " + o.kind);
+  gather(o.required);
+  atTrader(); const before = have("token");
+  check(act("quest") && have("token") === before + o.tokens, "Auftrag erfüllt: " + o.required + " × " + ITEM_DEFS[kind].name + " (hatte " + have(kind) + " übrig)");
+}
+/* nicht Gebrauchtes beim Händler loswerden, damit Platz bleibt */
+function sellAll(kind) { atTrader(); for (let i = 0; i < 30 && have(kind); i++) if (!act("sell:" + kind)) break; }
+
+order("herbs", n => loot("herbs", n));
+order("wood", n => harvest("tree", "wood", n));
+function hunt(want, item) {
+  for (let i = 0; i < 12 && have(item) < want; i++) {
+    home(20, 20, 0);
+    const deer = E.spawn("deer", { x: spot.x + 24, z: spot.z + 20 });
+    E.applyHit(deer, 999, deer.group.position.clone(), false);
+    const bag = S.bags[S.bags.length - 1];
+    go(bag.x, bag.z); act("loot");
+  }
+  return have(item) >= want;
+}
+order("hide", n => hunt(n, "hide"));
+sellAll("wood");
+order("stone", n => harvest("rock", "stone", n));
+order("cookedMeat", n => { hunt(n, "rawMeat"); home(0, 0, Math.PI); while (have("cookedMeat") < n && act("craft:cookedMeat")) {} });
+sellAll("stone"); sellAll("rawMeat"); sellAll("hide");
+order("scrap", n => { if (!loot("scrap", n)) harvest("rock", "scrap", n); });
+
+/* Anbau: Saatgut finden oder kaufen, Beete bestellen, ernten */
+atTrader(); if (!have("seeds")) check(act("buy:seeds"), "Saatgut kaufen (" + have("token") + " Marken)");
+order("carrot", n => {
+  harvest("tree", "wood", 6);
+  const plots = [];
+  for (const dx of [-6, -10, -14]) { home(dx, 0, 0); if (act("build:plot")) plots.push(S.structures[S.structures.length - 1]); }
+  check(plots.length === 3, "Drei Beete");
+  for (let round = 0; round < 6 && have("carrot") < n; round++) {
+    for (const p of plots) { go(p.x + 1, p.z); act("loot"); }
+    for (const p of plots) if (p.plantedAt) p.plantedAt -= 200000;                // Wachstumszeit verstreicht
+    S.updateLife(.1);
+    for (const p of plots) { go(p.x + 1, p.z); act("loot"); }
+  }
+});
+check(me().orders === ORDERS.length, "Alle " + ORDERS.length + " Aufträge erfüllbar");
+
+/* Statisch: jede Zutat ist beschaffbar und tragbar */
+const found = new Set(S.loot.map(l => l.kind));
+["wood", "stone", "scrap", "rawMeat", "hide", "carrot"].forEach(k => found.add(k));
+Object.keys(G.TRADE_BUY).forEach(k => found.add(k));
+for (let changed = true; changed;) {
+  changed = false;
+  for (const r of RECIPES) if (Object.keys(r.needs).every(k => found.has(k))) for (const k in r.gives) if (!found.has(k)) { found.add(k); changed = true; }
+}
+const empty = { equip: {}, skills: {} };
+const fits = needs => Object.entries(needs).reduce((w, [k, n]) => w + n * ITEM_DEFS[k].weight, 0) <= S.limits(empty).weight - 4;
+for (const r of RECIPES) check(Object.keys(r.needs).every(k => found.has(k)) && fits(r.needs), "Rezept " + r.id + " ist erreichbar und tragbar");
+for (const [id, def] of Object.entries(G.SURVIVAL_STRUCTURE_DEFS)) if (def.cost)
+  check(Object.keys(def.cost).every(k => found.has(k)) && fits(def.cost), "Bauteil " + id + " ist erreichbar und tragbar");
+done("PROGRESS");

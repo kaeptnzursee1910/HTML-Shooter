@@ -50,4 +50,4 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [ ] F5 Versorgungsabwürfe mit Ansage und Kartenmarke. *Test: begehbarer Ort, Inhalt, Gast.*
 - [ ] F6 Basisverteidigung: Infizierte beschädigen Gebautes, Stachelfalle, Regensammler, Reparieren. *Test inkl. Speichern und Gast.*
 - [ ] F7 Bogen mit Pfeilen (lautlos) und Angeln. *Test.*
-- [ ] F8 Durchspiel-Test ab leeren Händen nur mit echten Aktionen; jedes Rezept, Bauteil und jeder Auftrag ist erreichbar und tragbar. *(vor F5 erledigen)*
+- [x] F8 Durchspiel-Test ab leeren Händen nur mit echten Aktionen; jedes Rezept, Bauteil und jeder Auftrag ist erreichbar und tragbar. *(vor F5 erledigen)* (Fund: Beutestapel ließen sich nur ganz aufheben – jetzt teilweise)

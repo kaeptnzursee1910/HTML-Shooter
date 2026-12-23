@@ -173,6 +173,7 @@ node tests/peer_test.js   # Prüft den PeerJS-Transport mit simuliertem PeerJS (
 node tests/net_test.js    # Prüft Autorität, Sequenzen, Join, Lag/Verlust und Reconnect (NET_OK)
 node tests/items_test.js   # Survival: Inventar, Crafting, Beute, Zombies, Bauen, Tiere (ITEMS_OK)
 node tests/menu_test.js    # Menüknöpfe: Kartenwahl, Start, Neustart, Einsatz (MENU_OK)
+node tests/progress_test.js # Durchspielen ab leeren Händen (PROGRESS_OK)
 node tests/dm_test.js      # Team-Deathmatch gegen Bots (DM_OK)
 node tests/rounds_test.js  # Einsatz: Kaufen, Bots, Granaten, Sprengsatz, Gast (ROUNDS_OK)
 ```
