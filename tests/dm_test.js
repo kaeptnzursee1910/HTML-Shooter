@@ -6,7 +6,7 @@ const { RoundSys: R, NetSys: N, MatchSys: M, Game, WeaponSys: W, Player } = G;
 const realNow = Date.now; let skew = 0; Date.now = () => realNow() + skew;
 const step = (seconds, dt = .05) => { for (let t = 0; t < seconds; t += dt) { skew += dt * 1000; N.update(dt); R.update(dt); } };
 
-for (const map of ["rounds_depot", "rounds_yard"]) {
+for (const map of ["rounds_depot", "rounds_yard", "rounds_quarry"]) {
   R.startDm({ dmSize: 3, skill: 1, map, frag: 12, mins: 20 });
   const ids = Object.keys(N.stats), team = t => ids.filter(i => N.stats[i].team === t).length;
   check(R.dm() && Game.state.mapId === map && team("red") === 3 && team("blue") === 3, map + ": 3 gegen 3 ohne Netz");

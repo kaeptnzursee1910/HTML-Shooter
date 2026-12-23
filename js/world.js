@@ -4061,6 +4061,52 @@ World.MAPS.rounds_yard = Object.assign({}, World.MAPS.rounds_depot, {
   cover: [[-30, -8, 1, 5], [-22, 26, 6, 1], [20, -24, 1, 5], [30, 18, 5, 1]], build: World._buildYard,
 });
 
+/* Dritte Rundenkarte: Steinbruch. Diagonale Führung um einen großen Felsblock in der Mitte,
+   Zielort A am Brecherwerk (Nordost), B bei den Loren (Südost). */
+World._buildQuarry = function (scene) {
+  this._addFlatRect(-80, 80, -60, 60, 14);
+  const M = this.MAT;
+  const block = (x, z, w, d, h, mat, color) => this.addBox(scene, mat || M.concrete, w, h, d, x, h / 2, z,
+    { collide: true, blocker: true, shootTarget: true, minimap: color || "#7a756c" });
+  const gravel = new THREE.Mesh(new THREE.PlaneGeometry(121, 92), new THREE.MeshStandardMaterial({
+    color: new THREE.Color(0x8d8270).convertSRGBToLinear(), roughness: 1 }));
+  gravel.rotation.x = -Math.PI / 2; gravel.position.y = .02; gravel.receiveShadow = true; scene.add(gravel);
+  block(0, -46, 122, 1, 5); block(0, 46, 122, 1, 5); block(-61, 0, 1, 93, 5); block(61, 0, 1, 93, 5);
+  // Startbereiche: gestaffelte Felsriegel
+  block(-42, -20, 3, 14, 3.6); block(-40, 4, 3, 12, 3.6); block(-42, 27, 3, 14, 3.6);
+  block(45, -10, 3, 12, 3.6); block(45, 12, 3, 10, 3.6);
+  // Mittlerer Felsstock in Stufen: verlangt die Entscheidung Nord oder Süd
+  block(0, 0, 16, 14, 5); block(-11, 3, 6, 8, 2.6); block(11, -3, 6, 8, 2.6); block(2, 10, 8, 6, 1.3); block(-2, -10, 8, 6, 1.3);
+  // schräge Abfolge kurzer Wände statt gerader Gassen
+  for (const [x, z, w, d] of [[-26, -24, 10, 2], [-13, -30, 2, 10], [8, -22, 12, 2], [22, -32, 2, 12],
+    [-26, 22, 2, 12], [-10, 30, 12, 2], [12, 26, 2, 10], [24, 18, 10, 2], [26, -8, 2, 12], [-24, -4, 2, 8]]) {
+    block(x, z, w, d, 3.2, M.brick, "#6d6258");
+  }
+  // Brecherwerk bei A: Trichter auf Stützen, darunter Deckung
+  for (const [x, z] of [[34, -38], [34, -33], [39, -38], [39, -33]]) block(x, z, .6, .6, 4, M.metalDark, "#4a4f57");
+  this.addBox(scene, M.metalDark, 6, 2, 6, 36.5, 5, -35.5, { collide: false, shootTarget: true });
+  // Loren bei B
+  for (const [x, z] of [[33, 33], [42, 24], [47, 35]]) { block(x, z, 3.4, 2, 1.5, M.containerO, "#9a6432"); }
+  for (const [x, z, s] of [[46, -28, 1.6], [33, -24, 1.3], [38, 30, 1.5], [30, 27, 1.2], [-6, -38, 1.5], [4, 37, 1.4],
+    [-33, -34, 1.4], [-32, 37, 1.4], [20, -2, 1.6], [-20, 12, 1.3], [-50, -8, 1.2], [-50, 14, 1.2], [53, -26, 1.4], [53, 24, 1.4]]) {
+    this.addCrate(scene, x, z, s);
+  }
+  for (const [x, z] of [[47, -27], [-7, -37], [5, 36], [39, 31], [-19, 13], [21, -3]]) this.addBarrel(scene, x, z);
+  this.buildHouse(scene, -30, 9, 9, 8, { wallMat: M.plaster2, roofMat: M.roofGrey });   // Sprengmeister-Baracke
+  this.pickupSpots.length = 0;                          // (im Rundenmodus ausgeblendet)
+  for (const [x, z] of [[-52, -24], [-52, 24], [-18, -14], [0, -30], [0, 22], [18, 6], [52, -18], [52, 20]]) this.pickupSpots.push({ x, z, type: "ammo" });
+  for (const [x, z, color] of [[40, -28, 0xc8553d], [39, 29, 0x3d7fc8]]) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(5.4, 6, 40), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(x, .06, z); scene.add(ring);
+    this.minimapRects.push({ x, z, w: 10, d: 10, c: color === 0xc8553d ? "#a4503c" : "#3c6a9c" });
+  }
+};
+World.MAPS.rounds_quarry = Object.assign({}, World.MAPS.rounds_depot, {
+  id: "rounds_quarry", name: "Steinbruch", desc: "Rundenkarte um einen Felsstock",
+  bombSites: [{ name: "A", x: 40, z: -28, r: 6 }, { name: "B", x: 39, z: 29, r: 6 }],
+  cover: [[-26, -20, 6, 1], [-20, 24, 1, 6], [20, -30, 1, 6], [24, 14, 6, 1]], build: World._buildQuarry,
+});
+
 /* kleine Hilfe für Farben in buildHouse (Matratze) */
 const _MCACHE = {};
 function M(color) {
