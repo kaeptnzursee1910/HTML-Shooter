@@ -2,6 +2,13 @@
 
 Stand: 2026-12-09d · Projekt: HTML Egoshooter (offline, Three.js r128 lokal) · **Alle Tests grün (SMOKE_OK, DOOR_OK)**
 
+## Neu (2026-12-23): ROADMAP F und G
+- TDM gegen Bots auf den Rundenkarten (`RoundSys.dm()`, `startDm`), Waffe ablegen, piepender Sprengsatz.
+- Survival: Taschenlampe, Versorgungsabwurf, Stachelfalle/Regensammler/Reparatur, Bogen, Angeln, „Erste Schritte“-Ziele, „Welt neu beginnen“.
+- Netzprotokoll **5**. F-Taste: `SurvivalSys.useTarget` (Anzeige und Aktion nutzen dieselbe Wahl).
+- Touch-Knöpfe unterdrücken `touchstart`, sonst klickt derselbe Tipp ins gerade geöffnete Fenster (`TouchSys._noGhost`).
+- Alle Tests: `for t in tests/*_test.js; do node $t; done` (u. a. `progress_test.js` = Durchspielen ab leeren Händen).
+
 ## Neu (2026-12-22, Teil 2): Survival-Ausbau und Rundenmodus „Einsatz“
 Plan und Kriterien: `ROADMAP.md` (alle Punkte abgehakt). Module: items/inventory/survival_world/survival_life/rounds.
 Fallstricke:
@@ -17,7 +24,7 @@ Fallstricke:
 - Offene Ideen: Fahrzeuge im Raster-Bau, weitere Gegnertypen.
 
 ## Neu (2026-12-22): Netcode auf PeerJS, Runden, Touch
-- `js/net.js`: PeerJS statt MQTT (Peer-ID `htmlshooter-v1-<Code>`), je Gast zuverlässiger Kanal + ungeordneter Kanal (`label:'state'`) für `input`/`snap`; `snapshot` (Rangliste, Fahrzeuge) 10 Hz; Protokoll 3; Host bleibt autoritativ, max. 4 Spieler.
+- `js/net.js`: PeerJS statt MQTT (Peer-ID `htmlshooter-v1-<Code>`), je Gast zuverlässiger Kanal + ungeordneter Kanal (`label:'state'`) für `input`/`snap`; `snapshot` (Rangliste, Fahrzeuge) 10 Hz; Protokoll 3 (inzwischen 5); Host bleibt autoritativ, max. 4 Spieler.
 - Host: Gelände blockt Schüsse, Lag-Kompensation (`_hist`/`_rewound`), Spawn-Schutz (`actor.protectUntil`), faire Spawns (`_pickSpawn`), Pickups (`pkreq/pk/pks`), Sperre in Lobby/Countdown (`_frozen`).
 - `js/match.js` (nur ffa/tdm), `js/touch.js`, Treffer-Rückmeldung (`damageNumber`, `showDeath`).
 - Offen: Host-Wechsel (Survival-Zustand liegt nur beim Host), automatisches Wiederverbinden (manuell vorhanden), Touch für Survival-Aktionen, echter Mehrgeräte-Test.

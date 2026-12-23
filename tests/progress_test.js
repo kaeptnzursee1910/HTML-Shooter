@@ -143,12 +143,12 @@ check(act("build:foundation"), "Fundament");
   for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) { go(cx, cz); Game.state.yaw = yaw; act("build:housewall"); }
   const walls = S.structures.filter(s => s.type === "housewall");
   check(walls.length === 4, "Vier Wände um den Spieler (" + walls.length + ")");
-  go(cx, cz); E.reset(); E.targetCount = () => 0;
+  go(cx, cz); E.reset(); const targets = E.targetCount; E.targetCount = () => 0;
   const z = E.spawn("infected", { x: cx + 9, z: cz }); z.alerted = true; z.lastSeen = { x: cx, z: cz };
   const hp = () => walls.reduce((a, w) => a + (S.structures.includes(w) ? w.hp : 0), 0), before = hp();
   for (let i = 0; i < 1200 && hp() === before; i++) E.update(.05, Player.pos);
   check(hp() < before, "Infizierter schlägt von selbst auf die Wand ein (" + before + " → " + Math.round(hp()) + ")");
-  delete E.targetCount; E.reset();
+  E.targetCount = targets; E.reset();
   for (const w of walls) if (S.structures.includes(w)) { S._removeStructure(w); S.structures.splice(S.structures.indexOf(w), 1); }
   restore(keep);
 }

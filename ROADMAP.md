@@ -57,3 +57,9 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] G1 „Erste Schritte“: die Anzeige nennt das nächste sinnvolle Ziel, bis man sich eingerichtet hat. *Test.*
 - [x] G2 Überlebensstand neu beginnen (mit Rückfrage). *Test.*
 - [x] G3 Rechenzeit bei großer Basis und Horde messen und nötigenfalls senken. (24 Infizierte: 78 → 8 ms je Bild im Node-Test; Kollisionsprüfung)
+
+## H – Nachweise
+
+- [x] H1 Nur mit Antippen: ab leeren Händen Rucksack, Werkbank, Auftrag; Stand übersteht Neuladen. (Chromium-Touch-Emulation)
+- [ ] H2 Bildzeiten in Chromium bei Nacht mit Horde, Lampe an/aus.
+- [ ] H3 Dauerlauf je Modus: keine Seitenfehler, keine wachsenden Objektzahlen.
