@@ -45,11 +45,13 @@ const script = new vm.Script(src, { filename: "game-bundle.js" });
 function makeInstance(name) {
   const els = {};
   const store = {};
+  const onDocument = {}, onWindow = {};
+  const listen = bag => (type, fn) => { (bag[type] || (bag[type] = [])).push(fn); };
   const sandbox = {
     console, setTimeout: () => 0, clearTimeout() {}, performance, Date, Math, JSON,
     TextEncoder, TextDecoder, btoa, atob,
     innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
-    addEventListener() {}, requestAnimationFrame: () => 0,
+    addEventListener: listen(onWindow), requestAnimationFrame: () => 0,
     localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
     __makeEl: makeEl,
   };
@@ -57,7 +59,7 @@ function makeInstance(name) {
   sandbox.document = {
     getElementById(id) { return els[id] || (els[id] = makeEl(id)); },
     createElement(tag) { return makeEl(tag); },
-    addEventListener() {}, removeEventListener() {}, exitPointerLock() {},
+    addEventListener: listen(onDocument), removeEventListener() {}, exitPointerLock() {},
     body: { appendChild() {} },
   };
   vm.createContext(sandbox);
@@ -66,6 +68,8 @@ function makeInstance(name) {
   const api = sandbox.__api;
   api.Game.clock.getDelta = () => 0.05;
   api.els = els;
+  api.documentListeners = onDocument;
+  api.windowListeners = onWindow;
   api.document = sandbox.document;
   api.localStorageSet = (k, v) => { store[k] = v; };
   return api;

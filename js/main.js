@@ -79,7 +79,15 @@ const Main = {
 
   /* ---------- Eingaben ---------- */
   bindInput() {
+    /* Fenster verlassen: keyup kommt nicht mehr an, also alles loslassen */
+    window.addEventListener("blur", () => {
+      for (const code in Game.keys) Game.keys[code] = false;
+      this.mouseDown = false;
+      if (typeof NetSys !== "undefined") NetSys.showScoreboard(false);
+    });
     document.addEventListener("keydown", e => {
+      const field = e.target && e.target.tagName;          // Tippen in Feldern steuert nicht das Spiel
+      if (field === "INPUT" || field === "TEXTAREA" || field === "SELECT") return;
       Game.keys[e.code] = true;
       if (e.code === "Space") e.preventDefault();
       // Rangliste im Multiplayer (gedrückt halten)

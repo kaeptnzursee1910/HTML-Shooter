@@ -57,6 +57,17 @@ check(lights() === 0, "Neue Partie: Lampe aus");
   click("btnNewWorld"); check(S.localState().inventory.wood === 7, "Erster Klick fragt nur nach");
   click("btnNewWorld"); check(!S.localState().inventory.wood && !S.localState().equip.backpack, "Zweiter Klick: Welt beginnt neu");
 }
+{
+  const fire = (bag, type, ev) => (bag[type] || []).forEach(f => f(ev));
+  check(typeof G.windowListeners === "object" && typeof G.documentListeners === "object", "Ereignisse im Test erreichbar");
+  let stopped = false; const key = target => ({ code: "Space", target, preventDefault() { stopped = true; }, repeat: false });
+  G.Game.keys.Space = false; fire(G.documentListeners, "keydown", key({ tagName: "INPUT" }));
+  check(!stopped && !G.Game.keys.Space, "Leertaste bleibt im Eingabefeld beim Feld");
+  fire(G.documentListeners, "keydown", key({ tagName: "BODY" }));
+  check(stopped && G.Game.keys.Space, "Im Spiel zählt sie");
+  G.Game.keys.KeyW = true; fire(G.windowListeners, "blur", {});
+  check(!G.Game.keys.KeyW && !G.Game.keys.Space, "Fensterwechsel lässt alle Tasten los");
+}
 // Netzwerkpartie: Pausenmenü bietet keinen Neustart, der den Raum schließen würde
 G.NetSys.init(); G.NetSys.isHost = true; G.NetSys.connected = true; G.NetSys.code = "1234"; G.NetSys.startSession("ffa");
 G.UISys.showScreen("overlayPause");
