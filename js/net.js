@@ -1191,7 +1191,7 @@ const NetSys = {
       }
     }
     this._ray.set(origin, direction); this._ray.far = Math.min(def.range, targetDistance);
-    const blockers = this._ray.intersectObjects(World.shootTargets, false);
+    const blockers = this._ray.intersectObjects(VehicleSys.targetsFor(attacker), false);
     const blockedAt = Math.min(blockers.length ? blockers[0].distance : Infinity,
       World.terrainHit(origin, direction, Math.min(def.range, targetDistance)));   // Hügel schützen auch vor Fernschüssen
     if (targetId && targetDistance < blockedAt) {
@@ -1225,10 +1225,25 @@ const NetSys = {
       return true;
     }
 
-    if (attacker === this.peerId) return;
+    if (attacker === this.peerId) return;                  // eigene Treffer an der Welt bucht WeaponSys
+    this._damageWorld(attacker, origin, direction, def);
     const message = { t: "sh", from: attacker, wid: shot.wid,
       o: shot.origin, d: shot.direction };
     this._onRemoteShot(message);
+  },
+
+  /* Host: trifft der Schuss eines Gasts ein Fahrzeug oder Bauteil, nimmt es Schaden –
+     egal, wo der Host selbst gerade steht */
+  _damageWorld(attacker, origin, direction, def) {
+    this._ray.set(origin, direction); this._ray.far = def.range;
+    const first = this._ray.intersectObjects(VehicleSys.targetsFor(attacker), false)[0];
+    if (!first || World.terrainHit(origin, direction, first.distance) < first.distance) return;
+    if (this.matchMode === "coop") {                       // ein Bot davor fängt die Kugel
+      const bot = EnemySys.hitTest(origin, direction, def.range);
+      if (bot && bot.distance < first.distance) return;
+    }
+    if (first.object.userData.vehicle) VehicleSys.applyDamage(first.object.userData.vehicle.id, def.dmg, attacker);
+    else if (first.object.userData.structure && SurvivalSys.enabled()) SurvivalSys.damageStructure(first.object.userData.structure, def.dmg);
   },
 
   _rayActor(origin, direction, actor) {
@@ -1891,7 +1906,7 @@ const NetSys = {
       const botHit = EnemySys.hitTest(o, d, def.range);
       if (botHit) {
         this._ray.set(o, d); this._ray.far = botHit.distance;
-        const blockers = this._ray.intersectObjects(World.shootTargets, false);
+        const blockers = this._ray.intersectObjects(VehicleSys.targetsFor(m.from), false);
         if (!blockers.length || blockers[0].distance >= botHit.distance) {
           EnemySys.applyHit(botHit, m.from, def.dmg * (botHit.head ? 2 : 1) * (def.melee ? SurvivalSys.meleeBonus(m.from) : 1));
           this.botHit(m.from, botHit.head);
@@ -1904,15 +1919,12 @@ const NetSys = {
     if (Game.state.dead) return;
     const playerDistance = o.distanceTo(Game.camera.position);
     this._ray.set(o, d); this._ray.far = Math.min(def.range, playerDistance + 2);
-    const worldHits = this._ray.intersectObjects(World.shootTargets, false);
+    const worldHits = this._ray.intersectObjects(VehicleSys.targetsFor(m.from), false);
     if (worldHits.length && worldHits[0].distance < playerDistance - .5) {
       const vehicle = worldHits[0].object.userData.vehicle;
       if (vehicle) {
-        if (this.isHost) VehicleSys.applyDamage(vehicle.id, def.dmg, m.from);
-        if (VehicleSys.driving !== vehicle) return;
+        if (VehicleSys.driving !== vehicle && VehicleSys.riding !== vehicle) return;
       } else {
-        const structure = worldHits[0].object.userData.structure;
-        if (this.isHost && structure) SurvivalSys.damageStructure(structure, def.dmg);
         return;
       }
     }
@@ -1951,7 +1963,7 @@ const NetSys = {
     if (WEAPON_DEFS[wid] && WEAPON_DEFS[wid].melee) { AudioSys.spatial(o, () => AudioSys.swing(), 30); return; }
     const start = o.clone().addScaledVector(d, .7); start.y -= .18;
     this._ray.set(o, d); this._ray.far = 150;
-    const hit = this._ray.intersectObjects(World.shootTargets, false)[0];
+    const hit = this._ray.intersectObjects(VehicleSys.targetsFor(from), false)[0];
     const tT = World.terrainHit(o, d, hit ? hit.distance : 150);
     const end = tT < Infinity ? o.clone().addScaledVector(d, tT) : hit ? hit.point : o.clone().addScaledVector(d, 150);
     Effects.tracer(start, end, wid === "sniper" ? 0xaad4ff : wid === "bow" ? 0x8a6a40 : 0xffd27a);

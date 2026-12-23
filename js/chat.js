@@ -60,7 +60,7 @@ const ChatSys = {
   /* Ziffern und Esc für das offene Funkmenü; true = Taste verbraucht */
   key(code) {
     if (!this.radio) return false;
-    if (code === "KeyX" || code === "Escape") { this.close(); return true; }
+    if (code === "Comma" || code === "Escape") { this.close(); return true; }
     const m = /^Digit([1-6])$/.exec(code);
     if (!m) return false;
     this.send(RADIO_CALLS[+m[1] - 1], true);

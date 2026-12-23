@@ -37,4 +37,45 @@ const x0 = Player.pos.x; buggy.x += 5; V.update(.016, { x: 0, z: 0 }, true);
 check(Math.abs(Player.pos.x - x0 - 5) < .01, "Mitfahrer wird mitgenommen");
 V.toggle();
 check(!V.riding && !buggy.riders.length && buggy.driverId === "jemand", "Aussteigen");
+/* Der Fahrer sieht nach vorn: kein undurchsichtiges eigenes Teil vor den Augen (auch leicht schräg) */
+{
+  const THREE = G.THREE, ray = new THREE.Raycaster();
+  for (const v of V.vehicles.slice(0, 3)) {
+    v.group.updateMatrixWorld(true);
+    const eye = new THREE.Vector3(v.x, v.group.position.y + 1.55, v.z);
+    let blocked = 0;
+    for (const [side, up] of [[0, 0], [.25, 0], [-.25, 0], [0, .15], [0, -.1]]) {
+      const dir = new THREE.Vector3(side, up, -1).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), v.yaw);
+      ray.set(eye, dir); ray.far = 4;
+      blocked += ray.intersectObjects(v.group.children, false).filter(h => !h.object.material.transparent).length;
+    }
+    check(blocked === 0, v.kind + ": freie Sicht vom Fahrersitz (" + blocked + ")");
+  }
+}
+/* Am Steuer umsehen: die Mausdrehung bleibt erhalten und dreht mit dem Fahrzeug */
+{
+  const car = V.vehicles[0];
+  V.exit(true); car.driverId = null; V.enter(car);
+  Game.state.yaw += .7; V.update(.016, { x: 0, z: 0 }, true);
+  const offset = Game.state.yaw - car.yaw;
+  check(Math.abs(offset - car.aimOffset) < 1e-9 && car.aimOffset !== 0, "Blick bleibt gedreht");
+  car.yaw += .3; V.update(.016, { x: 0, z: 0 }, true);
+  check(Math.abs(Game.state.yaw - car.yaw - offset) < 1e-9, "Blick dreht mit dem Fahrzeug");
+  V.exit(true);
+}
+/* Ältere Host-Meldung direkt nach dem Einsteigen nimmt dem Gast das Steuer nicht weg */
+{
+  const N = G.NetSys, car = V.vehicles[0];
+  car.driverId = null; V.exit(true);
+  N.active = true; N.isHost = false; N.peerId = "ich"; const send = N._send; N._send = () => {};
+  V.enter(car);
+  const state = d => ({ id: 0, x: car.x, z: car.z, yaw: car.yaw, speed: 0, hp: car.hp, driverId: d });
+  V.applyNetworkState(state(null), true);
+  check(V.driving === car && car.driverId === "ich", "Veraltete Meldung wird abgewartet");
+  V.applyNetworkState(state("ich"), true); V.applyNetworkState(state(null), true);
+  check(!V.driving, "Nach der Bestätigung gilt, was der Host meldet");
+  car.driverId = null; V.enter(car); V.applyNetworkState(state("anderer"), true);
+  check(!V.driving && car.driverId === "anderer", "Ist schon jemand anderes Fahrer, gilt das sofort");
+  N.active = false; N._send = send; car.driverId = null;
+}
 done("MAP");

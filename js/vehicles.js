@@ -6,7 +6,7 @@
      seats: Plätze samt Fahrer; riders: Sitzversatz [rechts, hinten] der Mitfahrer. */
 const VEHICLE_TYPES = {
   car:   { name: "Geländewagen", hp: 180, max: 19, accel: 13, turn: .72, cargo: 8,  burn: .035, riders: [[.45, 0], [-.45, .9], [.45, .9]] },
-  truck: { name: "Laster",       hp: 300, max: 14, accel: 8,  turn: .55, cargo: 16, burn: .06,  riders: [[.5, -1.1], [-.5, 1.2]] },
+  truck: { name: "Laster",       hp: 300, max: 14, accel: 8,  turn: .55, cargo: 16, burn: .06,  riders: [[.5, 0], [-.5, 1.6]] },
   buggy: { name: "Flitzer",      hp: 130, max: 26, accel: 19, turn: .95, cargo: 8,  burn: .028, riders: [[.45, .2]] },
 };
 const VEHICLE_ORDER = ["car", "truck", "buggy"];
@@ -15,6 +15,7 @@ const VehicleSys = {
   riding: null,
   _rideYaw: 0,
   _rideWait: 0,
+  _driveWait: 0,
   scene: null,
   vehicles: [],
   driving: null,
@@ -73,14 +74,14 @@ const VehicleSys = {
     const body = box(width, buggy ? .42 : .7, length, 0, buggy ? .58 : .66, 0, bodyMat, true);
     vehicle.body = body;
     if (truck) {
-      box(1.95, 1.05, 1.5, 0, 1.52, -1.6, bodyMat, true);                      // Führerhaus
-      box(1.7, .5, .08, 0, 1.72, -2.34, glass, false);
-      for (const x of [-1, 1]) box(.1, .6, 2.9, x, 1.3, .9, dark, true);        // Bordwände
-      box(2.1, .6, .1, 0, 1.3, 2.4, dark, true);
+      box(1.95, 1.05, 1.5, 0, 1.52, 0, glass, false);                          // Führerhaus um den Fahrer
+      box(2.0, .1, 1.55, 0, 2.1, 0, bodyMat, true);                            // Dach
+      for (const x of [-1, 1]) box(.1, .6, 1.6, x, 1.3, 1.65, dark, true);      // Bordwände
+      box(2.1, .6, .1, 0, 1.3, 2.45, dark, true);
     } else if (buggy) {
-      for (const x of [-.7, .7]) for (const z of [-.3, .9]) box(.09, .8, .09, x, 1.15, z, dark, false);   // Überrollbügel
-      for (const x of [-.7, .7]) box(.09, .09, 1.3, x, 1.55, .3, dark, false);
-      box(1.5, .09, .09, 0, 1.55, -.3, dark, false);
+      for (const x of [-.7, .7]) for (const z of [-.3, .9]) box(.09, 1.15, .09, x, 1.33, z, dark, false);   // Überrollbügel
+      for (const x of [-.7, .7]) box(.09, .09, 1.3, x, 1.9, .3, dark, false);
+      box(1.5, .09, .09, 0, 1.9, -.3, dark, false);
     } else {
       box(1.52, .68, 2.15, 0, 1.28, .12, glass, false);
     }
@@ -108,6 +109,11 @@ const VehicleSys = {
     return { x: v.x + c * right + s * back, z: v.z - s * right + c * back };
   },
   localId() { return NetSys.active ? NetSys.peerId : "local"; },
+  /* Schussziele eines Spielers: das Fahrzeug, in dem er selbst sitzt, ist nicht im Weg */
+  targetsFor(id) {
+    const own = this.vehicles.find(v => v.driverId === id || v.riders.includes(id));
+    return own ? World.shootTargets.filter(m => m.userData.vehicle !== own) : World.shootTargets;
+  },
 
   /* Als Mitfahrer einsteigen: frei umsehen und schießen, der Fahrer lenkt */
   ride(v) {
@@ -164,8 +170,10 @@ const VehicleSys = {
       return false;
     }
     this.driving = vehicle;
+    this._driveWait = Date.now() + 2000;
     vehicle.driverId = NetSys.active ? NetSys.peerId : "local";
     vehicle.aimOffset = Game.state.yaw - vehicle.yaw;
+    vehicle.viewYaw = vehicle.yaw;
     Player.pos.set(vehicle.x, World.heightAt(vehicle.x, vehicle.z), vehicle.z);
     Player.onGround = true;
     if (NetSys.active) {
@@ -214,6 +222,7 @@ const VehicleSys = {
   update(dt, input, allowControl) {
     const v = this.driving;
     if (v && allowControl && !v.disabled) {
+      v.aimOffset = Game.state.yaw - v.viewYaw;          // am Steuer frei umsehen
       const throttle = (input.z > .1 ? 1 : input.z < -.1 ? -1 : 0);
       const acceleration = throttle > 0 ? v.type.accel : throttle < 0 ? 8 : 0;
       v.speed += throttle * acceleration * dt;
@@ -237,6 +246,7 @@ const VehicleSys = {
       Player.onGround = true;
       Player.velY = 0;
       Game.state.yaw = v.yaw + v.aimOffset;
+      v.viewYaw = v.yaw;
       Game.camera.position.set(v.x, v.group.position.y + 1.55, v.z);
       Game.camera.rotation.set(Game.state.pitch, Game.state.yaw, 0);
       this._syncTimer -= dt;
@@ -320,7 +330,12 @@ const VehicleSys = {
         && Math.hypot(state.x - v.x, state.z - v.z) > 7) return false;
     const wasDriving = this.driving === v;
     if (wasDriving && !force) return true;
-    if (wasDriving && state.driverId !== NetSys.peerId) this.driving = null;
+    if (wasDriving && state.driverId === NetSys.peerId) this._driveWait = 0;
+    else if (wasDriving) {
+      if (!state.driverId && Date.now() < this._driveWait)          // ältere Meldung: Host weiß noch nichts davon
+        state = Object.assign({}, state, { driverId: NetSys.peerId });
+      else this.driving = null;
+    }
     v.x = state.x; v.z = state.z; v.yaw = state.yaw;
     v.speed = Util.clamp(state.speed, -7, v.type.max); v.driverId = state.driverId || null;
     if (Array.isArray(state.riders)) {

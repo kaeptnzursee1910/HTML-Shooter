@@ -31,7 +31,7 @@ Alle vier Karten haben zusätzliche, begehbare Deckungsriegel und versetzte Durc
 | F / G / T | Ressourcen sammeln / Nahrung essen / Wasser trinken (Open World) |
 | C / H / V / B | Feldverband / Kräuterumschlag / Filterflasche / Schutzwand (Open World) |
 | J | Kräuterauftrag am Waldlager annehmen/abgeben |
-| Enter / Umschalt+Enter / X | Chat an alle / ans Team / Funkbefehle (Mehrspieler) |
+| Enter / Umschalt+Enter / , | Chat an alle / ans Team / Funkbefehle (Mehrspieler) |
 | M | Große Karte (Basis, Fahrzeuge, Händler, Abwurf, Mitspieler, Wegpunkt) |
 | N / L / K | Lagerkiste / Tor bauen / Tor öffnen-schließen (Werkbank: Inventar) |
 | O / P / U / Y | Nahes Kisten- oder Fahrzeuglager ein-/ausräumen / tanken / reparieren |

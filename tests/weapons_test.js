@@ -15,6 +15,9 @@ for (const id of Object.keys(D)) {
   W.fire();
   check(W.current === id && W.ammo[id] === D[id].mag - 1, id + ": schießt");
 }
+const found = ["js/survival_world.js", "js/items.js"].map(f => require("fs").readFileSync(f, "utf8").replace(/^\s*w_\w+:.*$/gm, "")).join();
+for (const id of Object.keys(G.ITEM_DEFS)) if (G.ITEM_DEFS[id].weapon && !D[G.ITEM_DEFS[id].weapon].melee)
+  check(found.includes(id), id + ": kommt in Beute, Abwurf oder Rezept vor");
 const keys = Object.values(G.ROUND_SHOP).map(s => s.key).filter(Boolean);
 check(new Set(keys).size === keys.length && Object.keys(G.ROUND_SHOP).length <= 10 + keys.length, "Jeder Kaufeintrag hat eine eigene Taste");
 done("WEAPONS");

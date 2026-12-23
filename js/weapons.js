@@ -638,7 +638,7 @@ const WeaponSys = {
       // 2) Welt-Geometrie prüfen
       this._ray.set(cam.position, dir);
       this._ray.far = 250;
-      const worldHits = this._ray.intersectObjects(World.shootTargets, false);
+      const worldHits = this._ray.intersectObjects(VehicleSys.targetsFor(VehicleSys.localId()), false);
       const worldHit = worldHits.length ? worldHits[0] : null;
 
       // 3) Gelände analytisch abtasten (Mesh-Raycast wäre zu teuer):
@@ -708,7 +708,7 @@ const WeaponSys = {
       while (o && !o.userData.enemy) o = o.parent;
       if (o) { enemy = { e: o.userData.enemy, point: h.point.clone(), distance: h.distance, head: h.object.name === "head" }; break; }
     }
-    const world = this._ray.intersectObjects(World.shootTargets, false)[0];
+    const world = this._ray.intersectObjects(VehicleSys.targetsFor(VehicleSys.localId()), false)[0];
     const host = !NetSys.active || NetSys.isHost;
     if (enemy && (!world || enemy.distance < world.distance)) {
       if (host) EnemySys.applyHit(enemy.e, def.dmg * (enemy.head ? 2 : 1) * SurvivalSys.meleeBonus(SurvivalSys._localId()), enemy.point, enemy.head);

@@ -95,14 +95,16 @@ const Main = {
       // Rangliste im Multiplayer (gedrückt halten)
       if (e.code === "Tab" && typeof NetSys !== "undefined" && NetSys.active) { e.preventDefault(); NetSys.showScoreboard(true); }
       if (e.code === "KeyI" && !e.repeat && InvUI.open) { InvUI.close(); return; }
-      if (MapUI.open) { if (!e.repeat && (e.code === "KeyM" || e.code === "Escape")) MapUI.close(e.code === "Escape"); return; }
+      if (MapUI.open) { if (!e.repeat && (e.code === "KeyM" || e.code === "Escape")) MapUI.close(e.code === "Escape");
+        if (e.code === "Escape") UISys.showScreen("overlayPause");       // sonst wirkt das Spiel eingefroren
+        return; }
       if (e.code === "KeyM" && !e.repeat && Game.state.playing && !RoundSys.buyOpen && MapUI.show()) return;
       if (e.code === "KeyB" && !e.repeat && RoundSys.buyOpen) { RoundSys.closeBuy(); return; }
       if (RoundSys.buyKey(e.code)) return;
       if (Game.state.playing && !e.repeat) {
         if (ChatSys.key(e.code)) return;
         if (e.code === "Enter" && ChatSys.show(e.shiftKey)) { e.preventDefault(); return; }
-        if (e.code === "KeyX" && ChatSys.showRadio()) return;
+        if (e.code === "Comma" && ChatSys.showRadio()) return;
       }
       if (e.code === "Space" && !e.repeat && RoundSys.cycleSpectate()) return;
       if (!Game.state.playing) return;
