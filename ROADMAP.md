@@ -129,7 +129,8 @@ Netzwerkfolgen WebRTC als Host und Gast, Speichern/Laden vergleichen, erst bei g
 Eigene Insel mit eigenen Namen und eigenem Grundriss, keine Nachbildung einer fremden Karte.
 
 - [x] N1 Unregelmäßige Küste, Strände, Meer ringsum, Waten ohne Schwimmen; Berg und Hügel. *Test: island_test.*
-- [x] N2 Elf benannte Orte mit Freiland dazwischen, Ringstraße und Stichstraßen; Gebäude eben, trocken, neben der Fahrbahn; alle Orte und alle Beute zu Fuß erreichbar. *Test: island_test.*
+- [x] N2 Elf benannte Orte (seit N6: 17) mit Freiland dazwischen, Ringstraße und Stichstraßen; Gebäude eben, trocken, neben der Fahrbahn; alle Orte und alle Beute zu Fuß erreichbar. *Test: island_test.*
 - [x] N3 Beute passt zur Art des Gebäudes; Sperrgebiet auf der abgelegenen Basis; abseits der Orte weniger Infizierte. *Test: island_test (Beute, Sperrgebiet).*
 - [x] N4 Große Karte und Minikarte mit Gelände und Ortsnamen; Ortsname beim Betreten.
 - [x] N5 Koop-Welt wählbar; bisherige Welten und Spielstände bleiben. *Test: world_test (alte Karten unverändert); WebRTC als Gast: Beute aufheben, Auto fahren.*
+- [x] N6 Deutlich größere Welt (Wunsch vom 2026-12-23): Insel 1600 × 1600 m (vierfache Fläche), 17 Orte, Gelände in Kacheln. Gemessen im Test-Browser: weniger Zeichenaufrufe als Open World (405 gegen 1682), Laden 2,7 s gegen 0,8 s. Bildrate auf echten Geräten nicht gemessen. *Test: island_test.*

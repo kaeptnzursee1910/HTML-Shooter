@@ -2348,7 +2348,7 @@ const World = {
      von build() erzeugt, wenn alle Flatten-Zonen registriert sind. */
   _buildTerrain(scene) {
     const size = this.HALF * 2 + 20;
-    const seg = this.HALF > 200 ? 260 : 130;
+    const seg = this.currentMap.segments || (this.HALF > 200 ? 260 : 130);
     const geo = new THREE.PlaneGeometry(size, size, seg, seg);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
@@ -2423,8 +2423,9 @@ const World = {
     }
     geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 
-    const ground = new THREE.Mesh(geo,
-      new THREE.MeshStandardMaterial({ map: this._grassTexture(this._texVariant || "city"), vertexColors: true, roughness: 1 }));
+    const material = new THREE.MeshStandardMaterial({ map: this._grassTexture(this._texVariant || "city"), vertexColors: true, roughness: 1 });
+    /* Große Karten: Gelände in Kacheln, damit nur Sichtbares gezeichnet wird */
+    const ground = this.currentMap.tiles ? this._terrainTiles(geo, seg, this.currentMap.tiles, material) : new THREE.Mesh(geo, material);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
@@ -2535,7 +2536,7 @@ const World = {
     const groups = new Map();
     const C = 64;
     root.traverse(o => {
-      if (!o.isMesh || o.isInstancedMesh || skip.has(o) || o === this.ground || !o.visible) return;
+      if (!o.isMesh || o.isInstancedMesh || skip.has(o) || o === this.ground || (this.ground && o.parent === this.ground) || !o.visible) return;
       const m = o.material, g = o.geometry;
       if (!m || Array.isArray(m) || m.transparent || m.vertexColors || o.renderOrder) return;
       const a = g.attributes;
@@ -3884,6 +3885,29 @@ const World = {
   /* ---------- Kollision auflösen (Kreis vs. AABBs, höhenabhängig) ----------
      height: Körperhöhe über pos.y – Colliders, die darüber/enden darunter
      liegen (z. B. Sturzbalken über Türen), werden ignoriert. */
+  /* Fertiges Geländenetz in n×n Kacheln zerlegen (gleiche Eckpunkte, Normalen und Farben) */
+  _terrainTiles(geo, seg, n, material) {
+    const group = new THREE.Group(), per = seg / n, row = seg + 1;
+    const names = Object.keys(geo.attributes);
+    for (let ty = 0; ty < n; ty++) for (let tx = 0; tx < n; tx++) {
+      const part = new THREE.PlaneGeometry(1, 1, per, per);        // gleiche Dreiecksfolge wie das große Netz
+      for (const name of names) {
+        const from = geo.attributes[name], size = from.itemSize, data = new Float32Array((per + 1) * (per + 1) * size);
+        for (let y = 0; y <= per; y++) {
+          const start = ((ty * per + y) * row + tx * per) * size;
+          data.set(from.array.subarray(start, start + (per + 1) * size), y * (per + 1) * size);
+        }
+        part.setAttribute(name, new THREE.BufferAttribute(data, size));
+      }
+      part.computeBoundingSphere();
+      const mesh = new THREE.Mesh(part, material);
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    geo.dispose();
+    return group;
+  },
+
   resolve(pos, radius, height) {
     const feet = pos.y || 0;
     const head = feet + (height === undefined ? 1.75 : height);
