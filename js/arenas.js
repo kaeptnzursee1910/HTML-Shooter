@@ -309,8 +309,9 @@ Object.assign(World, {
     const M = this.MAT;
     for (const river of [-115, 115]) for (const side of [-1, 1]) {
       for (let x = -385; x <= 385; x += Util.rand(2.2, 4.4)) {
-        const z = river + side * (9 + Util.rand(-.9, 1.2)), y = this.heightAt(x, z);
-        if (Math.abs(x) < 12 || y > .5 || y < -.5) continue;               // Brücke, Hang
+        const z = river + side * (9 + Util.rand(-.9, 1.2)), ground = this.heightAt(x, z);
+        if (Math.abs(x) < 12 || ground > .5) continue;                     // Brücke, Hang
+        const y = Math.max(ground, .025);                                  // Ufer liegt auf Wasserhöhe
         const stone = this.addBox(scene, M.rock, Util.rand(.7, 2.2), Util.rand(.14, .3), Util.rand(.6, 1.6), x, y + .05, z, { castShadow: false });
         stone.rotation.y = Util.rand(0, 3);
         if (Math.random() < .55) for (let i = 0; i < 4; i++) {
@@ -370,6 +371,54 @@ for (const id of ["openworld", "frontier"]) {
     build(scene) {
       build.call(this, scene);
       this.withSeed(this._seedFromText("deko:wildnis"), () => this._dressWild(scene));
+    },
+  });
+}
+
+/* ---------- Einzelkarte „Stadt“: Südsiedlung ----------
+   Markt, Häuserzeile, Hof und Obstwiese im bisher leeren Süden. Nicht in der Open World. */
+Object.assign(World, {
+  _freeArea(x, z, w, d) {
+    const x0 = x - w / 2 - 1.5, x1 = x + w / 2 + 1.5, z0 = z - d / 2 - 1.5, z1 = z + d / 2 + 1.5;
+    return !this.colliders.some(c => c.maxX > x0 && c.minX < x1 && c.maxZ > z0 && c.minZ < z1)
+      && !this.pickupSpots.some(p => p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1)
+      && !this.vehicleSpawns.some(p => p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1);
+  },
+
+  _dressStadt(scene) {
+    const M = this.MAT, put = (x, z, w, d, fn) => { if (this._freeArea(x, z, w, d)) fn(); };
+    this._addFlatRect(-168, 150, -20, 48, 26);
+    for (const [cx, len] of [[-70, 190], [78, 110]]) this.addRoad(scene, cx, 4, len, 7, true, .05);
+    for (const x of [-145, -75, 15]) this.addRoad(scene, x, -11, 30, 6, false, .06);
+    // Häuserzeile südlich der Dorfstraße
+    const walls = [M.plaster, M.brick, M.plaster2];
+    [-156, -136, -117, -98, -42, -22].forEach((x, i) => put(x, 18, 10, 9, () =>
+      this.buildHouse(scene, x, 18, 10, 9, { face: "N", wallMat: walls[i % 3], roofMat: i % 2 ? M.roofRed : M.roofGrey, chimney: i % 3 === 0 })));
+    // Marktplatz
+    this._pave(scene, -68, 20, 30, 22, 0x9b9285, "brick", 4, .04);
+    put(-68, 22, 6, 6, () => this.addFountain(scene, -68, 22, 2.4));
+    for (const [x, z, mat] of [[-78, 14, M.containerR], [-68, 13, M.containerG], [-58, 14, M.containerB], [-78, 29, M.containerO]]) {
+      put(x, z, 3, 2, () => this.addMarketStall(scene, x, z, mat));
+    }
+    for (const [x, z] of [[-83, 9], [-53, 9], [-83, 31], [-53, 31]]) this.addLamp(scene, x, z);
+    this.addBench(scene, -61, 27, 2.4); this.addBench(scene, -75, 25, -2);
+    // Hof: Scheune, Wohnhaus, Koppel, Heu
+    put(48, 24, 20, 13, () => this.buildWarehouse(scene, 48, 24, 20, 13, { mat: M.woodDark }));
+    put(74, 20, 10, 9, () => this.buildHouse(scene, 74, 20, 10, 9, { face: "N", wallMat: M.wood, roofMat: M.roofRed, chimney: true }));
+    for (const [x1, z1, x2, z2] of [[32, 36, 90, 36], [32, 14, 32, 36], [90, 14, 90, 36]]) this.addFence(scene, x1, z1, x2, z2);
+    for (const [x, z] of [[62, 30], [64.5, 31], [36, 31], [83, 31]]) put(x, z, 2, 2, () => this.addHaystack(scene, x, z, 1.2));
+    // Obstwiese in Reihen
+    for (let x = 100; x <= 138; x += 9.5) for (let z = 12; z <= 42; z += 10) put(x, z, 2.5, 2.5, () => this.addTree(scene, x, z, .75));
+    for (const [x, z] of [[-33, 10], [30, 9], [-108, 9]]) put(x, z, 2, 4.5, () => this.addCar(scene, x, z, true));
+  },
+});
+
+{
+  const build = World.MAPS.stadt.build;
+  World.MAPS.stadt = Object.assign({}, World.MAPS.stadt, {
+    build(scene) {
+      build.call(this, scene);
+      if (!this._buildingOpenWorldZone) this.withSeed(this._seedFromText("deko:stadt"), () => this._dressStadt(scene));
     },
   });
 }

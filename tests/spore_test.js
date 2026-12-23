@@ -39,4 +39,10 @@ check(Player.hp === 100, "Wand schützt vor dem Platzen");
 E.lobSpore(E.spawn("sporer", { x: spot.x + 6, z: spot.z }), Game.camera.position.clone().setY(Player.pos.y + .2));
 E.pods[0].from.y = E.pods[0].to.y; fly();
 check(Player.hp === 100 && !E.pods.length, "Wand hält die Sporenkapsel auf (" + Player.hp + ")");
+/* Erhöht stehendes Ziel */
+clear(); place(-240, -160); Player.pos.y += 3; Game.camera.position.y += 3;
+E.lobSpore(E.spawn("sporer", { x: -230, z: -160 }), Game.camera.position.clone());
+check(E.pods[0].to.y > World.heightAt(-240, -160) + 2.5, "Wurf zielt auf die Höhe des Spielers");
+fly();
+check(Player.hp < 100, "Auch oben getroffen (" + Player.hp + ")");
 done("SPORE");

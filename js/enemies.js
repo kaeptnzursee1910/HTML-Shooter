@@ -705,7 +705,8 @@ const EnemySys = {
   lobSpore(enemy, targetPos) {
     const p = enemy.group.position;
     const from = { x: p.x, y: p.y + 1.9 * enemy.def.scale, z: p.z };
-    const to = { x: targetPos.x, y: World.heightAt(targetPos.x, targetPos.z) + .15, z: targetPos.z };
+    // auf die Höhe des Ziels (Obergeschoss, Dach), nicht nur auf den Boden
+    const to = { x: targetPos.x, y: Math.max(World.heightAt(targetPos.x, targetPos.z) + .15, targetPos.y - 1.5), z: targetPos.z };
     const dur = .8 + Math.hypot(to.x - from.x, to.z - from.z) * .035;
     this.addPod(from, to, dur, enemy.def.dmg);
     if (NetSys.active && NetSys.isHost) NetSys._send({ t: "spore", o: [from.x, from.y, from.z], d: [to.x, to.y, to.z], dur });
