@@ -51,3 +51,9 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 - [x] F6 Basisverteidigung: Infizierte beschädigen Gebautes, Stachelfalle, Regensammler, Reparieren. *Test inkl. Speichern und Gast.*
 - [x] F7 Bogen mit Pfeilen (lautlos) und Angeln. *Test.*
 - [x] F8 Durchspiel-Test ab leeren Händen nur mit echten Aktionen; jedes Rezept, Bauteil und jeder Auftrag ist erreichbar und tragbar. *(vor F5 erledigen)* (Fund: Beutestapel ließen sich nur ganz aufheben – jetzt teilweise)
+
+## G – Einstieg und Alltagstauglichkeit
+
+- [ ] G1 „Erste Schritte“: die Anzeige nennt das nächste sinnvolle Ziel, bis man sich eingerichtet hat. *Test.*
+- [ ] G2 Überlebensstand neu beginnen (mit Rückfrage). *Test.*
+- [x] G3 Rechenzeit bei großer Basis und Horde messen und nötigenfalls senken. (24 Infizierte: 78 → 8 ms je Bild im Node-Test; Kollisionsprüfung)

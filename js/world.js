@@ -3757,6 +3757,8 @@ const World = {
     const feet = pos.y || 0;
     const head = feet + (height === undefined ? 1.75 : height);
     for (const o of this.colliders) {
+      // weit entfernt: sofort weiter (Tausende Hindernisse, viele Figuren je Bild)
+      if (pos.x + radius <= o.minX || pos.x - radius >= o.maxX || pos.z + radius <= o.minZ || pos.z - radius >= o.maxZ) continue;
       if (o.minY !== undefined && (o.minY >= head - .02 || o.maxY <= feet + .08)) continue;
       // Tiefliegende Absätze (Stufen, Bordsteine) nicht wegdrücken → man läuft drauf
       if (o.maxY !== undefined && o.maxY <= feet + .35) continue;
