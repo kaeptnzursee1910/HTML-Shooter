@@ -43,6 +43,20 @@ check(lights() === 0, "Neue Partie: Lampe aus");
   check(Math.abs(settle()) < .002, "Selbst ausgeglichen: kein Nachsacken");
   performance.now = realNow;
 }
+{
+  const S = G.SurvivalSys;
+  G.Main.selectMap("openworld"); click("btnStart");
+  check(/Tagesrucksack.*Stoff 0\/4/.test(S.nextGoal(S.localState())), "Erstes Ziel: Rucksack");
+  S.localState().equip.backpack = "packSmall";
+  check(/Axt/.test(S.nextGoal(S.localState())), "Danach: Axt");
+  S.localState().inventory.wood = 7; S._savePersistentState(); S.reset();
+  check(S.localState().inventory.wood === 7, "Stand wird gespeichert");
+  const b = G.document.getElementById("btnNewWorld");
+  G.UISys.showScreen("overlayPause");
+  check(b.style.display === "", "Knopf im Survival sichtbar");
+  click("btnNewWorld"); check(S.localState().inventory.wood === 7, "Erster Klick fragt nur nach");
+  click("btnNewWorld"); check(!S.localState().inventory.wood && !S.localState().equip.backpack, "Zweiter Klick: Welt beginnt neu");
+}
 // Netzwerkpartie: Pausenmenü bietet keinen Neustart, der den Raum schließen würde
 G.NetSys.init(); G.NetSys.isHost = true; G.NetSys.connected = true; G.NetSys.code = "1234"; G.NetSys.startSession("ffa");
 G.UISys.showScreen("overlayPause");

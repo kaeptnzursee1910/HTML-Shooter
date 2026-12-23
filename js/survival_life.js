@@ -47,6 +47,20 @@ Object.assign(SurvivalSys, {
     this._growLook(plot);
     return "Geerntet: Möhren +" + amount;
   },
+  /* ---------- Erste Schritte: das nächste sinnvolle Ziel ---------- */
+  nextGoal(state) {
+    const inv = state.inventory, built = type => this.structures.some(s => s.type === type);
+    const need = cost => Object.keys(cost).map(k => (ITEM_DEFS[k].name) + " " + Math.min(inv[k] || 0, cost[k]) + "/" + cost[k]).join(", ");
+    const recipe = id => RECIPES.find(r => r.id === id).needs;
+    if (!state.equip.backpack) return inv.packSmall || inv.packLarge ? "Lege den Rucksack an (I)" : "Baue einen Tagesrucksack (I): " + need(recipe("packSmall"));
+    if (!inv.axe) return "Baue eine Axt (I): " + need(recipe("axe"));
+    if (!built("campfire")) return "Baue ein Lagerfeuer (I): " + need(SURVIVAL_STRUCTURE_DEFS.campfire.cost);
+    if (!built("bench")) return "Baue eine Werkbank (M): Holz " + Math.min(inv.wood || 0, 6) + "/6, Metallteile " + Math.min(inv.scrap || 0, 2) + "/2";
+    if (!built("bed")) return "Baue ein Bett (I), dort startest du neu: " + need(SURVIVAL_STRUCTURE_DEFS.bed.cost);
+    if (!state.orders && !state.quest) return "Hol dir beim Händler einen Auftrag (J)";
+    return "";
+  },
+
   /* ---------- Angeln: F wirft aus, nach ein paar Sekunden F holt ein ---------- */
   canFish(id, pos) { return (this._ensurePlayer(id).inventory.fishingRod || 0) > 0 && World.nearWater(pos.x, pos.z, 3.5); },
   fish(id, pos) {

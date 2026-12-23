@@ -295,6 +295,14 @@ const Main = {
       else if (RoundSys.dm() && !NetSys.code) RoundSys.startDm();
       else this.startGame();
     });
+    const wipe = document.getElementById("btnNewWorld");
+    if (wipe) wipe.addEventListener("click", () => {
+      if (!SurvivalSys.enabled() || (NetSys.active && NetSys.code)) return;
+      if (wipe.textContent !== "Wirklich? Alles geht verloren") { wipe.textContent = "Wirklich? Alles geht verloren"; return; }
+      wipe.textContent = "Welt neu beginnen";
+      SurvivalSys.wipeSave();
+      this.startGame();
+    });
     document.getElementById("btnSettingsStart").addEventListener("click", () => {
       this._settingsReturn = "overlayStart";
       UISys.showScreen("overlaySettings");

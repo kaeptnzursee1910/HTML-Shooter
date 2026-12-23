@@ -108,6 +108,11 @@ const SurvivalSys = {
     return "htmlshooter_survival_v1_" + Game.state.mapId + "_" + World.generationSeed;
   },
 
+  /* Gespeicherten Stand dieser Karte verwerfen; der Aufrufer startet danach neu */
+  wipeSave() {
+    if (typeof localStorage !== "undefined") localStorage.removeItem(this._storageKey());
+  },
+
   _loadPersistentState() {
     if (!this.enabled() || (NetSys.active && !NetSys.isHost) || typeof localStorage === "undefined") return;
     try {
@@ -970,6 +975,8 @@ const SurvivalSys = {
 
   updateHud() {
     const panel = document.getElementById("survivalPanel");
+    const goal = document.getElementById("survivalGoal");
+    if (goal && this.enabled()) { const g = this.nextGoal(this.localState()); goal.textContent = g ? "Ziel: " + g : ""; }
     if (!panel) return;
     panel.style.display = this.enabled() ? "block" : "none";
     if (!this.enabled()) return;

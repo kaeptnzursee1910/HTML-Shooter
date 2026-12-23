@@ -197,6 +197,11 @@ const UISys = {
     this.screen = name;
     const restart = document.getElementById("btnRestartPause");
     if (restart) restart.style.display = NetSys.active && NetSys.code ? "none" : "";
+    const wipe = document.getElementById("btnNewWorld");
+    if (wipe) {
+      wipe.style.display = SurvivalSys.enabled() && !(NetSys.active && NetSys.code) ? "" : "none";
+      wipe.textContent = "Welt neu beginnen";
+    }
     for (const id of ["overlayStart", "overlayPause", "overlayGameOver", "overlaySettings", "overlayNet", "overlayLobby", "overlayMatch"]) {
       const el = document.getElementById(id);
       if (el) { el.style.display = (id === name) ? "flex" : "none"; if (id === name) el.scrollTop = 0; }   // oben beginnen

@@ -54,6 +54,6 @@ wo `matchMode` gelesen wird. Geänderte Formate → `NET_PROTOCOL_VERSION` erhö
 
 ## G – Einstieg und Alltagstauglichkeit
 
-- [ ] G1 „Erste Schritte“: die Anzeige nennt das nächste sinnvolle Ziel, bis man sich eingerichtet hat. *Test.*
-- [ ] G2 Überlebensstand neu beginnen (mit Rückfrage). *Test.*
+- [x] G1 „Erste Schritte“: die Anzeige nennt das nächste sinnvolle Ziel, bis man sich eingerichtet hat. *Test.*
+- [x] G2 Überlebensstand neu beginnen (mit Rückfrage). *Test.*
 - [x] G3 Rechenzeit bei großer Basis und Horde messen und nötigenfalls senken. (24 Infizierte: 78 → 8 ms je Bild im Node-Test; Kollisionsprüfung)

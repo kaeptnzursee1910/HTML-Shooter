@@ -50,7 +50,7 @@ function makeInstance(name) {
     TextEncoder, TextDecoder, btoa, atob,
     innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
     addEventListener() {}, requestAnimationFrame: () => 0,
-    localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } },
+    localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
     __makeEl: makeEl,
   };
   sandbox.window = sandbox;
