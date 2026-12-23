@@ -337,7 +337,7 @@ src += `
   check(NetSys._iceServers().some(s => String(s.urls).startsWith("turn:")), "ICE-Liste enthält einen TURN-Rückfall");
   NetSys.latency = 0;
   NetSys._onGameMsg({ t: "pong", from: "testpeer", to: NetSys.peerId,
-    ts: Date.now() - 42, v: 5 });
+    ts: Date.now() - 42, v: 6 });
   check(NetSys.latency >= 35 && NetSys.latency <= 60,
         "Ping/Pong misst Latenz (" + NetSys.latency + " ms)");
 
@@ -352,7 +352,7 @@ src += `
         "manualAccept meldet sich bei ungültigem Code (kein Crash)");
   NetSys.isHost = false;
   NetSys._onCfg({ from: "testhost", map: "stadt", mode: "tdm",
-    seed: World.generationSeed, pv: 5, wv: 1, rules: 1, simHz: 60 });
+    seed: World.generationSeed, pv: 6, wv: 1, rules: 1, simHz: 60 });
   check(NetSys.matchMode === "tdm" && NetSys.hostId === "testhost",
         "Gast übernimmt Teammodus und Host-Kennung aus der Host-Konfiguration");
   NetSys.matchMode = "ffa"; NetSys.hostId = null;
