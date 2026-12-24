@@ -330,29 +330,45 @@ const ISLAND = {
   },
 
   /* Kartenbild (Meer, Strand, Wiesen, Wald, Fels, Schnee mit Schattierung), einmal gemalt */
+  /* Geländekarte für Minikarte und große Karte: sofort eine Fläche in Meerfarbe, die Zeile für Zeile
+     gefüllt wird (chartStep) – am Stück stünde das Bild sekundenlang */
   chart() {
     if (this._chart !== undefined) return this._chart;
     const S = 800, canvas = document.createElement("canvas");
     canvas.width = canvas.height = S;
-    const ctx = canvas.getContext("2d"), img = ctx.createImageData ? ctx.createImageData(S, S) : null;
-    if (!img || !img.data) return (this._chart = null);
-    const c = new THREE.Color(), half = this.SIZE / 2, step = this.SIZE / S;
-    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
-      const x = -half + (i + .5) * step, z = -half + (j + .5) * step, h = this.height(x, z);
-      const dx = (this.height(x + 5, z) - this.height(x - 5, z)) / 10, dz = (this.height(x, z + 5) - this.height(x, z - 5)) / 10;
-      let light = Util.clamp(1 + (dx + dz) * .55, .65, 1.3);
-      if (h < this.SEA) { c.setHex(h < this.SEA - 1.5 ? 0x2d6379 : 0x4a8d9c); light = 1; }
-      else {
-        this.shade(c, x, z, h, 1 - 1 / Math.hypot(1, dx, dz), World._vnoise(x * .021 + 31, z * .021 - 17), 0);
-        c.convertLinearToSRGB();
-      }
-      const k = (j * S + i) * 4;
-      img.data[k] = Math.min(255, c.r * light * 255); img.data[k + 1] = Math.min(255, c.g * light * 255);
-      img.data[k + 2] = Math.min(255, c.b * light * 255); img.data[k + 3] = 255;
-    }
-    ctx.putImageData(img, 0, 0);
+    const ctx = canvas.getContext("2d");
+    if (!ctx || !ctx.createImageData || !ctx.createImageData(S, 1)) return (this._chart = null);
+    ctx.fillStyle = "#2d6379"; ctx.fillRect(0, 0, S, S);
+    this._chartRow = 0;
+    const near = Math.floor((World.currentMap.spawn.z + this.SIZE / 2) / this.SIZE * S);    // beim Start beginnen
+    this._chartOrder = Array.from({ length: S }, (_, j) => j).sort((a, b) => Math.abs(a - near) - Math.abs(b - near));
     return (this._chart = canvas);
   },
+  chartStep(ms) {
+    const canvas = this.chart();
+    if (!canvas || this._chartRow >= canvas.height) return;
+    const S = canvas.width, ctx = canvas.getContext("2d"), img = ctx.createImageData(S, 1);
+    if (!img || !img.data) return;
+    const c = new THREE.Color(), half = this.SIZE / 2, step = this.SIZE / S, start = performance.now();
+    while (this._chartRow < S && performance.now() - start < ms) {
+      const j = this._chartOrder[this._chartRow++];
+      for (let i = 0; i < S; i++) {
+        const x = -half + (i + .5) * step, z = -half + (j + .5) * step, h = this.height(x, z);
+        const dx = (this.height(x + 5, z) - this.height(x - 5, z)) / 10, dz = (this.height(x, z + 5) - this.height(x, z - 5)) / 10;
+        let light = Util.clamp(1 + (dx + dz) * .55, .65, 1.3);
+        if (h < this.SEA) { c.setHex(h < this.SEA - 1.5 ? 0x2d6379 : 0x4a8d9c); light = 1; }
+        else {
+          this.shade(c, x, z, h, 1 - 1 / Math.hypot(1, dx, dz), World._vnoise(x * .021 + 31, z * .021 - 17), 0);
+          c.convertLinearToSRGB();
+        }
+        const k = i * 4;
+        img.data[k] = Math.min(255, c.r * light * 255); img.data[k + 1] = Math.min(255, c.g * light * 255);
+        img.data[k + 2] = Math.min(255, c.b * light * 255); img.data[k + 3] = 255;
+      }
+      ctx.putImageData(img, 0, j);
+    }
+  },
+
 
   placeAt(x, z) { return this.PLACES.find(p => this._padDist(p, x, z) === 0) || null; },
   inForest(x, z) { const wob = 1 + World._vnoise(x / 38 + 5, z / 38 - 2) * .4 + World._vnoise(x / 13, z / 13) * .12;   // ausgefranster Rand
@@ -458,7 +474,6 @@ Object.assign(World, {
     this._grid = ISLAND;                       // ab jetzt kommt die Höhe aus dem Raster
     ISLAND.grid();
     this.places = ISLAND.PLACES;
-    ISLAND.chart();                            // Geländekarte gleich mitbauen, nicht erst im ersten Bild
     const M_ = this.MAT, box = (mat, w, h, d, x, y, z, opts) => this.addBox(scene, mat, w, h, d, x, y, z, opts);
     const solid = { collide: true, blocker: true, shootTarget: true };
     /* Gebäude bekommen ihren Typ: er bestimmt, was darin liegt */
@@ -811,54 +826,11 @@ Object.assign(World, {
     };
     for (const place of ISLAND.PLACES) this._atOffset(root, ...ISLAND.offset(place), build[place.kind || place.id]);
     scene = root;
-    this._islandNature(scene);
+    this._islandNature();
   },
 
   /* Wälder, einzelne Bäume, Felsen und Bodendeko (hängt am Kartenseed) */
-  _islandNature(scene) {
-    const free = (x, z, margin) => !(ISLAND.jungleness(x, z) > .5) && this.heightAt(x, z) > ISLAND.SEA + 1.2 && !ISLAND.placeAt(x, z) && this._scatterOk(x, z, margin);
-    const tree = (x, z, s) => {
-      const h = this.heightAt(x, z);
-      if (h > 18 || z < -180) this.addFir(scene, x, z, s); else this.addTree(scene, x, z, s);
-    };
-    for (const [cx, cz, r] of ISLAND.FORESTS) {
-      for (let i = 0, n = Math.round(r * r / 150); i < n; i++) {
-        const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * r * 1.35;
-        const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
-        if (ISLAND.inForest(x, z) && free(x, z, 2) && this.heightAt(x, z) < 42) tree(x, z, Util.rand(.9, 1.6));
-      }
-    }
-    for (let i = 0, made = 0; i < 20000 && made < 1900; i++) {
-      const x = Util.rand(-1420, 1420), z = Util.rand(-1420, 1430);
-      if (!free(x, z, 2.5) || this.heightAt(x, z) > 42) continue;
-      tree(x, z, Util.rand(.8, 1.5)); made++;
-    }
-    for (let i = 0, made = 0; i < 12000 && made < 1000; i++) {
-      const high = made < 380;                                      // Felsen vor allem am Berg
-      const P = ISLAND.PEAK;
-      const x = high ? P.x + Util.rand(-340, 340) : Util.rand(-1420, 1420), z = high ? P.z + Util.rand(-340, 340) : Util.rand(-1420, 1430);
-      const s = Util.rand(.6, 1.6);
-      if (!free(x, z, s + 2)) continue;
-      this.addRock(scene, x, z, s); made++;
-    }
-    /* Dschungel: Urwaldriesen, Bananenstauden, Bambus und dichtes Unterholz */
-    const J = ISLAND.JUNGLE;
-    const inside = (x, z, m) => ISLAND.jungleness(x, z) > .5 && this.heightAt(x, z) > ISLAND.SEA + 1.2 && !ISLAND.placeAt(x, z) && this._scatterOk(x, z, m);
-    const grow = (want, margin, add) => {
-      for (let i = 0, made = 0; i < want * 6 && made < want; i++) {
-        const x = J.x + Util.rand(-J.rx, J.rx) * 1.15, z = J.z + Util.rand(-J.rz, J.rz) * 1.15;
-        if (inside(x, z, margin)) { add(x, z); made++; }
-      }
-    };
-    grow(1250, 2, (x, z) => this.addJungleTree(scene, x, z, Util.rand(.8, 1.25)));
-    grow(1300, 1, (x, z) => this.addBananaPlant(scene, x, z));
-    grow(260, 1.2, (x, z) => this.addBamboo(scene, x, z));
-    this.addClutter(scene, { type: "fern", count: 3400, colors: [0x2f6a28, 0x4a7d2e], filter: (x, z) => ISLAND.jungleness(x, z) > .4 && this.heightAt(x, z) > ISLAND.SEA + 1.4,
-      minX: J.x - J.rx, maxX: J.x + J.rx, minZ: J.z - J.rz, maxZ: J.z + J.rz });
-    const meadow = (x, z) => this.heightAt(x, z) > ISLAND.SEA + 1.4 && this.heightAt(x, z) < 34;
-    this.addClutter(scene, { type: "tuft", count: 9000, filter: meadow });
-    this.addClutter(scene, { type: "flower", count: 1400, filter: meadow });
-  },
+
 });
 
 World.MAPS.island = {

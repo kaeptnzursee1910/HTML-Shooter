@@ -18,6 +18,7 @@ check(h(spawn.x, spawn.z) > -.2 && World.inSafeZone(spawn.x, spawn.z), "Start an
 check(h(1590, 1590) < -5 && h(0, -1590) < -5 && h(-1590, 0) < -5, "rundum Meer");
 
 /* Sichtbares Netz und Höhenfunktion stimmen überein (auch zwischen den Eckpunkten) */
+World.streamAll();                       // für die Prüfungen der ganzen Karte alle Kacheln aufbauen
 const ground = World.ground;
 ground.updateMatrixWorld(true);
 const ray = new THREE.Raycaster();
@@ -184,4 +185,20 @@ check(World.buildings.filter(b => Math.hypot(b.cx - town.x, b.cz - town.z) < 140
 const share = (cx, cz, r) => World.treeSpots.length && World.colliders.filter(c => Math.abs((c.minX + c.maxX) / 2 - cx) < r && Math.abs((c.minZ + c.maxZ) / 2 - cz) < r && c.maxX - c.minX < 1.6).length / (r * r);
 check(share(J.x, J.z, 120) > 3 * share(0, 0, 400), "Dschungel ist viel dichter bewachsen als das Umland");
 check(World.places.filter(p => p.minor).length >= 40, "kleine Fundorte abseits der Wege");
+/* Nachladen: nur die Umgebung steht, Fernes wird frei, die Spiellogik gilt überall */
+load(4711);
+const live = () => World._stream.live.size, logic = () => [World.colliders.length, World.treeSpots.length, S.nodes.length].join();
+const sweep = (x, z) => { for (let i = 0; i < 80; i++) World.streamUpdate(1000, [{ x, z, load: 430, drop: 600 }]); };
+sweep(World.MAPS.island.spawn.x, World.MAPS.island.spawn.z);
+const initial = live(), before = logic(), blocks = World.blockers.length;
+check(initial > 4 && initial < 60, "beim Start steht nur die Umgebung (" + initial + " von 256 Kacheln)");
+sweep(1200, 1200); sweep(-1200, -1200); sweep(World.MAPS.island.spawn.x, World.MAPS.island.spawn.z);
+check(live() < 60 && logic() === before && World.blockers.length === blocks,
+  "nach einer Fahrt quer über die Insel: gleiche Umgebung, gleiche Hindernisse " + [live(), World.blockers.length, blocks, logic(), before]);
+/* ein weit entfernter Mitspieler: dort stehen die Trefferflächen der Bäume, eine Sichtlinie endet am Stamm */
+const tree = World.treeSpots.find(t => Math.hypot(t.x - 0, t.z + 900) < 400);
+const eye = x => new THREE.Vector3(x, h(tree.x, tree.z) + 1, tree.z);
+World.streamUpdate(1000, [{ x: World.MAPS.island.spawn.x, z: World.MAPS.island.spawn.z, load: 430, drop: 600 }, { x: tree.x, z: tree.z, load: 250, drop: 400 }]);
+for (let i = 0; i < 20; i++) World.streamUpdate(1000, [{ x: World.MAPS.island.spawn.x, z: World.MAPS.island.spawn.z, load: 430, drop: 600 }, { x: tree.x, z: tree.z, load: 250, drop: 400 }]);
+check(World.losBlocked(eye(tree.x - 2), eye(tree.x + 2)), "Baum beim fernen Mitspieler hält Schüsse auf");
 done("ISLAND");

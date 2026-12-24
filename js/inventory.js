@@ -344,14 +344,15 @@ Object.assign(SurvivalSys, {
     const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
     const half = World.HALF - 30;
     const want = World.places.length ? 1100 : Math.min(90, Math.round(half / 4));   // Insel: vierfache Fläche, gleiche Dichte
+    const rockGeo = new THREE.DodecahedronGeometry(.85, 0);                 // alle Vorkommen teilen Form und Material
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x7d7f7a, roughness: 1, flatShading: true });
     for (let tries = 0, made = 0; tries < want * 12 && made < want; tries++) {
       const x = (rand() * 2 - 1) * half, z = (rand() * 2 - 1) * half, y = World.heightAt(x, z);
       const blocked = World.colliders.some(o => x > o.minX - 2 && x < o.maxX + 2 && z > o.minZ - 2 && z < o.maxZ + 2)
         || World._roads.some(r => UISys.onRoad(r, { x, z }));
       if (blocked || World.inSafeZone(x, z) || World._wet(x, z)) continue;
       const group = new THREE.Group();
-      const mat = new THREE.MeshStandardMaterial({ color: 0x7d7f7a, roughness: 1, flatShading: true });
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(.85, 0), mat);
+      const rock = new THREE.Mesh(rockGeo, rockMat);
       rock.position.y = .45; rock.scale.set(1.15, .8, 1); rock.rotation.y = rand() * 6; rock.castShadow = true;
       group.add(rock); group.position.set(x, y, z); this.scene.add(group);
       const collider = { minX: x - .75, maxX: x + .75, minZ: z - .75, maxZ: z + .75, minY: y, maxY: y + 1.05 };

@@ -1941,6 +1941,7 @@ const World = {
 
   /* Pro Frame: Himmel folgt der Kamera, Wolken/Wasser animieren */
   updateEnv(dt, cam) {
+    if (this._stream) this.streamUpdate();
     this.updateWater(dt);
     this._envTime += dt;
     if (SurvivalSys.enabled() && Game.state.started && Game.state.playing
@@ -2074,7 +2075,9 @@ const World = {
 
   _clutterMesh(scene, opts, pts, type) {
     if (!pts.length) return null;
-    const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    /* alte Karten: je Aufruf neu (jedes Material zieht Zufallszahlen, sonst verschöbe sich dort alles) */
+    const make = () => new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const mat = this._grid ? this._clutterMat || (this._clutterMat = make()) : make();
     const im = new THREE.InstancedMesh(this._clutterGeo(type), mat, pts.length);
     const d = new THREE.Object3D();
     const col = new THREE.Color();
@@ -2103,7 +2106,8 @@ const World = {
     if (type === "flower") {
       if (!this._geoCache.flowerHead) this._geoCache.flowerHead = new THREE.IcosahedronGeometry(.06, 0);
       const heads = new THREE.InstancedMesh(this._geoCache.flowerHead,
-        new THREE.MeshLambertMaterial({ color: 0xffffff }), pts.length);
+        this._grid ? this._headMat || (this._headMat = new THREE.MeshLambertMaterial({ color: 0xffffff }))
+          : new THREE.MeshLambertMaterial({ color: 0xffffff }), pts.length);
       for (let i = 0; i < pts.length; i++) {
         const x = pts[i][0], z = pts[i][1];
         d.position.set(x, this.heightAt(x, z) + .27 + Math.random() * .06, z);
@@ -2388,6 +2392,13 @@ const World = {
   /* Terrain-Mesh: PlaneGeometry mit verschobenen Vertices. Wird ERST am Ende
      von build() erzeugt, wenn alle Flatten-Zonen registriert sind. */
   _buildTerrain(scene) {
+    if (this._stream) {                       // große Insel: die Kacheln entstehen nach und nach
+      this._stream.material = new THREE.MeshStandardMaterial({ map: this._grassTexture(this._texVariant || "city"), vertexColors: true, roughness: 1 });
+      this.ground = new THREE.Group();
+      this.ground.rotation.x = -Math.PI / 2;
+      scene.add(this.ground);
+      return;
+    }
     const size = this.HALF * 2 + 20;
     const seg = this.currentMap.segments || (this.HALF > 200 ? 260 : 130);
     const geo = new THREE.PlaneGeometry(size, size, seg, seg);
@@ -2551,6 +2562,7 @@ const World = {
       // Statische Deko/Gebäude zu wenigen Meshes verschmelzen (Draw-Calls)
       this._batchStatic(this.root);
       if (this.places.length) this._indexBlockers();
+      if (this._stream) this.streamUpdate(60, [{ x: map.spawn.x, z: map.spawn.z, load: STREAM_LOAD, drop: STREAM_DROP }]);
       scene.updateMatrixWorld(true);
     });
   },
@@ -2679,7 +2691,7 @@ const World = {
     this.traders.length = 0;
     this.openWorldWater.length = 0; this.openWorldBridges.length = 0; this.lighthouses.length = 0;
     this._openWorldZones = null;
-    this._grid = null; this.places = []; this._blockerIndex = null; this._indexedBlockers = null;
+    this._grid = null; this.places = []; this._blockerIndex = null; this._stream = null;
     this._helipads.length = 0; this.stiltHuts.length = 0;
     this.furniture.length = 0; this._roads.length = 0; this.treeSpots.length = 0; this.waterRects = [];
     this._clutterQueue.length = 0; this._grades.length = 0;
@@ -4049,8 +4061,13 @@ const World = {
   /* Große Karte mit zehntausenden Hindernissen: beim Laden nach 40-m-Feldern sortieren. Was danach
      dazukommt (Bauten), steht hinten in der Liste und wird einfach mitgeprüft. */
   _indexBlockers() {
-    const C = 40, index = this._blockerIndex = new Map(), box = new THREE.Box3();
-    for (const b of this.blockers) {
+    this._blockerIndex = new Map();
+    this._indexAdd(this.blockers);
+    this._staticBlockers = this.blockers.length;
+  },
+  _indexAdd(list) {
+    const C = 40, index = this._blockerIndex, box = new THREE.Box3();
+    for (const b of list) {
       b.updateWorldMatrix(true, false);
       box.setFromObject(b);
       for (let i = Math.floor(box.min.x / C); i <= Math.floor(box.max.x / C); i++)
@@ -4058,8 +4075,6 @@ const World = {
           const k = i * 1000 + j; if (!index.has(k)) index.set(k, []); index.get(k).push(b);
         }
     }
-    this._indexedBlockers = new Set(this.blockers);
-    this._staticBlockers = this.blockers.length;
   },
   _blockersAlong(from, to) {
     if (!this._blockerIndex) this._indexBlockers();
@@ -4071,8 +4086,8 @@ const World = {
       last = i * 1000 + j;
       for (const b of this._blockerIndex.get(last) || []) found.add(b);
     }
-    /* Neues: alles hinter den Kartenteilen (abgerissene Bauten verschieben die Grenze nach vorn) */
-    for (let k = this.blockers.length - 1; k >= 0 && !this._indexedBlockers.has(this.blockers[k]); k--) found.add(this.blockers[k]);
+    /* Bauten der Spieler stehen hinter den Kartenteilen und werden einfach mitgeprüft */
+    for (let k = this._staticBlockers; k < this.blockers.length; k++) found.add(this.blockers[k]);
     return [...found];
   },
 

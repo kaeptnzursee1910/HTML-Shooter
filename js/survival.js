@@ -168,7 +168,8 @@ const SurvivalSys = {
         // Fahrer aus der alten Sitzung gibt es nicht mehr, das Auto wäre sonst für immer besetzt
         if (Array.isArray(state.vehicles)) state.vehicles = state.vehicles.map(v => v && Object.assign({}, v, { driverId: null, speed: 0 }));
         if (saved.terrain !== 4) this._settleStructures(state.structures, saved.terrain);
-        if (Game.state.mapId === "island" && saved.island !== 2) this._moveToLargeIsland(state);
+        if (Game.state.mapId === "island" && !(saved.island >= 2)) this._moveToLargeIsland(state);
+        if (saved.island === 2) state.depleted = [];
         this.applyNetworkState(state);
         for (const key of Object.keys(saved.profiles || {}).slice(0, 16)) {
           const p = saved.profiles[key];
@@ -275,7 +276,7 @@ const SurvivalSys = {
       state.players = { local: savedPlayer };
       localStorage.setItem(this._storageKey(), JSON.stringify({
         version: 2,
-        island: 2,                         // Inselgröße 3200 m
+        island: 3,                         // Inselgröße 3200 m, Bäume seit dem Nachladen anders verteilt
         terrain: 4,                        // Geländestand mit weichen Grenzen und weichen Pass-Böschungen
         state,
         profiles: this._storeProfiles(),
