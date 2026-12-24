@@ -1016,7 +1016,8 @@ const NetSys = {
     if (!p) p = this.peers[id] = this._addAvatar(id);
     p.tx = state.x; p.ty = state.y; p.tz = state.z;
     p.tyaw = state.yaw + Math.PI; p.hp = state.hp;
-    p.sprinting = !!state.sprinting; p.moving = !!state.moving; p.crouch = !!state.cr; p.prone = !!state.pr;
+    p.sprinting = !!state.sprinting; p.moving = !!state.moving; /* Gäste bekommen die Haltung als cr/pr, der Host liest sie direkt vom Actor */
+    p.crouch = !!(state.cr || state.crouch); p.prone = !!(state.pr || state.prone);
     p.w = state.w; p.lastSeen = performance.now();
   },
 

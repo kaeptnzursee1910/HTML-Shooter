@@ -334,6 +334,14 @@ check(G2.NetSys.stats[H.NetSys.peerId].k === 1 && G2.NetSys.stats[G.NetSys.peerI
   clear();
   G.ChatSys.send("Hallo <b>alle</b>", false); pump();
   check([H, G, G2].every(X => texts(X).join() === "Gasti: Hallo <b>alle</b>"), "Chat an alle kommt bei jedem an (" + texts(G2) + ")");
+  { /* Haltung des Gasts muss auch an seiner Figur beim Host ankommen */
+    const id = G.NetSys.peerId, actor = H.NetSys._actors[id], was = [actor.crouch, actor.prone];
+    actor.crouch = true; actor.prone = true; H.NetSys._setAvatarTarget(id, actor);
+    check(H.NetSys.peers[id].crouch && H.NetSys.peers[id].prone, "liegender Gast wird beim Host liegend gezeichnet");
+    actor.crouch = false; actor.prone = false; H.NetSys._setAvatarTarget(id, actor);
+    check(!H.NetSys.peers[id].crouch && !H.NetSys.peers[id].prone, "aufgestanden wieder aufrecht");
+    actor.crouch = was[0]; actor.prone = was[1];
+  }
   { /* Kartenmarke teilen: die anderen sehen sie mit Namen, Entfernen nimmt sie weg */
     const mode = H.NetSys.matchMode; H.NetSys.matchMode = "coop";
     G.NetSys.shareMark({ x: 120.4, z: -30 }); pump();
