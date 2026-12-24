@@ -369,4 +369,16 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   S.onDeath(id, { x: 0, y: 0, z: 0 });
   check(me.alive === 0 && S.daysAlive(me) === 1, "nach dem Tod wieder Tag 1");
 }
+{ /* Böller: herstellen, werfen, Knall lockt dorthin */
+  const id = S._localId(), me = S.localState(), P = G.Player;
+  for (const k in me.inventory) me.inventory[k] = 0;
+  me.inventory.cloth = 1; me.inventory.scrap = 1;
+  S.handleAction(id, "craft:firecracker");
+  check(me.inventory.firecracker === 2, "Böller hergestellt");
+  G.Game.state.yaw = 0; const at = { x: P.pos.x, z: P.pos.z - 16 };
+  const z = G.EnemySys.spawn("infected", { x: at.x + 30, z: at.z }, 8001);
+  S.crackers.length = 0; S.handleAction(id, "use:firecracker");
+  z.alerted = false; S.tickLures(1); const early = z.alerted; S.tickLures(1);
+  check(!early && z.alerted && Math.abs(z.lastSeen.x - at.x) < .1 && me.inventory.firecracker === 1 && !S.crackers.length, "Knall nach 1,5 s lockt zur Wurfstelle");
+}
 done("ITEMS");

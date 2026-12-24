@@ -201,9 +201,10 @@ Object.assign(SurvivalSys, {
   useItem(id, state, kind) {
     const d = ITEM_DEFS[kind];
     const useful = (d.food && state.hunger < 100) || (d.drink && state.thirst < 100) || (d.heal && state.hp < 100)
-      || (d.stopsBleeding && state.bleeding) || (d.fixesLeg && state.brokenLeg) || (d.cures && state.infection > 0);
+      || (d.stopsBleeding && state.bleeding) || (d.fixesLeg && state.brokenLeg) || (d.cures && state.infection > 0) || d.lure > 0;
     if (!useful) return "!Das brauchst du gerade nicht";
     state.inventory[kind]--;
+    if (d.lure) { this.throwLure(id, d.lure); return "Böller geworfen – weg hier!"; }
     if (d.food) state.hunger = Math.min(100, state.hunger + d.food);
     if (d.drink) state.thirst = Math.min(100, state.thirst + d.drink);
     if (d.sick) state.infection = Math.min(100, state.infection + 12);
@@ -212,6 +213,32 @@ Object.assign(SurvivalSys, {
     if (d.cures) state.infection = Math.max(0, state.infection - d.cures);
     if (d.heal) { state.hp = Math.min(100, state.hp + d.heal); this.setHp(id, state.hp); }
     return d.name + " benutzt";
+  },
+
+  /* Ablenkung: fliegt in Blickrichtung, knallt nach anderthalb Sekunden und lockt Infizierte dorthin */
+  crackers: [],
+  throwLure(id, radius) {
+    const from = this._positionFor(id);
+    if (!from) return;
+    const actor = NetSys.active && id !== NetSys.peerId && NetSys._actors && NetSys._actors[id];
+    const yaw = actor ? (actor.input && actor.input.yaw) || 0 : Game.state.yaw;
+    const x = from.x - Math.sin(yaw) * 16, z = from.z - Math.cos(yaw) * 16;
+    this.crackers.push({ x, z, radius, t: 1.5 });
+  },
+  tickLures(dt) {
+    for (let i = this.crackers.length - 1; i >= 0; i--) {
+      const c = this.crackers[i];
+      c.t -= dt;
+      if (c.t > 0) continue;
+      this.crackers.splice(i, 1);
+      EnemySys.hear({ x: c.x, z: c.z }, c.radius);
+      /* Knall mit Funken nach oben, bei allen */
+      const y = World.heightAt(c.x, c.z) + .2;
+      const spot = new THREE.Vector3(c.x, y, c.z);
+      Effects.spawnBurst(spot, 0xffb347, 18, 6);
+      AudioSys.spatial(spot, () => AudioSys.shoot("shotgun"), 220);
+      if (NetSys.active && NetSys.isHost) NetSys._send({ t: "shotFx", by: "cracker", wid: "shotgun", o: [c.x, y, c.z], d: [0, 1, 0] });
+    }
   },
 
   /* Leben eines Spielers setzen – beim Host auch am Actor, sonst verfällt die Heilung */
@@ -578,7 +605,7 @@ const InvUI = {
         }
       }
       if (d.equip) buttons.push(["Anlegen", "equip:" + kind]);
-      if (d.food || d.drink || d.heal || d.stopsBleeding || d.fixesLeg || d.cures) buttons.push(["Benutzen", "use:" + kind]);
+      if (d.food || d.drink || d.heal || d.stopsBleeding || d.fixesLeg || d.cures || d.lure) buttons.push([d.lure ? "Werfen" : "Benutzen", "use:" + kind]);
       if (chest) buttons.push(["→ Kiste", "chestPut:" + kind + ":" + this.moveAmount]);
       if (car) buttons.push(["→ Auto", "vehiclePut:" + kind + ":" + this.moveAmount]);
       buttons.push(["Ablegen", "drop:" + kind]);

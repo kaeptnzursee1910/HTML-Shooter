@@ -302,6 +302,7 @@ Object.assign(SurvivalSys, {
 
   updateLife(dt) {
     this.engineNoise(dt);
+    this.tickLures(dt);
     for (const s of this.structures) if (s.type === "plot" && s.plantedAt && this.plotRipe(s) !== s.ripeLook) this._growLook(s);
     if (NetSys.active && NetSys.matchMode !== "coop") return;
     if (World.raining) for (const s of this.structures) if (s.type === "collector") s.plantedAt -= dt * 3000;   // Regen: viermal so schnell voll
