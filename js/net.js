@@ -16,7 +16,7 @@ const NET_MAX_ENTITIES = 14;                // Spieler + Bots im Rundenmodus
 const NET_REWIND_MAX = 250;                 // Lag-Kompensation: höchstens so weit zurück (ms)
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
-const NET_PROTOCOL_VERSION = 29;
+const NET_PROTOCOL_VERSION = 30;
 const NET_WORLD_VERSION = 1;
 const NET_SIM_HZ = 60;
 const NET_SNAPSHOT_HZ = 60;               // Positionen (unzuverlässiger Kanal)
@@ -497,7 +497,7 @@ const NetSys = {
         }
         if (m.from !== guest.pid || ![
           "hello", "input", "shotReq", "survivalAction", "vehicleIntent",
-          "requestSnapshot", "ping", "pong", "pkreq", "roundAction", "chat",
+          "requestSnapshot", "ping", "pong", "pkreq", "roundAction", "chat", "mark",
         ].includes(m.t)) return;
         this._lastSeenAt = this._lastSeenAt || {};
         this._lastSeenAt[guest.pid] = Date.now();
@@ -704,6 +704,7 @@ const NetSys = {
     Game.state.mode = "single";
     for (const id in this.peers) { Game.scene.remove(this.peers[id].group); Util.disposeGroup(this.peers[id].group); }
     this.peers = {};
+    this.marks = {}; this._markAt = {};
     this.stats = {};
     this.matchMode = "ffa";
     this.hostId = null;
@@ -1467,6 +1468,12 @@ const NetSys = {
       case "chat":
         if (this.isHost && typeof ChatSys !== "undefined" && typeof m.text === "string") ChatSys.relay(m.from, m.text, !!m.team);
         break;
+      case "mark":
+        if (this.isHost) this.relayMark(m.from, m.x, m.z);
+        break;
+      case "markMsg":
+        if (!this.isHost && m.from === this.hostId) this.setMark(m.by, m.name, m.x, m.z);
+        break;
       case "chatMsg":
         if (!this.isHost && m.from === this.hostId && typeof ChatSys !== "undefined" && typeof m.text === "string")
           ChatSys.add(m.name, m.text, !!m.team);
@@ -1897,6 +1904,7 @@ const NetSys = {
   },
 
   _removePeer(id, announce) {
+    delete this.marks[id];
     const p = this.peers[id];
     if (p) { Game.scene.remove(p.group); Util.disposeGroup(p.group); delete this.peers[id]; }
     if (this.isHost) {
@@ -2191,6 +2199,31 @@ const NetSys = {
     p.moving = speed > .6;
     p.walkPhase += dt * Math.min(14, 3 + speed * 1.6) * (p.moving ? 1 : .3);
     EnemySys.animate(p, dt);                               // setzt auch position.y (Wippen)
+  },
+
+  /* ---------- Kartenmarken: Mitspieler im eigenen Team sehen die Marke des anderen ---------- */
+  marks: {}, _markAt: {},
+  shareMark(point) {
+    if (!this.active || !this.connected) return;
+    const x = point ? Math.round(point.x) : null, z = point ? Math.round(point.z) : null;
+    if (this.isHost) this.relayMark(this.peerId, x, z);
+    else this._send({ t: "mark", x, z });
+  },
+  relayMark(from, x, z) {
+    const now = Date.now();
+    if (!this.isHost || now - (this._markAt[from] || 0) < 250) return false;
+    this._markAt[from] = now;
+    const msg = { t: "markMsg", by: from, name: this.nameOf(from), x, z };
+    const gets = id => id !== from && (this.matchMode === "coop" || this._sameTeam(from, id));
+    for (const g of this._guests) if (g.pid && gets(g.pid)) this._sendToPeer(g.pid, Object.assign({}, msg));
+    if (gets(this.peerId)) this.setMark(from, msg.name, x, z);
+    return true;
+  },
+  setMark(by, name, x, z) {
+    if (typeof by !== "string" || by === this.peerId) return;
+    if (Number.isFinite(x) && Number.isFinite(z) && Math.abs(x) < 4000 && Math.abs(z) < 4000)
+      this.marks[by] = { x, z, name: this._clean(String(name || "")) };
+    else delete this.marks[by];
   },
 
   /* Farbe pro PeerId (Hash) → jeder Mitspieler anders eingefärbt */

@@ -159,6 +159,7 @@ const UISys = {
     const bed = SurvivalSys.bedOf(SurvivalSys._localId());
     if (bed) targets.push({ x: bed.x, z: bed.z, label: "🛏", kind: "bed" });
     if (typeof MapUI !== "undefined" && MapUI.waypoint) targets.push({ x: MapUI.waypoint.x, z: MapUI.waypoint.z, label: "◆", kind: "mark" });
+    if (NetSys.active) for (const id in NetSys.marks) targets.push({ x: NetSys.marks[id].x, z: NetSys.marks[id].z, label: "◆ " + NetSys.marks[id].name, kind: "mark" });
     const list = this.compassEntries(Player.pos, Game.state.yaw, targets);
     const sig = list.map(e => e.label + Math.round(e.off)).join();
     if (sig === this._compassSig) return;
@@ -382,6 +383,13 @@ const UISys = {
         if (p.hp <= 0 || !NetSys._sameTeam(NetSys.peerId, id) && NetSys.matchMode !== "coop") continue;
         ctx.beginPath(); ctx.arc(px(p.group.position.x), pz(p.group.position.z), 3.4, 0, Math.PI * 2); ctx.fill();
       }
+    }
+
+    // Marken der Mitspieler: in deren Farbe, außerhalb am Rand
+    if (typeof NetSys !== "undefined" && NetSys.active) for (const id in NetSys.marks) {
+      const m = NetSys.marks[id];
+      ctx.fillStyle = "#" + NetSys.colorOf(id).getHexString(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(Util.clamp(px(m.x), 6, S - 6), Util.clamp(pz(m.z), 6, S - 6), 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
 
     // Wegpunkt: außerhalb des Ausschnitts am Rand

@@ -159,3 +159,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O14 Holzfällen sichtbar: ein abgeholzter Baum kippt um, ein Stumpf bleibt, das Hindernis verschwindet; später wächst er nach. *Test: island_test.*
 - [x] O15 Infizierte hört man: Stöhnen aus ihrer Richtung (bis 40 m), aufgescheuchte öfter, der Koloss tiefer. *Test: items_test.*
 - [x] O16 Erholung: wer satt und getrunken ist (je ab 60), nicht blutet und wenig infiziert ist, gewinnt alle 3 s einen Lebenspunkt; am Lagerfeuer oder im eigenen Bett dreimal so schnell. *Test: items_test.*
+- [x] O17 Geteilte Kartenmarken: die auf der Karte gesetzte Marke sehen Mitspieler im Team (bzw. alle im Coop) auf Minikarte und Kompass, mit Namen. *Test: net_test.*

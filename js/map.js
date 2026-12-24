@@ -9,7 +9,7 @@ const MapUI = {
     const $ = id => document.getElementById(id);
     this.el = $("mapScreen"); this.canvas = $("bigMap"); this.ctx = this.canvas.getContext("2d");
     $("btnMapClose").addEventListener("click", () => this.close());
-    $("btnMapClear").addEventListener("click", () => { this.waypoint = null; this.draw(); });
+    $("btnMapClear").addEventListener("click", () => { this.waypoint = null; NetSys.shareMark(null); this.draw(); });
     this.canvas.addEventListener("pointerdown", e => {
       const r = this.canvas.getBoundingClientRect();
       if (!r.width) return;
@@ -43,6 +43,7 @@ const MapUI = {
     const e = this.extent(), x = (u - .5) * 2 * e, z = (v - .5) * 2 * e;
     const old = this.waypoint;
     this.waypoint = old && Math.hypot(old.x - x, old.z - z) < e * .04 ? null : { x, z };
+    NetSys.shareMark(this.waypoint);
     this.draw();
   },
 

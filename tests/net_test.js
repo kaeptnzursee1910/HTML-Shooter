@@ -334,6 +334,15 @@ check(G2.NetSys.stats[H.NetSys.peerId].k === 1 && G2.NetSys.stats[G.NetSys.peerI
   clear();
   G.ChatSys.send("Hallo <b>alle</b>", false); pump();
   check([H, G, G2].every(X => texts(X).join() === "Gasti: Hallo <b>alle</b>"), "Chat an alle kommt bei jedem an (" + texts(G2) + ")");
+  { /* Kartenmarke teilen: die anderen sehen sie mit Namen, Entfernen nimmt sie weg */
+    const mode = H.NetSys.matchMode; H.NetSys.matchMode = "coop";
+    G.NetSys.shareMark({ x: 120.4, z: -30 }); pump();
+    const id = G.NetSys.peerId, seen = X => X.NetSys.marks[id];
+    check(seen(H) && seen(H).x === 120 && seen(H).name === "Gasti" && seen(G2) && !seen(G), "Kartenmarke erreicht die anderen");
+    H.NetSys._markAt = {}; G.NetSys.shareMark(null); pump();
+    check(!seen(H) && !seen(G2), "entfernte Marke verschwindet");
+    H.NetSys.matchMode = mode;
+  }
   G.ChatSys.send("Zu schnell", false); pump();
   check(texts(H).length === 1, "Zu schnelle Folgenachricht wird verworfen");
   clear();
@@ -362,7 +371,7 @@ check(G2.NetSys.stats[H.NetSys.peerId].k === 1 && G2.NetSys.stats[G.NetSys.peerI
   let fullNotice = null;
   const dc = { readyState: "open", send: x => { const m = JSON.parse(x); if (m.t === "full") fullNotice = m; }, close() {} };
   H.NetSys._wireDataChannel(dc, "guest4"); dc.onopen();
-  dc.onmessage({ data: JSON.stringify({ t: "hello", from: "gast4", name: "Vier", v: 29 }) });
+  dc.onmessage({ data: JSON.stringify({ t: "hello", from: "gast4", name: "Vier", v: 30 }) });
   check(fullNotice && !H.NetSys.stats.gast4, "Host weist einen fünften Spieler zuverlässig ab");
   H.NetSys._guests = saved;
 }
