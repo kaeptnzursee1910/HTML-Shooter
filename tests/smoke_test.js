@@ -52,7 +52,7 @@ global.requestAnimationFrame = () => 0;
 /* ---------- Module laden (eine Eval-Scope-Kette, damit top-level const geteilt werden) ---------- */
 const files = ["vendor/three.min.js", "js/core.js", "js/audio.js", "js/effects.js",
   "js/world.js", "js/island.js", "js/stream.js", "js/arenas.js", "js/weapons.js", "js/enemies.js", "js/vehicles.js", "js/player.js",
-  "js/items.js", "js/items3d.js", "js/survival.js", "js/inventory.js", "js/survival_world.js", "js/survival_life.js", "js/ui.js", "js/map.js", "js/chat.js", "js/net.js", "js/rounds.js"];
+  "js/items.js", "js/items3d.js", "js/outfits.js", "js/survival.js", "js/inventory.js", "js/survival_world.js", "js/survival_life.js", "js/ui.js", "js/map.js", "js/chat.js", "js/net.js", "js/rounds.js"];
 let src = files.map(f => fs.readFileSync(f, "utf8")).join("\n;\n");
 
 // WebGLRenderer stubben (kein GL in Node) – vor main.js
@@ -337,7 +337,7 @@ src += `
   check(NetSys._iceServers().some(s => String(s.urls).startsWith("turn:")), "ICE-Liste enthält einen TURN-Rückfall");
   NetSys.latency = 0;
   NetSys._onGameMsg({ t: "pong", from: "testpeer", to: NetSys.peerId,
-    ts: Date.now() - 42, v: 26 });
+    ts: Date.now() - 42, v: 27 });
   check(NetSys.latency >= 35 && NetSys.latency <= 60,
         "Ping/Pong misst Latenz (" + NetSys.latency + " ms)");
 
@@ -352,7 +352,7 @@ src += `
         "manualAccept meldet sich bei ungültigem Code (kein Crash)");
   NetSys.isHost = false;
   NetSys._onCfg({ from: "testhost", map: "stadt", mode: "tdm",
-    seed: World.generationSeed, pv: 26, wv: 1, rules: 1, simHz: 60 });
+    seed: World.generationSeed, pv: 27, wv: 1, rules: 1, simHz: 60 });
   check(NetSys.matchMode === "tdm" && NetSys.hostId === "testhost",
         "Gast übernimmt Teammodus und Host-Kennung aus der Host-Konfiguration");
   NetSys.matchMode = "ffa"; NetSys.hostId = null;

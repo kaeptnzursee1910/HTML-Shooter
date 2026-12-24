@@ -1100,8 +1100,11 @@ const SurvivalSys = {
         equip: Object.assign({}, p.equip), died: !!p.died, skills: Object.assign({}, p.skills), bleeding: p.bleeding, brokenLeg: p.brokenLeg, infection: p.infection, xp: p.xp, orders: p.orders || 0, filter: p.filter || 0,
         mods: JSON.parse(JSON.stringify(p.mods || {})), mission: p.mission || 0, quality: Object.assign({}, p.quality) };
     }
+    const looks = {};                                   // was alle angelegt haben (auch für die anderen sichtbar)
+    for (const id in this.players) looks[id] = Object.assign({}, this.players[id].equip);
     return {
       players,
+      looks,
       activeLoot: this.loot.filter(item => item.active).map(item => item.id),
       lootRespawn: this.loot.filter(item => !item.active).map(item => ({ id: item.id, seconds: item.respawn })),
       lootLeft: this.loot.filter(item => item.full && item.amount < item.full).map(item => [item.id, item.amount]),
@@ -1163,6 +1166,7 @@ const SurvivalSys = {
       players[id] = this._sanitizePlayer(p);
     }
     this.players = players;
+    this.looks = Outfits.cleanLooks(snapshot.looks);
     this._ensurePlayer(this._localId());
     if (Array.isArray(snapshot.activeLoot)) {
       const active = new Set(snapshot.activeLoot.filter(id => typeof id === "string"));

@@ -317,6 +317,7 @@ const EnemySys = {
       coverPoint: null, coverT: 0, coverCd: Util.rand(1, 3), lastHp: T.hp,
       flank: (Math.random() < .5 ? -1 : 1) * Util.rand(.35, .9),
     };
+    if (SurvivalSys.enabled()) Outfits.dressZombie(enemy);
     parts.root.userData.enemy = enemy;
     this.scene.add(parts.root);
     this.enemies.push(enemy);

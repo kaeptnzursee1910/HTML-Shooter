@@ -296,7 +296,8 @@ Object.assign(SurvivalSys, {
     if (!this.enabled() || source === "turret") return;   // die Anlage sammelt keine Erfahrung
     const id = source === "local" || source === NetSys.peerId ? this._localId() : source;
     this.addXp(this._ensurePlayer(id), enemy.def.passive ? 8 : 10);
-    if (enemy.def.passive) this.dropBag(enemy.group.position.x, enemy.group.position.z, enemy.def.drops);
+    const items = enemy.def.passive ? enemy.def.drops : Outfits.drop(enemy);
+    if (items) this.dropBag(enemy.group.position.x, enemy.group.position.z, items);
     this._broadcastState();
   },
 });

@@ -278,4 +278,19 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   const owned = G.WeaponSys.ownedList().length;
   check(bar.children.length === owned + 1 && /slot/.test(bar.children[0].className), "Schnellleiste: " + owned + " Waffen und Wasser (" + bar.children.length + ")");
 }
+{ /* Kleidung der Infizierten (gleich bei Host und Gast) und angelegte Sachen an Mitspielern */
+  const O = G.Outfits, ids = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+  const looks = ids.map(i => O.of(i).outfit.id);
+  check(new Set(looks).size >= 4 && looks.join() === ids.map(i => O.of(i).outfit.id).join(), "Infizierte verschieden gekleidet, je Kennung fest");
+  const enemy = G.EnemySys.spawn("infected", { x: 0, z: 0 }, 4001);
+  check(!!enemy.outfit, "Infizierter trägt Kleidung (" + enemy.outfit + ")");
+  const parts = O.survivor(0x3366aa), avatar = { parts, group: parts.root };
+  const count = () => { let n = 0; parts.root.traverse(o => { if (o.isMesh) n++; }); return n; };
+  const bare = count();
+  O.dress(avatar, { head: "helmet", body: "vest", backpack: "packLarge" });
+  const dressed = count();
+  O.dress(avatar, {});
+  check(dressed > bare + 3 && count() === bare, "Helm, Weste und Rucksack sichtbar und wieder ablegbar (" + [bare, dressed] + ")");
+  check(Object.keys(O.cleanLooks({ a: { head: "vest", body: "vest", legs: "quatsch" } }).a).join() === "body", "fremde Daten werden geprüft");
+}
 done("ITEMS");

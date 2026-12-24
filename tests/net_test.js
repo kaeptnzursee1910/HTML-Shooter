@@ -32,7 +32,7 @@ function makeEl(id) {
 
 const files = ["vendor/three.min.js", "js/core.js", "js/audio.js", "js/effects.js",
   "js/world.js", "js/island.js", "js/stream.js", "js/arenas.js", "js/weapons.js", "js/enemies.js", "js/vehicles.js", "js/player.js",
-  "js/items.js", "js/items3d.js", "js/survival.js", "js/inventory.js", "js/survival_world.js", "js/survival_life.js", "js/ui.js", "js/map.js", "js/chat.js", "js/net.js", "js/rounds.js", "js/match.js"];
+  "js/items.js", "js/items3d.js", "js/outfits.js", "js/survival.js", "js/inventory.js", "js/survival_world.js", "js/survival_life.js", "js/ui.js", "js/map.js", "js/chat.js", "js/net.js", "js/rounds.js", "js/match.js"];
 let src = files.map(f => fs.readFileSync(f, "utf8")).join("\n;\n");
 src += `
 ;THREE.WebGLRenderer = function () { this.domElement = __makeEl("canvas"); this.shadowMap = {}; };
@@ -362,7 +362,7 @@ check(G2.NetSys.stats[H.NetSys.peerId].k === 1 && G2.NetSys.stats[G.NetSys.peerI
   let fullNotice = null;
   const dc = { readyState: "open", send: x => { const m = JSON.parse(x); if (m.t === "full") fullNotice = m; }, close() {} };
   H.NetSys._wireDataChannel(dc, "guest4"); dc.onopen();
-  dc.onmessage({ data: JSON.stringify({ t: "hello", from: "gast4", name: "Vier", v: 26 }) });
+  dc.onmessage({ data: JSON.stringify({ t: "hello", from: "gast4", name: "Vier", v: 27 }) });
   check(fullNotice && !H.NetSys.stats.gast4, "Host weist einen fünften Spieler zuverlässig ab");
   H.NetSys._guests = saved;
 }

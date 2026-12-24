@@ -149,4 +149,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [ ] O4 Haltungen: stehen, ducken, liegen – mit Anzeige und Wirkung auf Lärm.
 - [x] O5 Schnellleiste mit den getragenen Waffen (Zifferntasten, Zustand) und Verbrauchsgütern; Bildsymbole aus den Modellen auch im Inventar. Am Handy ausgeblendet. *Test: items_test; Blick ins Spiel.*
 - [ ] O6 Wetter: Regen (füllt Regensammler, dunkler, Geräusch).
-- [ ] O7 Angelegte Kleidung an Mitspielern sichtbar; Infizierte in wechselnder Kleidung mit passender Beute.
+- [x] O7 Infizierte in unterschiedlicher Kleidung (Zivil, Arbeiter, Polizei, Sanitäter, Militär, Wanderer) mit passender Beute; Mitspieler als Menschen mit sichtbarem Helm, Weste, Jacke, Hose und Rucksack. *Test: items_test; Blick ins Spiel.*

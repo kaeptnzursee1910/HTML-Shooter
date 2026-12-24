@@ -16,7 +16,7 @@ const NET_MAX_ENTITIES = 14;                // Spieler + Bots im Rundenmodus
 const NET_REWIND_MAX = 250;                 // Lag-Kompensation: höchstens so weit zurück (ms)
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
-const NET_PROTOCOL_VERSION = 26;
+const NET_PROTOCOL_VERSION = 27;
 const NET_WORLD_VERSION = 1;
 const NET_SIM_HZ = 60;
 const NET_SNAPSHOT_HZ = 60;               // Positionen (unzuverlässiger Kanal)
@@ -804,6 +804,10 @@ const NetSys = {
       const p = this.peers[id];
       if (now - p.lastSeen > 15000) { this._removePeer(id, false); continue; }
       this._animateAvatar(p, dt);
+      if (SurvivalSys.enabled()) {
+        const own = SurvivalSys.players[id];
+        Outfits.dress(p, this.isHost ? own && own.equip : (SurvivalSys.looks || {})[id]);
+      }
     }
     if (this._sbVisible) this._renderScoreboard();
 
@@ -2175,7 +2179,8 @@ const NetSys = {
 
   /* ---------- Avatare (Gegnermodell recoloriert + Nametag) ---------- */
   _addAvatar(id) {
-    const parts = EnemySys.buildModel("soldier");
+    const survival = SurvivalSys.enabled();
+    const parts = survival ? Outfits.survivor(0x888888) : EnemySys.buildModel("soldier");
     // Farbe pro PeerId (Hash) → jeder Mitspieler anders eingefärbt
     let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
     const col = new THREE.Color().setHSL((h % 360) / 360, .55, .5);
