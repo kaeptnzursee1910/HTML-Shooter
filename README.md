@@ -76,6 +76,12 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
 - **Auftragskette:** Im Waldlager oder beim Händler steht im Inventar oben rechts der nächste Schritt (★). Fünf Schritte führen von der Ausrüstung bis ins Zentrum des Sperrgebiets.
 - **Basistechnik:** Ein Stromerzeuger (**F** füllt Treibstoff nach) speist im Umkreis Flutlichter und Selbstschussanlagen. Nachts leuchtet es den Hof aus; im Umkreis von 40 m erscheinen keine neuen Infizierten und formieren sich keine Horden (von weiter weg laufen sie trotzdem heran); die Anlage schießt nur mit geladener Sturmgewehrmunition (**F**) und lockt mit ihrem Lärm auch an.
 - **Aufträge:** Im Lager oder am Händler nacheinander Ware abliefern (**J** oder **I**), Lohn in Marken.
+- **Zustand:** Waffen, Werkzeug und Schutzkleidung aus der Welt sind gebraucht (30–100 %), nutzen sich ab und lassen sich im Inventar reparieren. Unter 50 % lässt der Schaden nach.
+- **Haltung und Lärm:** **X** halten zum Ducken, zweimal tippen zum Hinlegen (fast unsichtbar). Sprinten, Schüsse und fahrende Fahrzeuge locken Infizierte an; ein **Böller** (herstellen, im Inventar werfen) lenkt sie ab. Man hört sie stöhnen.
+- **Wasser:** An Fluss, Teich und Meer schöpft **F** trübes Wasser (mit Angel: geduckt). Roh macht es krank, am Lagerfeuer abgekocht ist es sauber. Regen füllt die Regensammler viermal so schnell.
+- **Erholung:** Satt und getrunken heilt man langsam, am Lagerfeuer oder im eigenen Bett dreimal so schnell.
+- **Anzeige:** Schnellleiste mit Waffen und Verbrauchsgütern, Kompass mit Lager, Bett und Kartenmarken (auch die der Mitspieler), „Tag n“ für die Überlebenszeit.
+- **Aussehen:** Infizierte tragen verschiedene Kleidung mit passender Beute; bei Mitspielern sieht man, was sie angelegt haben. Abgeholzte Bäume kippen um und hinterlassen einen Stumpf.
 - **Versorgung:** Rehe und Wildschweine liefern Fleisch und Fell, gebraten wird am Lagerfeuer; Saatgut ergibt Möhren.
 - **Tod:** Alles bleibt als Beutesack liegen; Erfahrung und Fertigkeiten bleiben.
 
@@ -99,7 +105,7 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
   - **Straßen** folgen als Riemchen-Mesh dem Gelände; **Gebäude stehen auf Terrassenfundamenten** (Sockel + geebnete Zonen mit sanftem Blend); Stadt-/Industrieareale sind flache Becken im Gebirge.
   - **Gelände-Textur:** Vertex-Farben mischen Gras → trockenes Erdreich → Fels je nach Höhe und Steilheit.
 - **8 Schusswaffen** mit eigenen Modellen und Stats: Pistole (unendliche Reserve), Revolver, SMG, Sturmgewehr, Leichtes MG, Schrotflinte (8 Pellets), Präzisionsgewehr (halbautomatisch, Zielfernrohr) und Scharfschütze (Kopfschuss ×2 Schaden, Zielfernrohr). Waffen/Munition/Health als Pickups in der Welt (respawnen nach ~35 s).
-- **First-Person-Viewmodel wie bei regulären Ego-Shootern:** Jede Waffe ist ein detailliertes 3D-Modell (Empfänger, Lauf mit Mündungsvorrichtung, Schiene, Kimme/Korn, Magazin, Kolben; Sniper mit Zielfernrohr inkl. Glaslinse, Schrotflinte mit Pumppumpe), unten rechts auf dem Bildschirm mit **gehandschuhten Händen und Unterarmen**. Dazu: Mündungsfeuer (Sternform + Licht) exakt an der Mündung, Rückstoß, Laufwackeln beim Gehen, Sprint-Pose, Nachlade-Animation (Waffe kippt), dezentes Idle-Atmen; beim Zielfernrohr-Zoom verschwindet das Viewmodel hinter dem Scope-Overlay.
+- **First-Person-Viewmodel wie bei regulären Ego-Shootern:** Jede Waffe ist ein detailliertes 3D-Modell (Empfänger, Lauf mit Mündungsvorrichtung, Schiene, Kimme/Korn, Magazin, Kolben; Sniper mit Zielfernrohr inkl. Glaslinse, Schrotflinte mit Pumppumpe), unten rechts auf dem Bildschirm, gehalten von denselben kantigen **Händen und Armen**, die auch die anderen Figuren haben. Dazu: Mündungsfeuer (Sternform + Licht) exakt an der Mündung, Rückstoß, Laufwackeln beim Gehen, Sprint-Pose, Nachlade-Animation (Waffe kippt), dezentes Idle-Atmen; beim Zielfernrohr-Zoom verschwindet das Viewmodel hinter dem Scope-Overlay.
 - **Plausible Innenräume:** Möbel-Helfer in `world.js` (Tisch mit 4 Beinen, Stühle mit Lehne, Bett mit Gestell auf dem Boden + Kopfteil + Kissen, Regale mit Seiten/Rückwand, Sofa, Theken) – **alles geerdet**, nichts schwebt; Möbel stehen nie in Tür-/Fensterdurchgängen. Regressionstest prüft, dass jedes Möbelstück seine Unterkante auf Bodenniveau (EG oder OG) hat.
 - **4 Gegnertypen:** Späher (schnell), Söldner (präzise), Schwerer (Panzer) und ein bewaffnungsloser Nahkampf-Infizierter. In der Open World mischen sich Infizierte und Roboter; vorhandene Gegner auf den anderen Karten bleiben erhalten.
 - **Game Feel:** Treffermarker (Kopfschuss/Abschuss farbcodiert), Screen-Shake, Bullet-Tracer, Einschlag-Decals, Schadensrichtungs-Anzeige, Kill-Feed, FOV-Kick beim Sprinten, Lande-Dip, Kamera-Roll beim Seitenbewegen.
@@ -140,7 +146,7 @@ Für einen echten Mehrgeräte-Test die statische App über HTTPS bereitstellen u
 
 ### Waffen, Bewegung, Klang, Geräte
 - **Waffen:** Rückstoß mit festem Muster, mehr Streuung beim Laufen/Springen (Fadenkreuz öffnet sich), Hülsen, Nachladeanimation.
-- **Bewegung:** `X` halten zum Ducken (leise, ruhiger, kleineres Ziel); Stufen ohne Kamerasprung.
+- **Bewegung:** `X` halten zum Ducken (leise, ruhiger, kleineres Ziel), in Survival zweimal tippen zum Hinlegen; Stufen ohne Kamerasprung.
 - **Klang:** Schüsse und Schritte räumlich, Hall in Gebäuden, Regler für Effekte und Umgebung.
 - **Einstellungen:** Grafikstufe, FPS-Anzeige, Wetter und Tageszeit (nur Optik, je Gerät; in Survival laufen Tageszeit und Wetter von selbst: Regenschauer füllen den Regensammler schneller), Touch an/aus, Tastengröße, Linkshänder, Vibration, Vollbild.
 - **Karte:** Legende, Straßennamen, Mitspieler im Team.
