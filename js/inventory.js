@@ -423,7 +423,7 @@ Object.assign(SurvivalSys, {
   /* Bäume der Karte + eigene Felsbrocken (aus dem Kartenseed, also bei allen gleich) */
   createNodes() {
     this.createNodesClear();
-    World.treeSpots.forEach((t, i) => this.nodes.push({ id: "t" + i, kind: "tree", x: t.x, z: t.z, r: .6, hits: 5, respawn: 0 }));
+    World.treeSpots.forEach((t, i) => this.nodes.push({ id: "t" + i, kind: "tree", x: t.x, z: t.z, r: .6, hits: 5, respawn: 0, tree: t.rec }));
     let seed = (World.generationSeed % 2147483646) + 1;
     const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
     const half = World.HALF - 30;
@@ -491,9 +491,14 @@ Object.assign(SurvivalSys, {
   _deplete(node, seconds) {
     node.respawn = seconds;
     if (node.group) { node.group.visible = false; this._removeCollider(node.collider); }
+    if (node.tree) {
+      if (seconds >= 145) World.fellAnimation(node.x, node.z, Player.pos);     // gerade erst gefällt
+      World.setTreeGone(node.tree, true);
+    }
   },
   _restore(node) {
     node.respawn = 0; node.hits = node.kind === "tree" ? 5 : 6;
+    if (node.tree) World.setTreeGone(node.tree, false);
     if (node.group) { node.group.visible = true; if (!World.colliders.includes(node.collider)) World.colliders.push(node.collider); }
   },
   updateNodes(dt) {

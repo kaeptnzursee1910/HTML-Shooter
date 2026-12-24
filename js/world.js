@@ -1955,6 +1955,7 @@ const World = {
   /* Pro Frame: Himmel folgt der Kamera, Wolken/Wasser animieren */
   updateEnv(dt, cam) {
     if (this._stream) this.streamUpdate();
+    this.updateFalling(dt);
     this.updateWater(dt);
     this._envTime += dt;
     if (SurvivalSys.enabled() && Game.state.started && Game.state.playing

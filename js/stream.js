@@ -25,9 +25,10 @@ Object.assign(World, {
     const add = (kind, x, z, s) => {
       const key = Math.floor((x + half) / S) + Math.floor((z + half) / S) * ISLAND.TILES;
       if (!tiles.has(key)) tiles.set(key, []);
-      tiles.get(key).push({ kind, x, z, s, seed: state });
-      const box = (rx, rz) => this.colliders.push({ minX: x - rx, maxX: x + rx, minZ: z - rz, maxZ: z + rz });
-      if (kind === "tree" || kind === "fir") { this.treeSpots.push({ x, z }); box(.35, .35); }
+      const rec = { kind, x, z, s, seed: state };
+      tiles.get(key).push(rec);
+      const box = (rx, rz) => this.colliders.push(rec.box = { minX: x - rx, maxX: x + rx, minZ: z - rz, maxZ: z + rz });
+      if (kind === "tree" || kind === "fir") { this.treeSpots.push({ x, z, rec }); box(.35, .35); }
       else if (kind === "rock") box(s * .8, s * .7);
       else if (kind === "jungle") box(.55 * s, .55 * s);
       else if (kind === "bamboo") box(1, 1);
@@ -164,25 +165,11 @@ Object.assign(World, {
 
     const cell = r => Math.floor(r.x / 64) * 1000 + Math.floor(r.z / 64);
     const records = (st.tiles.get(key) || []).slice().sort((a, b) => cell(a) - cell(b));
+    tile.slices = [];
     for (let from = 0; from < records.length; from += STREAM_SLICE) {
-      const part = new THREE.Group();
-      group.add(part);
-      const keep = { colliders: this.colliders.length, treeSpots: this.treeSpots.length, blockers: this.blockers.length, shoot: this.shootTargets.length };
-      for (const r of records.slice(from, from + STREAM_SLICE)) this.withSeed(r.seed, () => {
-        if (r.kind === "tree") this.addTree(part, r.x, r.z, r.s);
-        else if (r.kind === "fir") this.addFir(part, r.x, r.z, r.s);
-        else if (r.kind === "rock") this.addRock(part, r.x, r.z, r.s);
-        else if (r.kind === "jungle") this.addJungleTree(part, r.x, r.z, r.s);
-        else if (r.kind === "banana") this.addBananaPlant(part, r.x, r.z);
-        else this.addBamboo(part, r.x, r.z);
-      });
-      this.colliders.length = keep.colliders;             // die Hindernisse gelten schon für die ganze Karte
-      this.treeSpots.length = keep.treeSpots;
-      tile.blockers.push(...this.blockers.splice(keep.blockers));
-      tile.shootTargets.push(...this.shootTargets.slice(keep.shoot));
-      part.updateMatrixWorld(true);
-      this._batchStatic(part);
-      part.updateMatrixWorld(true);
+      const slice = { records: records.slice(from, from + STREAM_SLICE) };
+      tile.slices.push(slice);
+      this._buildSlice(tile, slice);
       yield;
     }
 
@@ -206,6 +193,109 @@ Object.assign(World, {
       this._indexAdd(tile.blockers);
     } else this.blockers.push(...tile.blockers);
     st.live.set(key, tile);
+  },
+
+  /* Ein Häppchen Bäume/Felsen; gefällte Bäume hinterlassen nur ihren Stumpf */
+  _buildSlice(tile, slice) {
+    const part = new THREE.Group();
+    tile.group.add(part);
+    const keep = { colliders: this.colliders.length, treeSpots: this.treeSpots.length, blockers: this.blockers.length, shoot: this.shootTargets.length };
+    for (const r of slice.records) this.withSeed(r.seed, () => {
+      if (r.gone) this._addStump(part, r);
+      else if (r.kind === "tree") this.addTree(part, r.x, r.z, r.s);
+      else if (r.kind === "fir") this.addFir(part, r.x, r.z, r.s);
+      else if (r.kind === "rock") this.addRock(part, r.x, r.z, r.s);
+      else if (r.kind === "jungle") this.addJungleTree(part, r.x, r.z, r.s);
+      else if (r.kind === "banana") this.addBananaPlant(part, r.x, r.z);
+      else this.addBamboo(part, r.x, r.z);
+    });
+    this.colliders.length = keep.colliders;             // die Hindernisse gelten schon für die ganze Karte
+    this.treeSpots.length = keep.treeSpots;
+    slice.part = part;
+    slice.blockers = this.blockers.splice(keep.blockers);
+    slice.shots = this.shootTargets.slice(keep.shoot);
+    tile.blockers.push(...slice.blockers);
+    tile.shootTargets.push(...slice.shots);
+    part.updateMatrixWorld(true);
+    this._batchStatic(part);
+    part.updateMatrixWorld(true);
+  },
+
+  _addStump(part, r) {
+    if (!this._stump) this._stump = { geo: new THREE.CylinderGeometry(.3, .38, .55, 8), mat: new THREE.MeshStandardMaterial({ color: 0x6e5234, roughness: 1 }) };
+    const mesh = new THREE.Mesh(this._stump.geo.clone(), this._stump.mat);
+    mesh.position.set(r.x, this.heightAt(r.x, r.z) + .25, r.z);
+    mesh.receiveShadow = true;
+    part.add(mesh);
+  },
+
+  /* Baum fällen oder nachwachsen lassen: Hindernis schalten und sein Häppchen neu bauen */
+  setTreeGone(rec, gone) {
+    const st = this._stream;
+    if (!st || !rec || !!rec.gone === gone) return;
+    rec.gone = gone;
+    const at = this.colliders.indexOf(rec.box);
+    if (gone && at >= 0) this.colliders.splice(at, 1);
+    else if (!gone && at < 0) this.colliders.push(rec.box);
+    const half = ISLAND.SIZE / 2, key = Math.floor((rec.x + half) / st.size) + Math.floor((rec.z + half) / st.size) * ISLAND.TILES;
+    if (st.job && st.job.key === key) this._runJob(Infinity);
+    const tile = st.live.get(key);
+    const slice = tile && tile.slices.find(s => s.records.includes(rec));
+    if (!slice) return;                                  // nicht geladen: baut sich beim Laden richtig
+    const oldBlockers = new Set(slice.blockers), oldShots = new Set(slice.shots);
+    const without = (list, set) => { let n = 0; for (const o of list) if (!set.has(o)) list[n++] = o; list.length = n; };
+    without(tile.blockers, oldBlockers); without(tile.shootTargets, oldShots);
+    without(this.blockers, oldBlockers); without(this.shootTargets, oldShots);
+    if (this._blockerIndex) {
+      this._staticBlockers -= slice.blockers.length;
+      for (const cell of this._blockerIndex.values()) without(cell, oldBlockers);
+    }
+    this._disposeGroup(slice.part);
+    tile.group.remove(slice.part);
+    this._buildSlice(tile, slice);
+    tile.group.updateMatrixWorld(true);
+    if (this._blockerIndex) {
+      this.blockers.splice(this._staticBlockers, 0, ...slice.blockers);
+      this._staticBlockers += slice.blockers.length;
+      this._indexAdd(slice.blockers);
+    } else this.blockers.push(...slice.blockers);
+  },
+
+  _disposeGroup(group) {
+    const shared = new Set([this.UNIT_BOX, ...Object.values(this._geoCache)]);
+    group.traverse(o => {
+      if (o.isInstancedMesh && o.dispose) o.dispose();
+      if (o.isMesh && o.geometry && !shared.has(o.geometry)) o.geometry.dispose();
+    });
+  },
+
+  /* der gefällte Baum kippt sichtbar um und verschwindet */
+  _falling: [],
+  fellAnimation(x, z, awayFrom) {
+    const y = this.heightAt(x, z), pivot = new THREE.Group();
+    const wood = new THREE.MeshStandardMaterial({ color: 0x6e5234, roughness: 1 });
+    const leaf = new THREE.MeshStandardMaterial({ color: 0x335c2a, roughness: 1 });
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.18, .3, 3.4, 7), wood);
+    trunk.position.y = 1.9;
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3, 8), leaf);
+    crown.position.y = 4.4;
+    pivot.add(trunk, crown);
+    pivot.position.set(x, y, z);
+    pivot.rotation.order = "YXZ";
+    pivot.rotation.y = awayFrom ? Math.atan2(x - awayFrom.x, z - awayFrom.z) : 0;
+    this.root.add(pivot);
+    this._falling.push({ pivot, t: 0 });
+  },
+  updateFalling(dt) {
+    for (let i = this._falling.length - 1; i >= 0; i--) {
+      const f = this._falling[i];
+      f.t += dt;
+      f.pivot.rotation.x = Math.min(Math.PI / 2, f.t * f.t * 1.1);
+      if (f.t < 2) continue;
+      f.pivot.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+      if (f.pivot.parent) f.pivot.parent.remove(f.pivot);
+      this._falling.splice(i, 1);
+    }
   },
 
   /* Angefangene Kachel weiterbauen, höchstens bis zum Zeitpunkt „until“; true = fertig */

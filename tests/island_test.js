@@ -217,4 +217,16 @@ const houseParts = () => [...World._stream.live.values()].flatMap(t => t.blocker
 check(houseParts() === 0, "fernes Haus ist nicht aufgebaut");
 settle([...here, { x: farHouse.cx, z: farHouse.cz, load: 430, drop: 600 }]);
 check(houseParts() > 4 && wallHit(), "beim fernen Mitspieler steht das Haus und hält Schüsse auf (" + houseParts() + ")");
+{ /* Holzfällen: der Baum verschwindet samt Hindernis, ein Stumpf bleibt, später wächst er nach */
+  const S = G.SurvivalSys, W = G.World, P = G.Player;
+  const node = S.nodes.find(n => n.kind === "tree" && n.tree);
+  P.pos.set(node.x + 1.2, W.heightAt(node.x, node.z), node.z); W.streamAll();
+  const solid = () => W.colliders.includes(node.tree.box), shots = W.shootTargets.length, count = W.colliders.length;
+  S._deplete(node, 150);
+  check(!solid() && W.colliders.length === count - 1 && W._falling.length === 1, "gefällter Baum: kein Hindernis mehr, kippt um");
+  W.updateFalling(3);
+  check(!W._falling.length, "umgestürzter Baum verschwindet");
+  S._restore(node);
+  check(solid() && W.colliders.length === count && W.shootTargets.length === shots, "nachgewachsen wie vorher (" + shots + "/" + W.shootTargets.length + ")");
+}
 done("ISLAND");
