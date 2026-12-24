@@ -46,6 +46,8 @@ const ItemModels = {
     switch (kind) {
       case "cannedFood":
         cyl(.13, .24, metal, 0, .12, 0); cyl(.133, .14, base, 0, .12, 0); cyl(.1, .012, dark, 0, .246, 0); break;
+      case "riverWater":
+        cyl(.11, .3, 0x8a7a4a, 0, .15, 0); cyl(.11, .07, 0x8a7a4a, 0, .33, 0, 0, 0, 0, .045); cyl(.045, .06, dark, 0, .39, 0); break;
       case "water":
         cyl(.11, .3, 0x6fc3dd, 0, .15, 0); cyl(.11, .07, 0x6fc3dd, 0, .33, 0, 0, 0, 0, .045); cyl(.045, .06, 0x2b62b8, 0, .39, 0); cyl(.113, .09, white, 0, .15, 0); break;
       case "berries":

@@ -43,6 +43,7 @@ const ITEM_DEFS = {
   w_shotgun:  { name: "Schrotflinte", cat: "weapon", weight: 3.4, color: 0x333840, stack: 1, weapon: "shotgun" },
   w_bow:      { name: "Bogen", cat: "weapon", weight: 1.4, color: 0x8a5a3a, stack: 1, weapon: "bow" },
   fishingRod: { name: "Angel", cat: "res", weight: .7, color: 0x8a6a40, stack: 1 },
+  riverWater: { name: "Trübes Wasser", cat: "food", weight: .6, color: 0x8a7a4a, drink: 30, sick: true },
   rawFish:    { name: "Roher Fisch", cat: "food", weight: .5, color: 0x8fa9b8, food: 12, sick: true },
   cookedFish: { name: "Gebratener Fisch", cat: "food", weight: .4, color: 0xa9713a, food: 50 },
   w_magnum:   { name: "Revolver", cat: "weapon", weight: 1.5, color: 0x333840, stack: 1, weapon: "magnum" },
@@ -91,6 +92,7 @@ const RECIPES = [
   { id: "w_bow", needs: { wood: 3, cloth: 2 }, gives: { w_bow: 1 } },
   { id: "ammo_arrow", needs: { wood: 2, scrap: 1 }, gives: { ammo_arrow: 6 } },
   { id: "fishingRod", needs: { wood: 2, cloth: 1 }, gives: { fishingRod: 1 } },
+  { id: "boilWater", needs: { riverWater: 1 }, gives: { water: 1 }, fire: true },     // Abkochen macht es trinkbar
   { id: "cookedFish", needs: { rawFish: 1 }, gives: { cookedFish: 1 }, fire: true },
   { id: "cookedMeat", needs: { rawMeat: 1 }, gives: { cookedMeat: 1 }, fire: true },
 ];

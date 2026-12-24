@@ -85,6 +85,14 @@ Object.assign(SurvivalSys, {
     return "Fisch gefangen";
   },
 
+  /* Fluss, Teich oder Meer: eine Flasche trübes Wasser – roh macht es krank, am Lagerfeuer abkochen */
+  scoopWater(id) {
+    const state = this._ensurePlayer(id);
+    if (!this.canCarry(state.inventory, "riverWater", 1, state)) return "!Inventar voll";
+    this.give(state, "riverWater", 1);
+    return "Trübes Wasser geschöpft – am Lagerfeuer abkochen";
+  },
+
   /* ---------- Regensammler: alle 90 s eine Ration, höchstens 5 ---------- */
   collected(tank) { return Util.clamp(Math.floor((Date.now() - (tank.plantedAt || Date.now())) / 90000), 0, 5); },
   useCollector(id, tank) {

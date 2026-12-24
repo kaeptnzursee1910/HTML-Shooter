@@ -152,3 +152,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O7 Infizierte in unterschiedlicher Kleidung (Zivil, Arbeiter, Polizei, Sanitäter, Militär, Wanderer) mit passender Beute; Mitspieler als Menschen mit sichtbarem Helm, Weste, Jacke, Hose und Rucksack. *Test: items_test; Blick ins Spiel.*
 - [x] O8 Ego-Arme wie bei den anderen Figuren (Wunsch vom 2026-12-24): Kästen für Hand, Unter- und Oberarm in den Farben der eigenen Figur (Survival: Haut und Hemd bzw. Jacke; sonst Söldner-Farben); Waffen sitzen höher, damit man sie sieht. *Test: items_test; Blick ins Spiel.*
 - [x] O9 Kompass oben in der Mitte (Survival, am Handy ausgeblendet) mit Richtungen, Händlerlager, eigenem Bett und Kartenmarke samt Entfernung. *Test: items_test; Blick ins Spiel.*
+- [x] O10 Wasser holen an Fluss, Teich und Meer (F; mit Angel geduckt): trübes Wasser stillt Durst, macht aber krank; am Lagerfeuer abgekocht ist es sauber. *Test: items_test, progress_test.*

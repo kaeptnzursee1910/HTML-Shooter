@@ -236,7 +236,7 @@ check(me().orders === ORDERS.length, "Alle " + ORDERS.length + " Aufträge erfü
 
 /* Statisch: jede Zutat ist beschaffbar und tragbar */
 const found = new Set(S.loot.map(l => l.kind));
-["wood", "stone", "scrap", "rawMeat", "hide", "carrot", "rawFish"].forEach(k => found.add(k));
+["wood", "stone", "scrap", "rawMeat", "hide", "carrot", "rawFish", "riverWater"].forEach(k => found.add(k));
 Object.keys(G.TRADE_BUY).forEach(k => found.add(k));
 for (let changed = true; changed;) {
   changed = false;

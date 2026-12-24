@@ -334,4 +334,21 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   const east = G.UISys.compassEntries({ x: 0, z: 0 }, -Math.PI / 2, [{ x: 50, z: 0, label: "Z", kind: "mark" }]);
   check(east.some(e => e.label === "O" && Math.abs(e.off) < .01) && east.some(e => e.label === "Z 50 m" && Math.abs(e.off) < .01), "Kompass: nach Osten gedreht");
 }
+{ /* Wasser holen: schöpfen, roh krank, abgekocht sauber */
+  const id = S._localId(), me = S.localState(), W = G.World, was = W.nearWater, P = G.Player, pos = { x: 5000, y: 0, z: 5000 };
+  W.nearWater = () => true;
+  me.inventory.fishingRod = 1; P.crouching = false;
+  const standing = S.useTarget(id, pos).kind; P.crouching = true;
+  const crouched = S.useTarget(id, pos).kind; P.crouching = false; me.inventory.fishingRod = 0;
+  check(standing === "fish" && crouched === "scoop" && S.useTarget(id, pos).kind === "scoop", "am Wasser: angeln oder schöpfen");
+  for (const k in me.inventory) me.inventory[k] = 0;
+  S.scoopWater(id); S.scoopWater(id);
+  me.thirst = 40; me.infection = 0;
+  S.handleAction(id, "use:riverWater");
+  check(me.thirst === 70 && me.infection === 12 && me.inventory.riverWater === 1, "rohes Wasser stillt Durst, macht aber krank");
+  const fire = S.nearFire; S.nearFire = () => true;
+  S.handleAction(id, "craft:boilWater"); S.nearFire = fire;
+  check(me.inventory.water === 1 && !me.inventory.riverWater, "am Feuer abgekocht");
+  W.nearWater = was;
+}
 done("ITEMS");
