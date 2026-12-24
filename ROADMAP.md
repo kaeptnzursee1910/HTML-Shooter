@@ -160,3 +160,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O15 Infizierte hört man: Stöhnen aus ihrer Richtung (bis 40 m), aufgescheuchte öfter, der Koloss tiefer. *Test: items_test.*
 - [x] O16 Erholung: wer satt und getrunken ist (je ab 60), nicht blutet und wenig infiziert ist, gewinnt alle 3 s einen Lebenspunkt; am Lagerfeuer oder im eigenen Bett dreimal so schnell. *Test: items_test.*
 - [x] O17 Geteilte Kartenmarken: die auf der Karte gesetzte Marke sehen Mitspieler im Team (bzw. alle im Coop) auf Minikarte und Kompass, mit Namen. *Test: net_test.*
+- [ ] O18 Fehler aus dem Koop-Probelauf (2026-12-24): Legt sich ein Gast hin, gilt das beim Host für Treffer und Sicht, seine Figur wird dort aber nicht liegend gezeichnet. Vermutung, noch nicht geprüft: `_setAvatarTarget` in js/net.js erhält beim Host den Actor (Felder `crouch`/`prone`) statt des Netzzustands (`cr`/`pr`). *Test: net_test.*
