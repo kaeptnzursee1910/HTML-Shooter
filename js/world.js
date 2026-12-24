@@ -2559,6 +2559,7 @@ const World = {
 
       // Matrizen aktualisieren: Raycasts brauchen korrekte matrixWorld
       scene.updateMatrixWorld(true);
+      this._packStatic(this.root);       // große Insel: feste Teile erst mit ihrer Kachel wieder aufbauen
       // Statische Deko/Gebäude zu wenigen Meshes verschmelzen (Draw-Calls)
       this._batchStatic(this.root);
       if (this.places.length) this._indexBlockers();

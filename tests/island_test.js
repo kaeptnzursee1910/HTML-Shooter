@@ -201,4 +201,20 @@ const eye = x => new THREE.Vector3(x, h(tree.x, tree.z) + 1, tree.z);
 World.streamUpdate(1000, [{ x: World.MAPS.island.spawn.x, z: World.MAPS.island.spawn.z, load: 430, drop: 600 }, { x: tree.x, z: tree.z, load: 250, drop: 400 }]);
 for (let i = 0; i < 20; i++) World.streamUpdate(1000, [{ x: World.MAPS.island.spawn.x, z: World.MAPS.island.spawn.z, load: 430, drop: 600 }, { x: tree.x, z: tree.z, load: 250, drop: 400 }]);
 check(World.losBlocked(eye(tree.x - 2), eye(tree.x + 2)), "Baum beim fernen Mitspieler hält Schüsse auf");
+/* Gebäude kommen mit der Kachel: dieselben Teile nach Ab- und Neuaufbau, Wände halten Schüsse auf */
+const sig = () => [...World._stream.live.keys()].sort((a, b) => a - b).map(k => { const t = World._stream.live.get(k);
+  return k + ":" + t.blockers.map(b => [b.position.x, b.position.y, b.position.z].map(Math.round).join()).sort().join(";"); }).join("|");
+const home = World.MAPS.island.spawn, here = [{ x: home.x, z: home.z, load: 430, drop: 600 }];
+const settle = c => { for (let i = 0; i < 80; i++) World.streamUpdate(1000, c); };
+settle(here);
+const builtSig = sig(), total = World.blockers.length;
+settle([{ x: -1200, z: -1200, load: 430, drop: 600 }]); settle(here);
+check(sig() === builtSig && World.blockers.length === total, "nach dem Wiederladen dieselben Trefferflächen (" + total + ")");
+const farHouse = World.buildings.reduce((a, b) => Math.hypot(b.cx - home.x, b.cz - home.z) > Math.hypot(a.cx - home.x, a.cz - home.z) ? b : a);
+const wallHit = () => { const y = h(farHouse.cx, farHouse.cz) + 1.2; return [1, -1].some(s => World.losBlocked(
+  new THREE.Vector3(farHouse.cx + s * 40, y, farHouse.cz), new THREE.Vector3(farHouse.cx - s * 40, y, farHouse.cz))); };
+const houseParts = () => [...World._stream.live.values()].flatMap(t => t.blockers).filter(b => Math.hypot(b.position.x - farHouse.cx, b.position.z - farHouse.cz) < 9).length;
+check(houseParts() === 0, "fernes Haus ist nicht aufgebaut");
+settle([...here, { x: farHouse.cx, z: farHouse.cz, load: 430, drop: 600 }]);
+check(houseParts() > 4 && wallHit(), "beim fernen Mitspieler steht das Haus und hält Schüsse auf (" + houseParts() + ")");
 done("ISLAND");

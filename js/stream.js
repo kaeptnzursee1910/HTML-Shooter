@@ -1,16 +1,17 @@
 "use strict";
 
 /* Stückweises Nachladen der großen Insel.
-   Die Spiellogik gilt immer für die ganze Karte: Höhenraster, Straßen, Gebäude, Beute und die
-   Hindernisse aller Bäume und Felsen (der Host rechnet auch für weit entfernte Gäste).
-   Nur das Sichtbare – Gelände, Bäume, Felsen, Gras – entsteht je Kachel (201 m) rund um die
-   Spieler und verschwindet wieder. Die Trefferflächen der Bäume kommen mit ihrer Kachel,
-   deshalb lädt der Host auch die Umgebung der Mitspieler. */
+   Die Spiellogik gilt immer für die ganze Karte: Höhenraster, Straßen, Beute und alle
+   Hindernisse (der Host rechnet auch für weit entfernte Gäste).
+   Nur das Sichtbare – Gelände, Gebäude, Bäume, Felsen, Gras – entsteht je Kachel (201 m) rund um
+   die Spieler und verschwindet wieder. Die Trefferflächen kommen mit ihrer Kachel, deshalb lädt
+   der Host auch die Umgebung der Mitspieler. */
 
 const STREAM_LOAD = 430;        // Kachelrand näher als das: laden (Sichtweite 400 m)
 const STREAM_DROP = 600;        // weiter weg als das bei allen: wieder freigeben
 const STREAM_NOW = 150;         // so nah muss sofort alles stehen (Start, Sprung, Wiedereinstieg)
 const STREAM_SLICE = 24;        // Bäume/Felsen je Bauschritt
+const STREAM_PARTS = 120;       // Bauteile je Bauschritt
 
 Object.assign(World, {
   _stream: null,
@@ -67,7 +68,49 @@ Object.assign(World, {
     grow(1300, 1, "banana", 1, 1);
     grow(260, 1.2, "bamboo", 1, 1);
 
-    this._stream = { tiles, size: S, live: new Map(), job: null, material: null };
+    this._stream = { tiles, parts: new Map(), size: S, live: new Map(), job: null, material: null };
+  },
+
+  /* Die fertig gebauten festen Teile (Häuser, Stege, Zäune …) in Bauteillisten je Kachel umpacken:
+     Form, Material, Lage und ob sie Schüsse aufhalten. Die 3D-Objekte selbst entstehen erst mit
+     ihrer Kachel. Sehr Großes (Meer, lange Straßenzüge) bleibt stehen. */
+  _packStatic(root) {
+    const st = this._stream;
+    if (!st) return;
+    root.updateMatrixWorld(true);
+    const blockers = new Set(this.blockers), shots = new Set(this.shootTargets), packed = new Set(), parents = new Set();
+    const keep = new Set([...this.openWorldWater, ...this.tacticalCover]);
+    if (this.skyGroup) this.skyGroup.traverse(o => keep.add(o));
+    const sphere = new THREE.Sphere(), S = st.size, half = ISLAND.SIZE / 2;
+    const clamp = v => Math.max(0, Math.min(ISLAND.TILES - 1, Math.floor((v + half) / S)));
+    root.traverse(o => {
+      if (!o.isMesh || o.isInstancedMesh || o.children.length || !o.visible || keep.has(o)) return;
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      sphere.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
+      if (sphere.radius > 60) return;
+      const x = sphere.center.x, z = sphere.center.z, key = clamp(x) + clamp(z) * ISLAND.TILES;
+      if (!st.parts.has(key)) st.parts.set(key, []);
+      st.parts.get(key).push({ cell: Math.floor(x / 64) * 1000 + Math.floor(z / 64), geometry: o.geometry, material: o.material,
+        matrix: new Float32Array(o.matrixWorld.elements), cast: o.castShadow, receive: o.receiveShadow, order: o.renderOrder,
+        blocker: blockers.has(o), shot: shots.has(o) });
+      packed.add(o);
+      parents.add(o.parent);
+    });
+    for (const list of st.parts.values()) list.sort((a, b) => a.cell - b.cell);
+    for (const p of parents) p.children = p.children.filter(o => { if (!packed.has(o)) return true; o.parent = null; return false; });
+    const drop = list => { let n = 0; for (const o of list) if (!packed.has(o)) list[n++] = o; list.length = n; };
+    drop(this.blockers);
+    drop(this.shootTargets);
+  },
+
+  /* Bauteil wieder zum Objekt machen; Trefferflächen landen in den Listen der Kachel */
+  _unpack(part, p, tile, matrix) {
+    const mesh = new THREE.Mesh(p.geometry, p.material);
+    matrix.fromArray(p.matrix).decompose(mesh.position, mesh.quaternion, mesh.scale);
+    mesh.castShadow = p.cast; mesh.receiveShadow = p.receive; mesh.renderOrder = p.order;
+    part.add(mesh);
+    if (p.blocker) { tile.blockers.push(mesh); }
+    if (p.shot) { tile.shootTargets.push(mesh); this.shootTargets.push(mesh); }
   },
 
   /* Gelände der Kachel direkt aus dem Höhenraster (Normalen aus den Nachbarpunkten: keine Nähte) */
@@ -104,6 +147,20 @@ Object.assign(World, {
     tile.ground.updateMatrixWorld(true);
     st.job.tile = tile;
     yield;
+
+    /* Gebäude: je 64-m-Zelle ein Schritt (große Zellen geteilt), damit das Verschmelzen wirkt */
+    const parts = st.parts.get(key) || [], matrix = new THREE.Matrix4();
+    for (let from = 0; from < parts.length;) {
+      let to = from + 1;
+      while (to < parts.length && parts[to].cell === parts[from].cell && to - from < STREAM_PARTS) to++;
+      const part = new THREE.Group();
+      group.add(part);
+      for (; from < to; from++) this._unpack(part, parts[from], tile, matrix);
+      part.updateMatrixWorld(true);
+      this._batchStatic(part);
+      part.updateMatrixWorld(true);
+      yield;
+    }
 
     const cell = r => Math.floor(r.x / 64) * 1000 + Math.floor(r.z / 64);
     const records = (st.tiles.get(key) || []).slice().sort((a, b) => cell(a) - cell(b));
