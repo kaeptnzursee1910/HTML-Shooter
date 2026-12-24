@@ -240,4 +240,15 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   check(W.traders.length === 3, "Grenzland: Lager und zwei Häfen haben Händler");
 }
 
+{ /* Beute liegt als erkennbares Modell da: je Art eigene Form, ein Netz, auf dem Boden */
+  const forms = new Set();
+  let ok = true;
+  for (const kind of ["water", "cannedFood", "w_rifle", "axe", "packSmall", "medkit", "wood"]) {
+    const g = S._buildLoot(kind), mesh = g.children[0];
+    mesh.geometry.computeBoundingBox();
+    ok = ok && g.children.length === 1 && Math.abs(mesh.geometry.boundingBox.min.y) < 1e-6 && S._buildLoot(kind).children[0].geometry === mesh.geometry;
+    forms.add(mesh.geometry.attributes.position.count + ":" + mesh.geometry.boundingBox.max.x.toFixed(2));
+  }
+  check(ok && forms.size === 7, "Beute als eigene, geteilte Modelle am Boden");
+}
 done("ITEMS");

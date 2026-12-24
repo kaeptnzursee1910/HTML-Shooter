@@ -43,8 +43,8 @@ Object.assign(SurvivalSys, {
         const [kind, , min, max] = type.loot.find(e => (pick -= e[1]) < 0) || type.loot[0];
         const amount = min + Math.floor(rand() * (max - min + 1));
         const group = this._buildLoot(kind);
-        group.position.set(spot.x, spot.y + .2, spot.z);
-        group.scale.setScalar(.7);
+        group.position.set(spot.x, spot.y, spot.z);
+        group.rotation.y = (index * 2.4) % (Math.PI * 2);
         this.scene.add(group);
         this.loot.push({ id: "b-" + index++, kind, amount, source: type.name, building: type.id, x: spot.x, y: spot.y, z: spot.z, group, active: true, respawn: 0 });
       }
@@ -75,7 +75,7 @@ Object.assign(SurvivalSys, {
       this.scene.remove(item.group); Util.disposeGroup(item.group);
       item.kind = kind; item.amount = min + Math.floor(rand() * (max - min + 1)); item.source = "Sperrgebiet"; item.building = "zone";
       item.group = this._buildLoot(kind);
-      item.group.position.set(item.x, item.y + .2, item.z); item.group.scale.setScalar(.7);
+      item.group.position.set(item.x, item.y, item.z);
       this.scene.add(item.group);
     }
     /* Warnpfosten am Rand (ohne Kollision) */

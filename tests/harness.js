@@ -29,7 +29,7 @@ function makeEl(id) {
 
 const files = ["vendor/three.min.js", "js/core.js", "js/audio.js", "js/effects.js",
   "js/world.js", "js/island.js", "js/stream.js", "js/arenas.js", "js/weapons.js", "js/enemies.js", "js/vehicles.js", "js/player.js",
-  "js/items.js", "js/survival.js", "js/inventory.js", "js/survival_world.js", "js/survival_life.js", "js/ui.js", "js/map.js", "js/chat.js", "js/net.js", "js/rounds.js", "js/match.js"];
+  "js/items.js", "js/items3d.js", "js/survival.js", "js/inventory.js", "js/survival_world.js", "js/survival_life.js", "js/ui.js", "js/map.js", "js/chat.js", "js/net.js", "js/rounds.js", "js/match.js"];
 let src = files.map(f => fs.readFileSync(f, "utf8")).join("\n;\n");
 src += `
 ;THREE.WebGLRenderer = function () { this.domElement = __makeEl("canvas"); this.shadowMap = {}; };

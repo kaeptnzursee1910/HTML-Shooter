@@ -306,7 +306,8 @@ const SurvivalSys = {
         const amount = 1 + ((index + Math.floor(World.generationSeed / 7)) % 3);
         const group = this._buildLoot(kind);
         const y = World.heightAt(spot.x, spot.z);
-        group.position.set(spot.x, y + .55, spot.z);
+        group.position.set(spot.x, y, spot.z);
+        group.rotation.y = (index * 2.4) % (Math.PI * 2);
         this.scene.add(group);
         this.loot.push({
           id: "loot-" + index, kind, amount, source: source.name, x: spot.x, y, z: spot.z,
@@ -318,25 +319,27 @@ const SurvivalSys = {
   },
 
   _buildLoot(kind) {
-    const group = new THREE.Group();
-    const colors = {
-      wood: 0x9a6b3f, scrap: 0x9da7a8, cloth: 0xc3bca5, berries: 0x8e3545,
-      water: 0x4ca9c4, herbs: 0x79a85b, cannedFood: 0xb98945, fuelCan: 0xd17a38,
-    };
-    const color = colors[kind] || (ITEM_DEFS[kind] && ITEM_DEFS[kind].color) || 0xaaaaaa;
-    const material = new THREE.MeshStandardMaterial({ color, roughness: .8, metalness: kind === "scrap" ? .55 : 0 });
-    const shape = kind === "berries"
-      ? new THREE.SphereGeometry(.24, 8, 6)
-      : new THREE.BoxGeometry(.48, .42, .38);
-    const bundle = new THREE.Mesh(shape, material);
-    bundle.position.y = .22;
-    bundle.castShadow = true;
-    group.add(bundle);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(.42, .035, 6, 20),
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .8 }));
-    ring.rotation.x = Math.PI / 2;
-    group.add(ring);
-    return group;
+    return ItemModels.build(kind);
+  },
+
+  /* Kleine Dinge sieht man ohnehin nicht weit: ferne Beute gar nicht erst zeichnen */
+  _cullLoot() {
+    const p = Player.pos;
+    for (const item of this.loot) {
+      const model = item.group.children[0];
+      if (model) model.visible = Math.abs(item.x - p.x) < 80 && Math.abs(item.z - p.z) < 80;
+    }
+  },
+
+  /* Ring unter dem Gegenstand, den F gerade aufheben würde */
+  _markTarget(item) {
+    if (!this._ring) {
+      this._ring = new THREE.Mesh(new THREE.TorusGeometry(.42, .022, 4, 24),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .75, depthWrite: false }));
+      this._ring.rotation.x = Math.PI / 2;
+    }
+    if (item) { this._ring.position.set(item.x, item.y + .03, item.z); if (this._ring.parent !== this.scene) this.scene.add(this._ring); }
+    else if (this._ring.parent) this._ring.parent.remove(this._ring);
   },
 
   _positionFor(id) {
@@ -1004,7 +1007,8 @@ const SurvivalSys = {
   },
 
   update(dt) {
-    if (!this.enabled() || !Game.state.started) return;
+    if (!this.enabled() || !Game.state.started) { if (this._ring) this._markTarget(null); return; }
+    this._cullLoot();
     if (NetSys.active && !NetSys.isHost) {
       this.updateHud();
       return;
@@ -1280,6 +1284,7 @@ const SurvivalSys = {
         const d2 = dx * dx + dz * dz;
         if (d2 < best && Math.abs(pos.y - item.y) < 2.2) { nearest = item; best = d2; }
       }
+      this._markTarget(nearest);
       const vehicle = this._nearVehicle(Player.pos);
       const storage = this._nearestStructure(Player.pos, "storage");
       const gate = this._nearestStructure(Player.pos, "gate");
