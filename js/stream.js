@@ -9,7 +9,6 @@
 
 const STREAM_LOAD = 430;        // Kachelrand näher als das: laden (Sichtweite 400 m)
 const STREAM_DROP = 600;        // weiter weg als das bei allen: wieder freigeben
-const STREAM_REMOTE = 250;      // rund um Mitspieler: Trefferflächen in Schussweite
 const STREAM_NOW = 150;         // so nah muss sofort alles stehen (Start, Sprung, Wiedereinstieg)
 const STREAM_SLICE = 24;        // Bäume/Felsen je Bauschritt
 
@@ -210,7 +209,7 @@ Object.assign(World, {
     if (typeof NetSys !== "undefined" && NetSys.active && NetSys.isHost)
       for (const id in NetSys.peers) {
         const g = NetSys.peers[id].group;
-        if (g) list.push({ x: g.position.x, z: g.position.z, load: STREAM_REMOTE, drop: STREAM_REMOTE + 150 });
+        if (g) list.push({ x: g.position.x, z: g.position.z, load: STREAM_LOAD, drop: STREAM_DROP });   // so weit, wie sie sehen und schießen
       }
     return list;
   },
