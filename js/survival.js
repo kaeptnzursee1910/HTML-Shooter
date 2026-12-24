@@ -670,7 +670,7 @@ const SurvivalSys = {
     };
     this._createStructureModel(record);
     this.structures.push(record);
-    this.scene.updateMatrixWorld(true);
+    record.group.updateMatrixWorld(true);
     return true;
   },
 
@@ -789,7 +789,7 @@ const SurvivalSys = {
     this._createStructureModel(record);
     this.structures.push(record);
     this._lightBase();
-    this.scene.updateMatrixWorld(true);
+    record.group.updateMatrixWorld(true);
     this.addXp(state, 5);
     return def.name + " gebaut";
   },
@@ -972,8 +972,11 @@ const SurvivalSys = {
       this._createStructureModel(record);
       this.structures.push(record);
     }
-    for (const s of this.structures) if (s.type === "lamp" || s.type === "turret" || s.type === "generator") this._baseLook(s);
-    this.scene.updateMatrixWorld(true);
+    for (const s of this.structures) {
+      if (s.type === "lamp" || s.type === "turret" || s.type === "generator") this._baseLook(s);
+      /* nur die Bauten selbst neu verorten: die ganze Szene fünfmal je Sekunde hängt schwache Geräte ab */
+      s.group.updateMatrixWorld(true);
+    }
   },
 
   _updateStructureLook(record) {
