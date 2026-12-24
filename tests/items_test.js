@@ -327,4 +327,11 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   check(arms.upper.color.getHex() === G.ITEM_DEFS.jacket.color, "Jacke sieht man auch am eigenen Arm");
   me.equip.body = "";
 }
+{ /* Kompass: Blick nach Norden zeigt N in der Mitte; Ziele mit Richtung und Entfernung */
+  const list = G.UISys.compassEntries({ x: 0, z: 0 }, 0, [{ x: 0, z: -100, label: "Z", kind: "mark" }, { x: 0, z: 100, label: "H", kind: "camp" }]);
+  const get = l => list.find(e => e.label === l);
+  check(get("N") && Math.abs(get("N").off) < .01 && get("Z 100 m") && !get("H 100 m") && !get("S"), "Kompass: Norden und Ziel voraus, hinten nichts");
+  const east = G.UISys.compassEntries({ x: 0, z: 0 }, -Math.PI / 2, [{ x: 50, z: 0, label: "Z", kind: "mark" }]);
+  check(east.some(e => e.label === "O" && Math.abs(e.off) < .01) && east.some(e => e.label === "Z 50 m" && Math.abs(e.off) < .01), "Kompass: nach Osten gedreht");
+}
 done("ITEMS");

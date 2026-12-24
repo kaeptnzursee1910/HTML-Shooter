@@ -157,6 +157,12 @@
   #hotbar i { position: absolute; right: 4px; bottom: 1px; font-size: 10px; font-style: normal; font-weight: 700; }
   @media (max-width: 1000px) { body.survival #hotbar { display: none; } }   /* schmal: die Anzeigen haben Vorrang */
   #stance { font-size: 11px; opacity: .8; margin-top: 4px; }
+  #compass { display: none; position: fixed; left: 50%; top: 10px; transform: translateX(-50%); width: min(420px, 34vw); height: 34px; overflow: hidden; pointer-events: none; border-radius: 8px; background: rgba(10,14,20,.55); color: #eef2f6; }
+  body.survival #compass { display: block; }
+  body.touch #compass { display: none; }
+  #compass::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 2px; height: 7px; background: #fff; }
+  #compass span { position: absolute; top: 3px; transform: translateX(-50%); font-size: 12px; font-weight: 700; white-space: nowrap; }
+  #compass .camp, #compass .bed, #compass .mark { top: 18px; font-size: 10px; color: #ffd24d; font-weight: 600; }
   #ailments { color: #ff9a8a; font-weight: 700; }
   #questHint { color: #b6e4a5; }
   #survivalGoal { color: #a8e6a1; }
@@ -377,6 +383,7 @@
     <div id="survivalGoal"></div>
   </div>
   <div id="lootHint"></div>
+  <div id="compass"></div>
   <div id="hotbar"></div>
 
   <div class="panel" id="ammoPanel">

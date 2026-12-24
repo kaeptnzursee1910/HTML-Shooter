@@ -135,6 +135,43 @@ const UISys = {
     }
   },
 
+  /* Kompass oben in der Mitte (Survival): Himmelsrichtungen, dazu Lager, eigenes Bett und
+     die Kartenmarke mit Entfernung. Norden ist oben auf der Karte (-z), Grad im Uhrzeigersinn. */
+  compassEntries(pos, yaw, targets) {
+    const heading = ((-yaw * 180 / Math.PI) % 360 + 360) % 360;
+    const at = bearing => ((bearing - heading + 540) % 360) - 180;          // -180 … 180, 0 = geradeaus
+    const out = [["N", 0], ["NO", 45], ["O", 90], ["SO", 135], ["S", 180], ["SW", 225], ["W", 270], ["NW", 315]]
+      .map(([label, bearing]) => ({ label, off: at(bearing), kind: "dir" }));
+    for (const t of targets) {
+      const dist = Math.hypot(t.x - pos.x, t.z - pos.z);
+      if (dist < 6) continue;
+      out.push({ label: t.label + " " + Math.round(dist) + " m", off: at(Math.atan2(t.x - pos.x, pos.z - t.z) * 180 / Math.PI), kind: t.kind });
+    }
+    return out.filter(e => Math.abs(e.off) <= 65);
+  },
+
+  updateCompass() {
+    const bar = document.getElementById("compass");
+    if (!bar || !SurvivalSys.enabled()) return;
+    const targets = [];
+    const camp = World.safeZones[0];
+    if (camp) targets.push({ x: camp.x, z: camp.z, label: "⛺", kind: "camp" });
+    const bed = SurvivalSys.bedOf(SurvivalSys._localId());
+    if (bed) targets.push({ x: bed.x, z: bed.z, label: "🛏", kind: "bed" });
+    if (typeof MapUI !== "undefined" && MapUI.waypoint) targets.push({ x: MapUI.waypoint.x, z: MapUI.waypoint.z, label: "◆", kind: "mark" });
+    const list = this.compassEntries(Player.pos, Game.state.yaw, targets);
+    const sig = list.map(e => e.label + Math.round(e.off)).join();
+    if (sig === this._compassSig) return;
+    this._compassSig = sig;
+    while (bar.firstChild) bar.removeChild(bar.firstChild);
+    for (const e of list) {
+      const el = document.createElement("span");
+      el.className = e.kind; el.textContent = e.label;
+      el.style.left = (50 + e.off / 65 * 48) + "%";
+      bar.appendChild(el);
+    }
+  },
+
   updateWeaponHud() {
     if (!this.el.weaponName) return;   // noch nicht initialisiert
     this.updateHotbar();

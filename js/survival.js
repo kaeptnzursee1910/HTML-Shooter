@@ -1258,6 +1258,7 @@ const SurvivalSys = {
     panel.style.display = this.enabled() ? "block" : "none";
     if (document.body && document.body.classList) document.body.classList.toggle("survival", this.enabled());
     UISys.updateHotbar();
+    UISys.updateCompass();
     const stance = document.getElementById("stance");
     if (stance) stance.textContent = "Haltung: " + (Player.prone ? "liegend · fast unsichtbar" : Player.crouching ? "geduckt · leise" : "aufrecht");
     if (!this.enabled()) return;
