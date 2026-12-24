@@ -289,7 +289,19 @@ Object.assign(SurvivalSys, {
   },
 
   /* ---------- Wild ---------- */
+  /* Motorenlärm lockt Infizierte an: je schneller, desto weiter */
+  engineNoise(dt) {
+    this._engineT = (this._engineT || 0) - dt;
+    if (this._engineT > 0) return;
+    this._engineT = 1.5;
+    for (const v of VehicleSys.vehicles) {
+      const speed = Math.abs(v.speed || 0);
+      if (v.driverId && !v.disabled && speed > 1.5) EnemySys.hear({ x: v.x, z: v.z }, Math.min(70, 25 + speed * 2));
+    }
+  },
+
   updateLife(dt) {
+    this.engineNoise(dt);
     for (const s of this.structures) if (s.type === "plot" && s.plantedAt && this.plotRipe(s) !== s.ripeLook) this._growLook(s);
     if (NetSys.active && NetSys.matchMode !== "coop") return;
     if (World.raining) for (const s of this.structures) if (s.type === "collector") s.plantedAt -= dt * 3000;   // Regen: viermal so schnell voll

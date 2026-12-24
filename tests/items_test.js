@@ -351,4 +351,14 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   check(me.inventory.water === 1 && !me.inventory.riverWater, "am Feuer abgekocht");
   W.nearWater = was;
 }
+{ /* Motorenlärm: wer fährt, lockt Infizierte in der Nähe an; parken ist still */
+  const near = G.EnemySys.spawn("infected", { x: 3030, z: 3000 }, 7001), far = G.EnemySys.spawn("infected", { x: 3200, z: 3000 }, 7002);
+  const car = { x: 3000, z: 3000, speed: 15, driverId: null, disabled: false };
+  G.VehicleSys.vehicles.push(car);
+  near.alerted = far.alerted = false; S._engineT = 0; S.engineNoise(.1);
+  const parked = near.alerted;
+  car.driverId = "local"; S._engineT = 0; S.engineNoise(.1);
+  check(!parked && near.alerted && !far.alerted, "Motorenlärm lockt Nahe an, Ferne nicht");
+  G.VehicleSys.vehicles.pop();
+}
 done("ITEMS");
