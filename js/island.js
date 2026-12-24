@@ -268,7 +268,7 @@ const ISLAND = {
       built.push(pts);
       for (let it = 0; it < 1500; it++) for (let i = 1; i < pts.length - 1; i++)
         if (!pts[i].fixed) pts[i].h = (pts[i - 1].h + pts[i].h + pts[i + 1].h) / 3;
-      return { w: road.w, pts };
+      return { w: road.w, dirt: road.dirt, pts };
     });
     return this._lines;
   },
@@ -458,6 +458,7 @@ Object.assign(World, {
     this._grid = ISLAND;                       // ab jetzt kommt die Höhe aus dem Raster
     ISLAND.grid();
     this.places = ISLAND.PLACES;
+    ISLAND.chart();                            // Geländekarte gleich mitbauen, nicht erst im ersten Bild
     const M_ = this.MAT, box = (mat, w, h, d, x, y, z, opts) => this.addBox(scene, mat, w, h, d, x, y, z, opts);
     const solid = { collide: true, blocker: true, shootTarget: true };
     /* Gebäude bekommen ihren Typ: er bestimmt, was darin liegt */

@@ -229,7 +229,12 @@ const UISys = {
     ctx.fillRect(0, 0, S, S);
 
     const chart = World.places.length ? ISLAND.chart() : null;
-    if (chart) { const h = ISLAND.SIZE / 2; ctx.drawImage(chart, px(-h), pz(-h), 2 * h * scale, 2 * h * scale); }
+    if (chart) {                               // nur den sichtbaren Ausschnitt: die ganze Karte zu skalieren ist teuer
+      const k = chart.width / ISLAND.SIZE, side = viewMeters * k;
+      const sx = Util.clamp((playerPos.x + ISLAND.SIZE / 2) * k - side / 2, 0, chart.width - side);
+      const sz = Util.clamp((playerPos.z + ISLAND.SIZE / 2) * k - side / 2, 0, chart.width - side);
+      ctx.drawImage(chart, sx, sz, side, side, px(sx / k - ISLAND.SIZE / 2), pz(sz / k - ISLAND.SIZE / 2), S, S);
+    }
 
     // Straßen (mit Namen der Straße, auf der man steht)
     ctx.strokeStyle = "#3a414d";

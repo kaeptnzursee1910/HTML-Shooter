@@ -184,6 +184,8 @@ const SurvivalSys = {
 
   /* Stände von der 1600-m-Insel: jede Basis als Ganzes mit ihrem Ort verschieben und neu aufsetzen */
   _moveToLargeIsland(state) {
+    /* Beute und Rohstoffplätze liegen auf der neuen Insel anders: der alte Stand davon gilt nicht mehr */
+    delete state.activeLoot; delete state.lootRespawn; delete state.lootLeft; state.depleted = [];
     const open = (Array.isArray(state.structures) ? state.structures : []).filter(r => r && [r.x, r.y, r.z].every(Number.isFinite));
     const snap = v => Math.round(v / GRID) * GRID;
     while (open.length) {
@@ -193,8 +195,11 @@ const SurvivalSys = {
       }
       const anchor = base.slice().sort((a, b) => a.y - b.y)[0];
       const [dx, dz] = ISLAND.shiftFormer(anchor.x, anchor.z).map(snap);
-      const dy = World.heightAt(anchor.x + dx, anchor.z + dz) - anchor.y;
-      for (const r of base) { r.x += dx; r.z += dz; r.y += dy; }
+      /* Basen in einem Ort ziehen mit ihm um; nur die aus dem freien Gelände brauchen eine neue freie Stelle */
+      const atPlace = Object.values(ISLAND.FORMER).some(p => Math.hypot(anchor.x - p[0], anchor.z - p[1]) < 120);
+      const [ex, ez] = atPlace ? [dx, dz] : this._freeBaseSpot(base, dx, dz);
+      const dy = World.heightAt(anchor.x + ex, anchor.z + ez) - anchor.y;
+      for (const r of base) { r.x += ex; r.z += ez; r.y += dy; }
     }
     for (const bag of Array.isArray(state.bags) ? state.bags : []) {
       if (!bag || !Number.isFinite(bag.x) || !Number.isFinite(bag.z)) continue;
@@ -209,6 +214,23 @@ const SurvivalSys = {
       t.x += dx; t.z += dz;
       if (Number.isFinite(t.y)) t.y = World.heightAt(t.x, t.z);
     }
+  },
+
+  /* Die Basis darf nicht in Häusern, auf Straßen, Bauplätzen oder im Meer landen: nächste freie Stelle */
+  _freeBaseSpot(base, dx, dz) {
+    const free = (ox, oz) => base.every(r => {
+      const x = r.x + ox, z = r.z + oz;
+      return Math.max(Math.abs(x), Math.abs(z)) < World.HALF - 8 && World.heightAt(x, z) > ISLAND.SEA + 1.2 && !ISLAND.placeAt(x, z)
+        && !World._roadsNear(x, z).some(q => World._distToSeg(x, z, q.x1, q.z1, q.x2, q.z2) < q.w / 2 + 3)
+        && !World.colliders.some(c => x > c.minX - 2 && x < c.maxX + 2 && z > c.minZ - 2 && z < c.maxZ + 2);
+    });
+    for (let ring = 0; ring <= 60; ring++)
+      for (let k = 0, n = Math.max(1, ring * 8); k < n; k++) {
+        const a = k / n * Math.PI * 2;
+        const ox = dx + Math.round(Math.cos(a) * ring * 8 / GRID) * GRID, oz = dz + Math.round(Math.sin(a) * ring * 8 / GRID) * GRID;
+        if (free(ox, oz)) return [ox, oz];
+      }
+    return [dx, dz];
   },
 
   /* Ältere Stände: Bauten auf das neue Gelände setzen – jede zusammenhängende Basis als Ganzes */

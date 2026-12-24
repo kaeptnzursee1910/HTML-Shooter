@@ -167,9 +167,15 @@ const old = JSON.parse(G.localStorageGet(key));
 delete old.island;
 const proto = old.state.structures[0];
 old.state.structures = [Object.assign({}, proto, { x: -220, z: 100, y: 0 })];          // früher in Birkfeld
+old.state.activeLoot = old.state.activeLoot.slice(0, 100);      // der alte Stand kennt nur wenige Fundstellen
+old.state.structures.push(Object.assign({}, proto, { id: "s-old2", x: 180, z: 260, y: 0 }));   // läge jetzt in der Innenstadt
 G.localStorageSet(key, JSON.stringify(old));
 load(99); load(4711);
-const moved = S.structures[0];
+const moved = S.structures.slice().sort((a, b) => a.x - b.x)[0], far = S.structures.slice().sort((a, b) => b.x - a.x)[0];
+check(S.loot.every(l => l.active), "alte Stände: die Beute der neuen Insel ist vollständig da");
+check(S.structures.length === 2 && !G.ISLAND.placeAt(far.x, far.z)
+  && !World.colliders.some(c => c.minY === undefined && far.x > c.minX && far.x < c.maxX && far.z > c.minZ && far.z < c.maxZ),
+  "Basis landet nicht in der Innenstadt " + [far.x, far.z]);
 check(moved && Math.hypot(moved.x + 440, moved.z - 180) < 5 && Math.abs(moved.y - h(moved.x, moved.z)) < .01,
   "alte Basis zieht mit Birkfeld um " + (moved && [moved.x, moved.z].join("/")));
 /* Stadt und Dschungel: eigene Abschnitte mit Inhalt */

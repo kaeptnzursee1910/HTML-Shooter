@@ -2550,6 +2550,7 @@ const World = {
       scene.updateMatrixWorld(true);
       // Statische Deko/Gebäude zu wenigen Meshes verschmelzen (Draw-Calls)
       this._batchStatic(this.root);
+      if (this.places.length) this._indexBlockers();
       scene.updateMatrixWorld(true);
     });
   },
@@ -2636,11 +2637,19 @@ const World = {
     }
     /* Große Karte: die verdeckten Einzelteile aus der Szene nehmen (Speicher, und three.js rechnet sie sonst
        in jedem Bild mit). Für Treffer und Sichtlinien bleiben sie in ihren Listen – mit fester Weltlage. */
-    if (this._grid) for (const L of groups.values()) for (const o of L) {
-      if (o.visible || !o.parent || o.children.length) continue;
-      o.matrixWorld.decompose(o.position, o.quaternion, o.scale);
-      o.parent.remove(o);
-      o.updateMatrixWorld(true);
+    if (this._grid) {
+      const parents = new Set();
+      for (const L of groups.values()) for (const o of L) {
+        if (o.visible || !o.parent || o.children.length) continue;
+        o.matrixWorld.decompose(o.position, o.quaternion, o.scale);
+        parents.add(o.parent);
+        o.userData.detached = true;
+      }
+      /* je Elternteil in einem Durchgang: parent.remove() einzeln wäre bei 50 000 Teilen quadratisch */
+      for (const p of parents) {
+        p.children = p.children.filter(o => { if (!o.userData.detached) return true; o.parent = null; return false; });
+      }
+      for (const L of groups.values()) for (const o of L) if (o.userData.detached) o.updateMatrixWorld(true);
     }
     this._batchStats = { merged, created };
   },
@@ -2670,7 +2679,7 @@ const World = {
     this.traders.length = 0;
     this.openWorldWater.length = 0; this.openWorldBridges.length = 0; this.lighthouses.length = 0;
     this._openWorldZones = null;
-    this._grid = null; this.places = [];
+    this._grid = null; this.places = []; this._blockerIndex = null; this._indexedBlockers = null;
     this._helipads.length = 0; this.stiltHuts.length = 0;
     this.furniture.length = 0; this._roads.length = 0; this.treeSpots.length = 0; this.waterRects = [];
     this._clutterQueue.length = 0; this._grades.length = 0;
@@ -4037,29 +4046,33 @@ const World = {
     return false;
   },
 
-  /* Große Karte mit zehntausenden Hindernissen: nur die aus den Feldern entlang der Sichtlinie prüfen */
-  _blockersAlong(from, to) {
-    const C = 40, key = (i, j) => i * 1000 + j;
-    if (this._blockerIndexOf !== this.blockers || this._blockerIndexLength !== this.blockers.length) {
-      this._blockerIndexOf = this.blockers; this._blockerIndexLength = this.blockers.length;
-      const index = this._blockerIndex = new Map(), box = new THREE.Box3();
-      for (const b of this.blockers) {
-        b.updateWorldMatrix(true, false);
-        box.setFromObject(b);
-        for (let i = Math.floor(box.min.x / C); i <= Math.floor(box.max.x / C); i++)
-          for (let j = Math.floor(box.min.z / C); j <= Math.floor(box.max.z / C); j++) {
-            const k = key(i, j); if (!index.has(k)) index.set(k, []); index.get(k).push(b);
-          }
-      }
+  /* Große Karte mit zehntausenden Hindernissen: beim Laden nach 40-m-Feldern sortieren. Was danach
+     dazukommt (Bauten), steht hinten in der Liste und wird einfach mitgeprüft. */
+  _indexBlockers() {
+    const C = 40, index = this._blockerIndex = new Map(), box = new THREE.Box3();
+    for (const b of this.blockers) {
+      b.updateWorldMatrix(true, false);
+      box.setFromObject(b);
+      for (let i = Math.floor(box.min.x / C); i <= Math.floor(box.max.x / C); i++)
+        for (let j = Math.floor(box.min.z / C); j <= Math.floor(box.max.z / C); j++) {
+          const k = i * 1000 + j; if (!index.has(k)) index.set(k, []); index.get(k).push(b);
+        }
     }
-    const found = new Set(), steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 8) || 1;
+    this._indexedBlockers = new Set(this.blockers);
+    this._staticBlockers = this.blockers.length;
+  },
+  _blockersAlong(from, to) {
+    if (!this._blockerIndex) this._indexBlockers();
+    const C = 40, found = new Set(), steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 8) || 1;
     let last = null;
     for (let n = 0; n <= steps; n++) {
       const i = Math.floor((from.x + (to.x - from.x) * n / steps) / C), j = Math.floor((from.z + (to.z - from.z) * n / steps) / C);
-      if (key(i, j) === last) continue;
-      last = key(i, j);
+      if (i * 1000 + j === last) continue;
+      last = i * 1000 + j;
       for (const b of this._blockerIndex.get(last) || []) found.add(b);
     }
+    /* Neues: alles hinter den Kartenteilen (abgerissene Bauten verschieben die Grenze nach vorn) */
+    for (let k = this.blockers.length - 1; k >= 0 && !this._indexedBlockers.has(this.blockers[k]); k--) found.add(this.blockers[k]);
     return [...found];
   },
 

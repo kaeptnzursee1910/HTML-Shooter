@@ -735,8 +735,10 @@ const NetSys = {
     for (const id of Object.keys(this._actors)) if (!this._actors[id].disconnectedAt) this._respawnActor(id, this._actors[id]);
   },
 
-  /* Das Laden einer Karte blockiert das Gerät: Zeitgrenzen danach neu beginnen */
+  /* Das Laden einer Karte blockiert das Gerät: Zeitgrenzen danach neu beginnen. Die große Insel
+     beschäftigt langsame Geräte auch danach noch (erste Bilder), deshalb dort eine Minute Schonfrist. */
   afterLoad() {
+    this._graceUntil = World.places.length ? Date.now() + 60000 : 0;
     this._lastPongAt = this._lastHostMessageAt = Date.now();
     for (const id in this._lastSeenAt) this._lastSeenAt[id] = Date.now();
   },
@@ -770,7 +772,7 @@ const NetSys = {
         this._inputTimer -= step;
         this._sendInput();
       }
-      if (Date.now() - Math.max(this._lastPongAt, this._lastHostMessageAt) > 12000) {
+      if (Date.now() - Math.max(this._lastPongAt, this._lastHostMessageAt) > (Date.now() < this._graceUntil ? 60000 : 12000)) {
         if (this.connected) {
           this.connected = false;
           this._lostHost("Host nicht erreichbar. „Erneut verbinden“ oder zurück.");
@@ -789,7 +791,7 @@ const NetSys = {
       const now = Date.now();
       for (const guest of this._guests.slice()) {
         /* frisch beigetreten lädt der Gast noch die große Insel (auf langsamen Geräten lange) */
-        const limit = World.places.length && now - (guest.joinedAt || 0) < 60000 ? 45000 : 15000;
+        const limit = World.places.length && now - (guest.joinedAt || 0) < 120000 ? 90000 : 15000;
         if (!guest.pid || now - (this._lastSeenAt[guest.pid] || now) <= limit) continue;
         this._setStatus(this.nameOf(guest.pid) + " reagiert nicht – Verbindung wird bereinigt.");
         try { guest.dc.close(); } catch (e) {}
