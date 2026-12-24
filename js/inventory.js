@@ -62,6 +62,7 @@ Object.assign(SurvivalSys, {
     after.token -= price;
     if (!this.canCarry(after, kind, amount, state)) return "!Kein Platz im Inventar";
     state.inventory.token -= price;
+    if (!(state.inventory[kind] > 0) && state.quality) delete state.quality[kind];     // Neuware
     this.give(state, kind, amount);
     return "Gekauft: " + ITEM_DEFS[kind].name + " x" + amount;
   },
@@ -80,8 +81,60 @@ Object.assign(SurvivalSys, {
   /* Anteil, um den Kleidung den Schaden senkt */
   armorOf(state) {
     let a = 0;
-    if (state && state.equip) for (const slot in EQUIP_SLOTS) a += (ITEM_DEFS[state.equip[slot]] || {}).armor || 0;
+    if (state && state.equip) for (const slot in EQUIP_SLOTS) {
+      const kind = state.equip[slot];
+      a += ((ITEM_DEFS[kind] || {}).armor || 0) * this.qualityOf(state, kind) / 100;
+    }
     return Math.min(.6, a);
+  },
+
+  /* ---------- Zustand in Prozent: Waffen, Werkzeug, Schutzkleidung ---------- */
+  wears(kind) {
+    const d = ITEM_DEFS[kind];
+    return !!d && (!!d.weapon || d.armor > 0 || kind === "fishingRod");
+  },
+  qualityOf(state, kind) {
+    const q = state && state.quality && state.quality[kind];
+    return Number.isFinite(q) ? q : 100;
+  },
+  /* Fundstücke sind gebraucht: je Fundstelle fest zwischen 30 und 100 % */
+  lootQuality(item) {
+    if (!this.wears(item.kind)) return 100;
+    let h = World.generationSeed % 9973;
+    for (let i = 0; i < item.id.length; i++) h = (h * 31 + item.id.charCodeAt(i)) % 9973;
+    h = Math.imul(h ^ (h << 7), 0x45d9f3b); h ^= h >>> 13;              // Nachbarstellen sollen sich unterscheiden
+    return 30 + (h >>> 0) % 71;
+  },
+  wear(state, kind, amount) {
+    if (!state || !this.wears(kind)) return;
+    state.quality = state.quality || {};
+    state.quality[kind] = Math.max(0, this.qualityOf(state, kind) - amount);
+  },
+  /* ein Schuss oder Hieb (beim Host bzw. allein) */
+  wearWeapon(id, wid) {
+    const def = WEAPON_DEFS[wid];
+    if (!this.enabled() || !def) return;
+    const kind = Object.keys(ITEM_DEFS).find(k => ITEM_DEFS[k].weapon === wid);
+    if (kind) this.wear(this._ensurePlayer(id), kind, def.melee ? .4 : def.pellets > 1 || def.rate > .5 ? .35 : .12);
+  },
+  /* eingesteckter Treffer nutzt die angelegte Schutzkleidung ab */
+  wearArmor(state, damage) {
+    if (!this.enabled() || !state || !state.equip) return;
+    for (const slot in EQUIP_SLOTS) if (state.equip[slot]) this.wear(state, state.equip[slot], Math.min(5, damage * .12));
+  },
+  repairCost(kind) {
+    const d = ITEM_DEFS[kind];
+    return d.cat === "gear" ? { cloth: 2 } : kind === "fishingRod" || kind === "w_bow" ? { wood: 2 } : { scrap: d.weight > 2 ? 2 : 1 };
+  },
+  repairItem(state, kind) {
+    if (!this.wears(kind) || !(state.inventory[kind] > 0 || Object.values(state.equip).includes(kind))) return "!Das hast du nicht";
+    if (this.qualityOf(state, kind) >= 100) return "!Ist in bestem Zustand";
+    const cost = this.repairCost(kind);
+    if (Object.keys(cost).some(k => !(state.inventory[k] >= cost[k]))) return "!Zum Reparieren fehlt: "
+      + Object.keys(cost).map(k => cost[k] + " " + ITEM_DEFS[k].name).join(", ");
+    for (const k in cost) state.inventory[k] -= cost[k];
+    delete state.quality[kind];
+    return ITEM_DEFS[kind].name + " repariert";
   },
 
   nearBench(pos) { return !!this._nearestStructure(pos, "bench"); },
@@ -90,6 +143,7 @@ Object.assign(SurvivalSys, {
   /* „verb:ziel“ – use, equip, unequip, drop, craft, consume */
   itemAction(id, verb, arg) {
     const state = this._ensurePlayer(id), pos = this._positionFor(id);
+    if (verb === "repair") return this.repairItem(state, arg);
     if (!pos) return "";
     if (verb === "harvest") return this.harvest(id, arg);
     if (verb === "build") return this.buildPiece(id, arg);
@@ -107,7 +161,7 @@ Object.assign(SurvivalSys, {
       for (const k in r.gives) if (!this.canCarry(after, k, r.gives[k], state)) return "!Kein Platz im Inventar";
       for (const k in r.needs) state.inventory[k] -= r.needs[k];
       let name = "";
-      for (const k in r.gives) { this.give(state, k, r.gives[k]); name = ITEM_DEFS[k].name + " x" + r.gives[k]; }
+      for (const k in r.gives) { if (!(state.inventory[k] > 0) && state.quality) delete state.quality[k]; this.give(state, k, r.gives[k]); name = ITEM_DEFS[k].name + " x" + r.gives[k]; }
       this.addXp(state, 5);
       return "Hergestellt: " + name;
     }
@@ -269,11 +323,14 @@ Object.assign(SurvivalSys, {
     const base = WEAPON_DEFS[wid];
     if (!base || !this.enabled()) return base;
     const mods = this.modsOf(id, wid);
-    if (!mods.length) return base;
+    const kind = Object.keys(ITEM_DEFS).find(k => ITEM_DEFS[k].weapon === wid);
+    const q = this.qualityOf(this.players[id], kind);
+    if (!mods.length && q >= 50) return base;
     const def = Object.assign({}, base);
     if (mods.includes("sight")) { def.spread = base.spread * .7; def.aimFov = 55; }
     if (mods.includes("suppressor")) { def.dmg = Math.round(base.dmg * .92); def.quiet = true; }
     if (mods.includes("extMag")) def.mag = Math.ceil(base.mag * 1.5);
+    if (q < 50) def.dmg = Math.max(1, Math.round(def.dmg * (.5 + q / 100)));       // unter 50 % lässt die Waffe nach
     return def;
   },
   attach(id, item, wid) {
@@ -472,6 +529,10 @@ const InvUI = {
     parent.appendChild(row);
   },
 
+  _quality(state, kind) {
+    return SurvivalSys.wears(kind) ? " · " + Math.ceil(SurvivalSys.qualityOf(state, kind)) + " %" : "";
+  },
+
   render() {
     if (!this.open) return;
     const state = SurvivalSys.localState();
@@ -490,7 +551,7 @@ const InvUI = {
       + Math.round(SurvivalSys.armorOf(state) * 100) + " % · Erfahrung " + (state.xp || 0);
     for (const slot in EQUIP_SLOTS) {
       const item = ITEM_DEFS[state.equip[slot]];
-      this._row(eq, EQUIP_SLOTS[slot] + ": " + (item ? item.name : "–"), item ? [["Ablegen", "unequip:" + slot]] : []);
+      this._row(eq, EQUIP_SLOTS[slot] + ": " + (item ? item.name + this._quality(state, state.equip[slot]) : "–"), item ? [["Ablegen", "unequip:" + slot]] : []);
     }
     for (const skill in SKILLS) {
       const level = SurvivalSys.skill(state, skill), cost = SurvivalSys.skillCost(level);
@@ -513,7 +574,13 @@ const InvUI = {
       if (chest) buttons.push(["→ Kiste", "chestPut:" + kind + ":" + this.moveAmount]);
       if (car) buttons.push(["→ Auto", "vehiclePut:" + kind + ":" + this.moveAmount]);
       buttons.push(["Ablegen", "drop:" + kind]);
-      this._row(inv, d.name + " × " + n + (ATTACHMENTS[kind] ? " — " + ATTACHMENTS[kind].label : ""), buttons);
+      const q = this._quality(state, kind);
+      if (q && SurvivalSys.qualityOf(state, kind) < 100) {
+        const cost = SurvivalSys.repairCost(kind);
+        buttons.push(["Reparieren (" + Object.keys(cost).map(k => cost[k] + " " + ITEM_DEFS[k].name).join(", ") + ")", "repair:" + kind,
+          Object.keys(cost).some(k => !(state.inventory[k] >= cost[k]))]);
+      }
+      this._row(inv, d.name + q + " × " + n + (ATTACHMENTS[kind] ? " — " + ATTACHMENTS[kind].label : ""), buttons);
     }
     if (!inv.firstChild) this._row(inv, "Nichts dabei", []);
     for (const s of SurvivalSys.dismantleTargets(Player.pos).slice(0, 4)) {

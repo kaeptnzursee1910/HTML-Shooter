@@ -49,7 +49,11 @@ const Player = {
   damage(amount, fromPos, raw) {
     // Im Multiplayer schützt das Pausenmenü nicht (sonst unverwundbar per Esc)
     if (Game.state.dead || (!Game.state.playing && Game.state.mode !== "mp")) return;
-    if (!raw && typeof SurvivalSys !== "undefined" && SurvivalSys.enabled()) amount *= 1 - SurvivalSys.armorOf(SurvivalSys.localState());
+    if (!raw && typeof SurvivalSys !== "undefined" && SurvivalSys.enabled()) {
+      const wearer = SurvivalSys.localState(), hit = amount;
+      amount *= 1 - SurvivalSys.armorOf(wearer);
+      if (!NetSys.active || NetSys.isHost) SurvivalSys.wearArmor(wearer, hit);
+    }
     amount = Math.round(amount);
     this.hp -= amount;
     AudioSys.hurt();

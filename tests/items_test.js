@@ -251,4 +251,23 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   }
   check(ok && forms.size === 7, "Beute als eigene, geteilte Modelle am Boden");
 }
+{ /* Zustand: Fundstücke gebraucht, Gebrauch nutzt ab, schwach unter 50 %, reparierbar, Neuware 100 % */
+  const id = S._localId(), me = S.localState();
+  me.inventory.w_rifle = 1; me.inventory.vest = 1; me.equip.body = "vest"; me.quality = {};
+  const found = [1, 2, 3, 4, 5].map(n => S.lootQuality({ id: "b-" + n, kind: "w_rifle" }));
+  check(found.every(q => q >= 30 && q <= 100) && new Set(found).size > 1 && S.lootQuality({ id: "b-1", kind: "water" }) === 100, "Fundwaffen gebraucht (" + found + "), Wasser nicht");
+  const full = S.weaponDef(id, "rifle").dmg, shield = S.armorOf(me);
+  for (let i = 0; i < 100; i++) S.wearWeapon(id, "rifle");
+  check(Math.abs(S.qualityOf(me, "w_rifle") - 88) < .01 && S.weaponDef(id, "rifle").dmg === full, "100 Schuss: 88 %, noch voll wirksam");
+  me.quality.w_rifle = 20; me.quality.vest = 50;
+  check(S.weaponDef(id, "rifle").dmg < full && Math.abs(S.armorOf(me) - shield / 2) < .001, "abgenutzt: weniger Schaden und Schutz");
+  S.wearArmor(me, 30);
+  check(S.qualityOf(me, "vest") < 50, "Treffer nutzen die Weste ab");
+  me.inventory.scrap = 0;
+  check(!S.handleAction(id, "repair:w_rifle") && me.quality.w_rifle === 20, "ohne Material keine Reparatur");
+  me.inventory.scrap = 2;
+  check(S.handleAction(id, "repair:w_rifle") && S.qualityOf(me, "w_rifle") === 100 && me.inventory.scrap === 0, "Reparatur mit Metallteilen");
+  const copy = S._sanitizePlayer(JSON.parse(JSON.stringify(S.networkState().players[id])));
+  check(copy.quality.vest === me.quality.vest && S._sanitizePlayer(Object.assign({}, me, { quality: { vest: 900, water: 3 } })).quality.vest === 100, "Zustand übersteht Speichern und Netz");
+}
 done("ITEMS");

@@ -16,7 +16,7 @@ const NET_MAX_ENTITIES = 14;                // Spieler + Bots im Rundenmodus
 const NET_REWIND_MAX = 250;                 // Lag-Kompensation: höchstens so weit zurück (ms)
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
-const NET_PROTOCOL_VERSION = 25;
+const NET_PROTOCOL_VERSION = 26;
 const NET_WORLD_VERSION = 1;
 const NET_SIM_HZ = 60;
 const NET_SNAPSHOT_HZ = 60;               // Positionen (unzuverlässiger Kanal)
@@ -1180,6 +1180,7 @@ const NetSys = {
     const direction = new THREE.Vector3(...shot.direction).normalize();
     const def = SurvivalSys.weaponDef(attacker, shot.wid);
     if (direction.lengthSq() < .5 || this._frozen()) return;
+    if (SurvivalSys.enabled()) SurvivalSys.wearWeapon(attacker, shot.wid);
     if (attacker === this.peerId) this._protectUntil = 0;
     else if (this._actors[attacker]) this._actors[attacker].protectUntil = 0;
 
@@ -1556,7 +1557,11 @@ const NetSys = {
     if (!this.isHost) return;
     const actor = this._actors[id];
     if (!actor || actor.hp <= 0 || !Number.isFinite(amount) || amount <= 0) return;
-    if (!raw && SurvivalSys.enabled()) amount *= 1 - SurvivalSys.armorOf(SurvivalSys._ensurePlayer(id));
+    if (!raw && SurvivalSys.enabled()) {
+      const wearer = SurvivalSys._ensurePlayer(id), hit = amount;
+      amount *= 1 - SurvivalSys.armorOf(wearer);
+      SurvivalSys.wearArmor(wearer, hit);
+    }
     actor.hp = Math.max(0, actor.hp - Math.round(amount));
     const survival = SurvivalSys.players[id];
     if (survival) survival.hp = actor.hp;

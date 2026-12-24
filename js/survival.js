@@ -71,7 +71,7 @@ const SurvivalSys = {
       inventory: { wood: 0, scrap: 0, cloth: 0, berries: 0, water: 0, herbs: 0, cannedFood: 0, fuelCan: 0 },
       quest: null,
       equip: { head: null, body: null, legs: null, backpack: null },
-      bleeding: false, brokenLeg: false, infection: 0, xp: 0, filter: 0, mods: {}, mission: 0,
+      bleeding: false, brokenLeg: false, infection: 0, xp: 0, filter: 0, mods: {}, mission: 0, quality: {},
       damageTimer: 1,
     };
   },
@@ -269,7 +269,7 @@ const SurvivalSys = {
       const local = this.localState();
       const savedPlayer = Object.assign({}, local, {
         inventory: Object.assign({}, local.inventory),
-        equip: Object.assign({}, local.equip), skills: Object.assign({}, local.skills),
+        equip: Object.assign({}, local.equip), skills: Object.assign({}, local.skills), quality: Object.assign({}, local.quality),
         quest: local.quest && Object.assign({}, local.quest),
         hp: local.hp > 0 ? local.hp : 100,
       });
@@ -377,7 +377,7 @@ const SurvivalSys = {
     const move = typeof action === "string" && /^(chest|vehicle)(Put|Take):([a-zA-Z_0-9]{1,24}):(one|stack|all)$/.exec(action);
     if (move) return this.transfer(id, move[1], move[2] === "Put", move[3], move[4]);
     const mod = typeof action === "string" && /^(attach|detach):(sight|suppressor|extMag|muzzle|mag):([a-z]{1,12})$/.exec(action);
-    const item = mod || (typeof action === "string" && /^(use|equip|unequip|drop|craft|harvest|build|skill|buy|sell):([a-zA-Z_0-9]{1,24})$/.exec(action));
+    const item = mod || (typeof action === "string" && /^(use|equip|unequip|drop|craft|harvest|build|skill|buy|sell|repair):([a-zA-Z_0-9]{1,24})$/.exec(action));
     if (item) {
       const msg = mod ? this[mod[1]](id, mod[2], mod[3]) : this.itemAction(id, item[1], item[2]);
       if (!msg) return false;
@@ -445,6 +445,11 @@ const SurvivalSys = {
         if (n <= 0) {
           this._notify(id, "Inventar voll");
           return false;
+        }
+        /* das erste Stück bringt seinen Zustand mit; sonst zählt das bessere */
+        if (this.wears(nearest.kind)) {
+          const found = this.lootQuality(nearest), had = state.inventory[nearest.kind] > 0;
+          (state.quality = state.quality || {})[nearest.kind] = had ? Math.max(found, this.qualityOf(state, nearest.kind)) : found;
         }
         state.inventory[nearest.kind] += n;
         message = nearest.source + ": " + SURVIVAL_ITEMS[nearest.kind] + " +" + n;
@@ -1093,7 +1098,7 @@ const SurvivalSys = {
       players[id] = { hunger: p.hunger, thirst: p.thirst, stamina: p.stamina, hp: p.hp,
         inventory: Object.assign({}, p.inventory), quest: p.quest && Object.assign({}, p.quest),
         equip: Object.assign({}, p.equip), died: !!p.died, skills: Object.assign({}, p.skills), bleeding: p.bleeding, brokenLeg: p.brokenLeg, infection: p.infection, xp: p.xp, orders: p.orders || 0, filter: p.filter || 0,
-        mods: JSON.parse(JSON.stringify(p.mods || {})), mission: p.mission || 0 };
+        mods: JSON.parse(JSON.stringify(p.mods || {})), mission: p.mission || 0, quality: Object.assign({}, p.quality) };
     }
     return {
       players,
@@ -1139,6 +1144,9 @@ const SurvivalSys = {
         const a = ATTACHMENTS[item];
         if (p.mods && p.mods[wid] && p.mods[wid][a.slot] === item && a.guns.includes(wid)) (next.mods[wid] || (next.mods[wid] = {}))[a.slot] = item;
       }
+    }
+    for (const kind of Object.keys(ITEM_DEFS)) {
+      if (p.quality && Number.isFinite(p.quality[kind]) && this.wears(kind)) next.quality[kind] = Util.clamp(p.quality[kind], 0, 100);
     }
     next.mission = Util.clamp(Math.floor(+p.mission || 0), 0, MISSIONS.length);
     if (p.quest) next.quest = { index: ORDERS[p.quest.index] ? p.quest.index : 0 };   // alte Stände: Heilkräuter
@@ -1290,7 +1298,7 @@ const SurvivalSys = {
       const gate = this._nearestStructure(Player.pos, "gate");
       /* unter dem Fadenkreuz: was hier liegt oder was man hier tun kann – sonst nichts */
       const hint = nearest
-        ? "F: " + SURVIVAL_ITEMS[nearest.kind] + (nearest.amount > 1 ? " ×" + nearest.amount : "") + " · " + nearest.source
+        ? "F: " + SURVIVAL_ITEMS[nearest.kind] + (this.wears(nearest.kind) ? " " + this.lootQuality(nearest) + " %" : "") + (nearest.amount > 1 ? " ×" + nearest.amount : "") + " · " + nearest.source
         : storage ? "O: einlagern · P: entnehmen · Kistenlager "
           + this.storageSlots(storage) + "/" + SURVIVAL_STRUCTURE_DEFS.storage.slots + " Stapel"
           : gate ? "K: Tor öffnen/schließen"

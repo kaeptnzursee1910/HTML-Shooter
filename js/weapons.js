@@ -740,7 +740,7 @@ const WeaponSys = {
     // MP-Modus: Schuss an alle Peers melden (Empfänger validieren per Hitscan)
     if (typeof NetSys !== "undefined" && NetSys.active) {
       NetSys.notifyShot(this.current, this.camera.position.clone(), aimed.clone(), sp, factor);
-    }
+    } else if (this.survival()) SurvivalSys.wearWeapon(SurvivalSys._localId(), this.current);   // im Netz bucht es der Host
 
     this._kick(def);
     // Hülse: bei Pumpgun und Scharfschützengewehr erst beim Durchladen
@@ -779,6 +779,8 @@ const WeaponSys = {
     }
     if (this.survival() && !enemy) SurvivalSys.swingHarvest(this.current, cam.position, dir, def.range);
     if (NetSys.active) NetSys.notifyShot(this.current, cam.position.clone(), dir);
+    else if (this.survival()) SurvivalSys.wearWeapon(SurvivalSys._localId(), this.current);
+    UISys.updateWeaponHud();
     return true;
   },
 
@@ -1102,7 +1104,12 @@ const WeaponSys = {
   },
 
   ammoInfo() {
-    const def = this.def();
+    let def = this.def();
+    if (this.survival()) {                        // gebrauchte Waffen nennen ihren Zustand
+      const kind = Object.keys(ITEM_DEFS).find(k => ITEM_DEFS[k].weapon === this.current);
+      const q = kind ? SurvivalSys.qualityOf(SurvivalSys.localState(), kind) : 100;
+      if (q < 100) def = Object.assign({}, def, { name: def.name + " · " + Math.ceil(q) + " %" });
+    }
     if (def.melee) return { name: def.name, ammo: "–", mag: 0, reserve: "", reloading: false };
     if (this.survival()) return { name: def.name, ammo: this.ammo[this.current], mag: def.mag,
       reserve: Math.max(0, this.ammoStock(this.current) - this.ammo[this.current]), reloading: this.reloading };
