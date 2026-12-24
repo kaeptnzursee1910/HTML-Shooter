@@ -326,7 +326,12 @@ const Main = {
     for (const id of Object.keys(World.MAPS)) {
       const btn = document.getElementById("btnMap_" + id);
       if (!btn) continue;
-      btn.addEventListener("click", () => this.selectMap(id));
+      btn.addEventListener("click", () => {
+        const note = document.getElementById("loading");
+        if (!World.MAPS[id].tiles || !note) { this.selectMap(id); return; }
+        note.style.display = "flex";                       // erst zeichnen lassen, dann blockierend bauen
+        setTimeout(() => { try { this.selectMap(id); } finally { note.style.display = "none"; } }, 60);
+      });
     }
 
     document.getElementById("btnStart").addEventListener("click", () => this.startGame());

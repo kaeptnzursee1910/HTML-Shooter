@@ -337,7 +337,7 @@ src += `
   check(NetSys._iceServers().some(s => String(s.urls).startsWith("turn:")), "ICE-Liste enthält einen TURN-Rückfall");
   NetSys.latency = 0;
   NetSys._onGameMsg({ t: "pong", from: "testpeer", to: NetSys.peerId,
-    ts: Date.now() - 42, v: 22 });
+    ts: Date.now() - 42, v: 23 });
   check(NetSys.latency >= 35 && NetSys.latency <= 60,
         "Ping/Pong misst Latenz (" + NetSys.latency + " ms)");
 
@@ -352,7 +352,7 @@ src += `
         "manualAccept meldet sich bei ungültigem Code (kein Crash)");
   NetSys.isHost = false;
   NetSys._onCfg({ from: "testhost", map: "stadt", mode: "tdm",
-    seed: World.generationSeed, pv: 22, wv: 1, rules: 1, simHz: 60 });
+    seed: World.generationSeed, pv: 23, wv: 1, rules: 1, simHz: 60 });
   check(NetSys.matchMode === "tdm" && NetSys.hostId === "testhost",
         "Gast übernimmt Teammodus und Host-Kennung aus der Host-Konfiguration");
   NetSys.matchMode = "ffa"; NetSys.hostId = null;
@@ -438,7 +438,8 @@ src += `
     const map = World.MAPS[id];
     check((World.buildings.length > 0 || World.stiltHuts.length > 0) && World.colliders.length > 50,
           "Map '" + id + "' hat Strukturen + Kollider (" + World.buildings.length + " Gebäude, " + World.stiltHuts.length + " Hütten, " + World.colliders.length + ")");
-    check(World.colliders.length < 9000, "Map '" + id + "' bleibt performant (" + World.colliders.length + " Kollider)");
+    // die große Insel (3200 m) hat mehr Hindernisse; im Browser gemessen: resolve() unter 0,1 ms
+    check(World.colliders.length < (map.places ? 14000 : 9000), "Map '" + id + "' bleibt performant (" + World.colliders.length + " Kollider)");
     check(Math.abs(World.heightAt(map.spawn.x, map.spawn.z)) < .01,
           "Spawn von '" + id + "' ist flach");
     check(World.pickupSpots.length >= 8, "Pickups auf '" + id + "' verteilt (" + World.pickupSpots.length + ")");

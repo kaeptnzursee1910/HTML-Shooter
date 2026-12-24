@@ -101,8 +101,8 @@ const MapUI = {
       c.fillStyle = "rgba(184,216,32,.2)"; c.strokeStyle = this.COLORS.zone; c.lineWidth = 2;
       c.beginPath(); c.arc(px(zone.x), pz(zone.z), zone.r * k, 0, Math.PI * 2); c.fill(); c.stroke();
     }
-    c.font = "bold " + Math.round(S / 36) + "px sans-serif";
-    for (const p of World.places) text(p.name, px(p.x), pz(p.z) + (p.label || S / 24), "#fff");
+    c.font = "bold " + Math.round(S / (World.places.length > 20 ? 56 : 36)) + "px sans-serif";
+    for (const p of World.places) if (!p.minor) text(p.name, px(p.x), pz(p.z) + (p.label || S / 24), "#fff");
     c.font = "bold " + Math.round(S / 42) + "px sans-serif";
     const labelled = {};
     for (const m of this.markers()) {
@@ -114,7 +114,7 @@ const MapUI = {
       c.fill(); c.stroke();
       /* gleichartige Zeichen dicht beieinander nur einmal beschriften */
       const cell = m.label + "|" + Math.round(x / (S / 8)) + "|" + Math.round(y / (S / 8));
-      if (!labelled[cell]) { labelled[cell] = true; text(m.label, x, y - size - 4, color); }
+      if (!labelled[cell] && !(m.kind === "car" && World.places.length > 20)) { labelled[cell] = true; text(m.label, x, y - size - 4, color); }   // viele Autos: Namen verdecken sonst die Orte
     }
     const yaw = Game.state.yaw;
     c.save();

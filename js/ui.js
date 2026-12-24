@@ -235,12 +235,13 @@ const UISys = {
     ctx.strokeStyle = "#3a414d";
     let street = "";
     World._roads.forEach((r, i) => {
+      if (Math.abs(r.x1 - playerPos.x) > viewMeters || Math.abs(r.z1 - playerPos.z) > viewMeters) { if (!this.onRoad(r, playerPos)) return; }
       ctx.lineWidth = Math.max(2, r.w * scale);
       ctx.beginPath(); ctx.moveTo(px(r.x1), pz(r.z1)); ctx.lineTo(px(r.x2), pz(r.z2)); ctx.stroke();
       if (!street && this.onRoad(r, playerPos)) street = STREET_NAMES[i % STREET_NAMES.length];
     });
     if (World.places.length) {                       // Inselkarte: Name des Ortes statt Straßennamen
-      const place = World.places.find(p => Math.hypot(playerPos.x - p.x, playerPos.z - p.z) <= p.r);
+      const place = World.places.find(p => !p.minor && Math.hypot(playerPos.x - p.x, playerPos.z - p.z) <= p.r);
       street = place ? place.name : "";
     }
     if (street !== this._street) {

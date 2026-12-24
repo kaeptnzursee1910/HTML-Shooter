@@ -1458,6 +1458,22 @@ const World = {
   // Wasserfläche (Teich, Reisfeld, Frostsee) – nur Deko, ohne Kollision
   waterRects: [],
   /* Wasser in Reichweite (zum Angeln) */
+  /* Große Karte mit tausenden Straßenstücken: nach 48-m-Feldern sortiert (neu, sobald welche dazukommen) */
+  _roadsNear(x, z) {
+    const C = 48;
+    if (this._roadIndexOf !== this._roads || this._roadIndexLength !== this._roads.length) {
+      this._roadIndexOf = this._roads; this._roadIndexLength = this._roads.length;
+      const index = this._roadIndex = new Map();
+      for (const r of this._roads) {
+        for (let i = Math.floor((Math.min(r.x1, r.x2) - 12) / C); i <= Math.floor((Math.max(r.x1, r.x2) + 12) / C); i++)
+          for (let j = Math.floor((Math.min(r.z1, r.z2) - 12) / C); j <= Math.floor((Math.max(r.z1, r.z2) + 12) / C); j++) {
+            const k = i * 1000 + j; if (!index.has(k)) index.set(k, []); index.get(k).push(r);
+          }
+      }
+    }
+    return this._roadIndex.get(Math.floor(x / C) * 1000 + Math.floor(z / C)) || [];
+  },
+
   nearWater(x, z, range) {
     if (this._grid) {                               // Meer: Boden unter dem Spiegel in Reichweite
       for (const d of [0, range / 2, range]) for (let a = 0; a < (d ? 12 : 1); a++)
@@ -2013,6 +2029,17 @@ const World = {
     return geo;
   },
 
+  /* Große Karte: Büschel nach 160-m-Feldern getrennt, damit nur die im Blick gezeichnet werden */
+  _cullByField(mesh, pts) {
+    const box = new THREE.Box3(), v = new THREE.Vector3();
+    for (const [x, z] of pts) box.expandByPoint(v.set(x, this.heightAt(x, z), z));
+    const geo = mesh.geometry.clone();
+    geo.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
+    geo.boundingSphere.radius += 2;
+    mesh.geometry = geo;
+    mesh.frustumCulled = true;                  // three.js schaltet das bei Instanzen sonst ab
+  },
+
   _placeClutter(scene, opts) {
     opts = opts || {};
     const type = opts.type || "tuft";
@@ -2034,6 +2061,18 @@ const World = {
         if (this._scatterOk(px, pz, .6)) pts.push([px, pz]);
       }
     }
+    if (!this._grid) return this._clutterMesh(scene, opts, pts, type);
+    const fields = new Map();
+    for (const p of pts) {
+      const k = Math.floor(p[0] / 160) * 1000 + Math.floor(p[1] / 160);
+      if (!fields.has(k)) fields.set(k, []);
+      fields.get(k).push(p);
+    }
+    for (const list of fields.values()) this._clutterMesh(scene, opts, list, type);
+    return null;
+  },
+
+  _clutterMesh(scene, opts, pts, type) {
     if (!pts.length) return null;
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     const im = new THREE.InstancedMesh(this._clutterGeo(type), mat, pts.length);
@@ -2057,6 +2096,7 @@ const World = {
     if (im.instanceColor) im.instanceColor.needsUpdate = true;
     im.castShadow = false;
     im.receiveShadow = true;
+    if (this._grid) this._cullByField(im, pts);
     scene.add(im);
 
     // Blumen: farbige Blüten auf den Stängeln (zweites InstancedMesh)
@@ -2076,6 +2116,7 @@ const World = {
       }
       heads.instanceMatrix.needsUpdate = true;
       if (heads.instanceColor) heads.instanceColor.needsUpdate = true;
+      if (this._grid) this._cullByField(heads, pts);
       scene.add(heads);
     }
     return im;
@@ -2097,7 +2138,7 @@ const World = {
       if (x > e.minX - margin && x < e.maxX + margin && z > e.minZ - margin && z < e.maxZ + margin) return false;
     }
     // Straßen freihalten
-    for (const r of this._roads) {
+    for (const r of this._grid ? this._roadsNear(x, z) : this._roads) {
       if (this._distToSeg(x, z, r.x1, r.z1, r.x2, r.z2) < r.w / 2 + margin) return false;
     }
     return true;
@@ -2592,6 +2633,14 @@ const World = {
       mesh.userData.batched = true;
       root.add(mesh);
       created++;
+    }
+    /* Große Karte: die verdeckten Einzelteile aus der Szene nehmen (Speicher, und three.js rechnet sie sonst
+       in jedem Bild mit). Für Treffer und Sichtlinien bleiben sie in ihren Listen – mit fester Weltlage. */
+    if (this._grid) for (const L of groups.values()) for (const o of L) {
+      if (o.visible || !o.parent || o.children.length) continue;
+      o.matrixWorld.decompose(o.position, o.quaternion, o.scale);
+      o.parent.remove(o);
+      o.updateMatrixWorld(true);
     }
     this._batchStats = { merged, created };
   },
@@ -3530,7 +3579,8 @@ const World = {
       const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mats[(i + Math.floor(Math.random() * 3)) % 3]);
       crown.scale.set(Util.rand(.9, 1.2), Util.rand(.5, .7), Util.rand(.9, 1.2));
       crown.position.set(x + Util.rand(-1.6, 1.6) * s, H + h - .4 + i * .7, z + Util.rand(-1.6, 1.6) * s);
-      crown.castShadow = true; scene.add(crown); this.blockers.push(crown);
+      crown.castShadow = true; scene.add(crown);
+      if (!this._grid) this.blockers.push(crown);       // auf der großen Insel zählen nur die Stämme (Tempo)
     }
     for (let i = 0; i < 4; i++) {                       // Lianen
       const a = Math.random() * Math.PI * 2, d = Util.rand(1.2, 2.6) * s;
@@ -3987,6 +4037,32 @@ const World = {
     return false;
   },
 
+  /* Große Karte mit zehntausenden Hindernissen: nur die aus den Feldern entlang der Sichtlinie prüfen */
+  _blockersAlong(from, to) {
+    const C = 40, key = (i, j) => i * 1000 + j;
+    if (this._blockerIndexOf !== this.blockers || this._blockerIndexLength !== this.blockers.length) {
+      this._blockerIndexOf = this.blockers; this._blockerIndexLength = this.blockers.length;
+      const index = this._blockerIndex = new Map(), box = new THREE.Box3();
+      for (const b of this.blockers) {
+        b.updateWorldMatrix(true, false);
+        box.setFromObject(b);
+        for (let i = Math.floor(box.min.x / C); i <= Math.floor(box.max.x / C); i++)
+          for (let j = Math.floor(box.min.z / C); j <= Math.floor(box.max.z / C); j++) {
+            const k = key(i, j); if (!index.has(k)) index.set(k, []); index.get(k).push(b);
+          }
+      }
+    }
+    const found = new Set(), steps = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 8) || 1;
+    let last = null;
+    for (let n = 0; n <= steps; n++) {
+      const i = Math.floor((from.x + (to.x - from.x) * n / steps) / C), j = Math.floor((from.z + (to.z - from.z) * n / steps) / C);
+      if (key(i, j) === last) continue;
+      last = key(i, j);
+      for (const b of this._blockerIndex.get(last) || []) found.add(b);
+    }
+    return [...found];
+  },
+
   losBlocked(from, to, ignoreSmoke) {
     if (!ignoreSmoke && this.smokes.length && this.smokeBlocks(from, to)) return true;
     // Gelände (Hügel/Berge) blockt Sichtlinien
@@ -3998,7 +4074,7 @@ const World = {
     dir.normalize();
     this._losRay.set(from, dir);
     this._losRay.far = dist - .2;
-    const hits = this._losRay.intersectObjects(this.blockers, false);
+    const hits = this._losRay.intersectObjects(this.places.length ? this._blockersAlong(from, to) : this.blockers, false);
     return hits.length > 0;
   },
 

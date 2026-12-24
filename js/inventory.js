@@ -343,7 +343,7 @@ Object.assign(SurvivalSys, {
     let seed = (World.generationSeed % 2147483646) + 1;
     const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
     const half = World.HALF - 30;
-    const want = World.places.length ? 320 : Math.min(90, Math.round(half / 4));   // Insel: vierfache Fläche, gleiche Dichte
+    const want = World.places.length ? 1100 : Math.min(90, Math.round(half / 4));   // Insel: vierfache Fläche, gleiche Dichte
     for (let tries = 0, made = 0; tries < want * 12 && made < want; tries++) {
       const x = (rand() * 2 - 1) * half, z = (rand() * 2 - 1) * half, y = World.heightAt(x, z);
       const blocked = World.colliders.some(o => x > o.minX - 2 && x < o.maxX + 2 && z > o.minZ - 2 && z < o.maxZ + 2)

@@ -9,13 +9,13 @@ const state = () => JSON.stringify([World.colliders.map(c => [c.minX, c.minZ, c.
 const first = state();
 load(99); const other = state(); load(4711);
 check(state() === first && other !== first, "gleicher Seed gleiche Welt, anderer Seed anderer Bewuchs");
-check(S.enabled() && World.HALF === 800 && VehicleSys.vehicles.length >= 6, "Survival mit Fahrzeugen");
+check(S.enabled() && World.HALF === 1600 && VehicleSys.vehicles.length >= 6, "Survival mit Fahrzeugen");
 
 const ISL = World.places.length && World.places;
 const sea = -1.6, wade = -2.6, h = (x, z) => World.heightAt(x, z);
 const spawn = World.MAPS.island.spawn;
 check(h(spawn.x, spawn.z) > -.2 && World.inSafeZone(spawn.x, spawn.z), "Start an Land im sicheren Lager");
-check(h(790, 790) < -5 && h(0, -790) < -5 && h(-790, 0) < -5, "rundum Meer");
+check(h(1590, 1590) < -5 && h(0, -1590) < -5 && h(-1590, 0) < -5, "rundum Meer");
 
 /* Sichtbares Netz und Höhenfunktion stimmen überein (auch zwischen den Eckpunkten) */
 const ground = World.ground;
@@ -23,7 +23,7 @@ ground.updateMatrixWorld(true);
 const ray = new THREE.Raycaster();
 let worst = 0;
 for (let i = 0; i < 40; i++) {
-  const x = -600 + (i * 197.3) % 1200, z = -600 + (i * 161.7) % 1200;
+  const x = -1200 + (i * 397.3) % 2400, z = -1200 + (i * 321.7) % 2400;
   ray.set(new THREE.Vector3(x, 200, z), new THREE.Vector3(0, -1, 0));
   const hit = ray.intersectObject(ground, true)[0];
   worst = Math.max(worst, hit ? Math.abs(hit.point.y - h(x, z)) : 99);
@@ -39,15 +39,30 @@ for (const b of World.buildings) {
     if (World._roads.some(r => World._distToSeg(x, z, r.x1, r.z1, r.x2, r.z2) < r.w / 2)) bad.push("Straße " + b.cx + "/" + b.cz);
   }
 }
-check(World.buildings.length >= 54 && !bad.length, World.buildings.length + " Gebäude eben und neben der Straße " + [...new Set(bad)].slice(0, 6));
+check(World.buildings.length >= 115 && !bad.length, World.buildings.length + " Gebäude eben und neben der Straße " + [...new Set(bad)].slice(0, 6));
 
-/* Was man sieht, steht auch dort, wo man anstößt: jede Wand-Kollision hat ein Mesh */
+/* Was man sieht, steht auch dort, wo man anstößt: an jedem Gebäude liegen gezeichnete Eckpunkte */
 World.root.updateMatrixWorld(true);
-const boxes = [];
-World.root.traverse(o => { if (o.isMesh && !o.userData.batched && o !== ground && o.parent !== ground) boxes.push(new THREE.Box3().setFromObject(o)); });
+const CELL = 16, drawn = new Map(), v = new THREE.Vector3();
+World.root.traverse(o => {
+  if (!o.isMesh || !o.visible || o === ground || o.parent === ground || o.isInstancedMesh) return;
+  const P = o.geometry.attributes.position;
+  for (let i = 0; i < P.count; i++) {
+    v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+    if (v.y < .5 || v.y > 30) continue;                       // Gelände und Straßen zählen nicht
+    const k = Math.floor(v.x / CELL) * 1000 + Math.floor(v.z / CELL);
+    if (!drawn.has(k)) drawn.set(k, []);
+    drawn.get(k).push(v.x, v.z);
+  }
+});
 const unseen = World.buildings.filter(b => {
-  const walls = boxes.filter(q => q.min.x > b.cx - b.w / 2 - 1.5 && q.max.x < b.cx + b.w / 2 + 1.5 && q.min.z > b.cz - b.d / 2 - 1.5 && q.max.z < b.cz + b.d / 2 + 1.5);
-  return walls.length < 6;
+  let n = 0;
+  for (let i = Math.floor((b.cx - b.w / 2 - 1) / CELL); i <= Math.floor((b.cx + b.w / 2 + 1) / CELL); i++)
+    for (let j = Math.floor((b.cz - b.d / 2 - 1) / CELL); j <= Math.floor((b.cz + b.d / 2 + 1) / CELL); j++) {
+      const L = drawn.get(i * 1000 + j) || [];
+      for (let q = 0; q < L.length; q += 2) if (Math.abs(L[q] - b.cx) < b.w / 2 + .5 && Math.abs(L[q + 1] - b.cz) < b.d / 2 + .5) n++;
+    }
+  return n < 100;
 });
 check(!unseen.length, "Gebäude werden an ihrer Stelle gezeichnet " + unseen.slice(0, 5).map(b => Math.round(b.cx) + "/" + Math.round(b.cz)));
 
@@ -64,22 +79,22 @@ check(steep < .6 && !wet, "Straßen befahrbar (Steigung " + steep.toFixed(2) + "
 check(!blocked.length, "Straßen frei " + blocked.slice(0, 6));
 
 /* Zu Fuß vom Start: alle Orte und alle Beute */
-const cell = 1, N = 1600, seen = new Uint8Array(N * N);
+const cell = 1, N = 3200, seen = new Uint8Array(N * N);
 const solid = new Map();
 for (const c of World.colliders) {
-  for (let i = Math.floor((c.minX - .4 + 800) / cell); i <= (c.maxX + .4 + 800) / cell; i++)
-    for (let j = Math.floor((c.minZ - .4 + 800) / cell); j <= (c.maxZ + .4 + 800) / cell; j++) {
+  for (let i = Math.floor((c.minX - .4 + 1600) / cell); i <= (c.maxX + .4 + 1600) / cell; i++)
+    for (let j = Math.floor((c.minZ - .4 + 1600) / cell); j <= (c.maxZ + .4 + 1600) / cell; j++) {
       const k = j * N + i; if (!solid.has(k)) solid.set(k, []); solid.get(k).push(c);
     }
 }
-const pos = i => -800 + (i + .5) * cell;
+const pos = i => -1600 + (i + .5) * cell;
 const free = (i, j) => {
   const x = pos(i), z = pos(j), y = h(x, z);
   if (y < wade) return false;
   return !(solid.get(j * N + i) || []).some(c => x > c.minX - .3 && x < c.maxX + .3 && z > c.minZ - .3 && z < c.maxZ + .3
     && (c.maxY === undefined || c.maxY > y + .6) && (c.minY === undefined || c.minY < y + 1.6));
 };
-const start = [Math.floor(spawn.x + 800), Math.floor(spawn.z + 800)], queue = [start];
+const start = [Math.floor(spawn.x + 1600), Math.floor(spawn.z + 1600)], queue = [start];
 seen[start[1] * N + start[0]] = 1;
 while (queue.length) {
   const [i, j] = queue.pop();
@@ -91,12 +106,12 @@ while (queue.length) {
   }
 }
 const near = (x, z, r) => {
-  for (let i = Math.floor(x + 800 - r); i <= x + 800 + r; i++) for (let j = Math.floor(z + 800 - r); j <= z + 800 + r; j++)
+  for (let i = Math.floor(x + 1600 - r); i <= x + 1600 + r; i++) for (let j = Math.floor(z + 1600 - r); j <= z + 1600 + r; j++)
     if (seen[j * N + i] && Math.hypot(pos(i) - x, pos(j) - z) <= r) return true;
   return false;
 };
 const unreached = World.places.filter(p => !near(p.x, p.z, 8)).map(p => p.name);
-check(World.places.length >= 17 && !unreached.length, "alle Orte zu Fuß erreichbar " + unreached);
+check(World.places.length >= 90 && !unreached.length, "alle Orte zu Fuß erreichbar " + unreached);
 const house = S.loot.filter(l => l.building);
 const lost = house.filter(l => !near(l.x, l.z, 1.8));
 check(house.length >= 50 && !lost.length, house.length + " Beutestücke erreichbar " + lost.slice(0, 4).map(l => Math.round(l.x) + "/" + Math.round(l.z)));
@@ -114,25 +129,25 @@ const supplies = S.loot.filter(l => !l.building);
 const empty = World.places.filter(p => p.id !== "camp" && !supplies.some(l => Math.hypot(l.x - p.x, l.z - p.z) <= p.r + 6));
 check(!empty.length, supplies.length + " Außenfunde, jeder Ort hat welche " + empty.map(p => p.name));
 check(supplies.every(l => near(l.x, l.z, 1.8)), "Außenfunde erreichbar " + supplies.filter(l => !near(l.x, l.z, 1.8)).map(l => Math.round(l.x) + "/" + Math.round(l.z)));
-check(h(-102, 615) < sea - 1 && h(-110, 616) < sea - 1, "Kutter und Stegende stehen wirklich im Wasser");
+check(h(-216, 1224) < sea - 1 && h(-224, 1225) < sea - 1, "Kutter und Stegende stehen wirklich im Wasser");
 
 /* Wasser */
-check(!World.nearWater(-220, 80, 3.5) && !World.nearWater(0, 0, 3.5), "im Inland kein Wasser");
-check(World.nearWater(-110, 619, 3.5), "am Steg kann man angeln und trinken");
-const p = new THREE.Vector3(770, -6, 20); World.resolve(p, .5);
-check(h(p.x, p.z) >= wade - .05 && p.x < 770, "kein Schwimmen: aus dem tiefen Wasser zurück ans Ufer (" + h(p.x, p.z).toFixed(2) + ")");
-const pier = new THREE.Vector3(-110, -.25, 616); World.resolve(pier, .5);
-check(Math.abs(pier.x + 110) < .01 && Math.abs(pier.z - 616) < .01, "auf dem Steg bleibt man stehen");
+check(!World.nearWater(-440, 160, 3.5) && !World.nearWater(0, 0, 3.5), "im Inland kein Wasser");
+check(World.nearWater(-224, 1227, 3.5), "am Steg kann man angeln und trinken");
+const p = new THREE.Vector3(1540, -6, 40); World.resolve(p, .5);
+check(h(p.x, p.z) >= wade - .05 && p.x < 1540, "kein Schwimmen: aus dem tiefen Wasser zurück ans Ufer (" + h(p.x, p.z).toFixed(2) + ")");
+const pier = new THREE.Vector3(-224, -.25, 1224); World.resolve(pier, .5);
+check(Math.abs(pier.x + 224) < .01 && Math.abs(pier.z - 1224) < .01, "auf dem Steg bleibt man stehen");
 let dry = true;
-for (let i = 0; i < 300; i++) { const q = World.randomSpawnFar(-400 + (i % 20) * 40, -400 + (i % 15) * 56, 45); if (h(q.x, q.z) < sea + .4) dry = false; }
+for (let i = 0; i < 300; i++) { const q = World.randomSpawnFar(-800 + (i % 20) * 80, -800 + (i % 15) * 112, 45); if (h(q.x, q.z) < sea + .4) dry = false; }
 check(dry, "niemand erscheint im Meer");
 S.createNodes();
-check(S.nodes.length > 250 && S.nodes.every(n => h(n.x, n.z) > sea), "keine Vorkommen im Meer");
+check(S.nodes.length > 900 && S.nodes.every(n => h(n.x, n.z) > sea), "keine Vorkommen im Meer");
 
 /* Bauen: an Land ja, im Wasser nein */
 const id = S._localId(), me = S._ensurePlayer(id);
 Object.assign(me.inventory, { wood: 40, scrap: 10 });
-G.Game.state.yaw = 0; Player.pos.set(-110, -.25, 619);
+G.Game.state.yaw = 0; Player.pos.set(-224, -.25, 1227);
 S.handleAction(id, "build:wall");
 check(!S.structures.length, "im Meer wird nicht gebaut");
 /* Bauen an Land, speichern, neu laden: alles steht wieder an seinem Platz */
@@ -146,4 +161,21 @@ const built = mine();
 S._savePersistentState();
 load(99); load(4711);
 check(built && mine() === built, "Gebautes übersteht Speichern und Laden (" + built + ")");
+/* Spielstand der 1600-m-Insel: die Basis zieht mit ihrem Ort um und steht auf dem Boden */
+const key = "htmlshooter_survival_v1_island_" + World.generationSeed;
+const old = JSON.parse(G.localStorageGet(key));
+delete old.island;
+const proto = old.state.structures[0];
+old.state.structures = [Object.assign({}, proto, { x: -220, z: 100, y: 0 })];          // früher in Birkfeld
+G.localStorageSet(key, JSON.stringify(old));
+load(99); load(4711);
+const moved = S.structures[0];
+check(moved && Math.hypot(moved.x + 440, moved.z - 180) < 5 && Math.abs(moved.y - h(moved.x, moved.z)) < .01,
+  "alte Basis zieht mit Birkfeld um " + (moved && [moved.x, moved.z].join("/")));
+/* Stadt und Dschungel: eigene Abschnitte mit Inhalt */
+const town = World.places.find(p => p.id === "downtown"), J = G.ISLAND.JUNGLE;
+check(World.buildings.filter(b => Math.hypot(b.cx - town.x, b.cz - town.z) < 140).length >= 14, "Innenstadt: viele Häuser dicht beieinander");
+const share = (cx, cz, r) => World.treeSpots.length && World.colliders.filter(c => Math.abs((c.minX + c.maxX) / 2 - cx) < r && Math.abs((c.minZ + c.maxZ) / 2 - cz) < r && c.maxX - c.minX < 1.6).length / (r * r);
+check(share(J.x, J.z, 120) > 3 * share(0, 0, 400), "Dschungel ist viel dichter bewachsen als das Umland");
+check(World.places.filter(p => p.minor).length >= 40, "kleine Fundorte abseits der Wege");
 done("ISLAND");

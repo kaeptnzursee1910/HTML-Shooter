@@ -27,7 +27,7 @@ Object.assign(SurvivalSys, {
   createBuildingLoot() {
     let seed = (World.generationSeed % 2147483646) + 7;
     const rand = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-    const list = World.buildings, step = Math.max(1, list.length / MAX_LOOT_BUILDINGS);
+    const list = World.buildings, step = World.places.length ? 1 : Math.max(1, list.length / MAX_LOOT_BUILDINGS);
     const total = BUILDING_TYPES.reduce((a, t) => a + t.share, 0);
     let index = 0;
     for (let f = 0; f < list.length; f += step) {
@@ -58,7 +58,9 @@ Object.assign(SurvivalSys, {
     const spawn = World.MAPS[Game.state.mapId].spawn;
     const calm = [spawn, ...World.traders, ...World.safeZones];
     const room = p => Math.min(...calm.map(c => Math.hypot(p.x - c.x, p.z - c.z)));
-    const own = this.loot.filter(i => i.building === "military");
+    let own = this.loot.filter(i => i.building === "military");
+    const base = World.places.find(p => p.id === "base");            // entworfene Karte: immer die Sperrbasis
+    if (base) own = own.filter(i => Math.hypot(i.x - base.x, i.z - base.z) <= base.r + 6);
     const spot = (own.length ? own : this.loot.filter(i => i.building)).reduce((best, i) => !best || room(i) > room(best) ? i : best, null);
     if (!spot || room(spot) < ZONE_RADIUS + 30) return;
     this.zone = { x: spot.x, z: spot.z, r: ZONE_RADIUS };

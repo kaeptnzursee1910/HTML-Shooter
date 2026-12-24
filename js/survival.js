@@ -168,6 +168,7 @@ const SurvivalSys = {
         // Fahrer aus der alten Sitzung gibt es nicht mehr, das Auto wäre sonst für immer besetzt
         if (Array.isArray(state.vehicles)) state.vehicles = state.vehicles.map(v => v && Object.assign({}, v, { driverId: null, speed: 0 }));
         if (saved.terrain !== 4) this._settleStructures(state.structures, saved.terrain);
+        if (Game.state.mapId === "island" && saved.island !== 2) this._moveToLargeIsland(state);
         this.applyNetworkState(state);
         for (const key of Object.keys(saved.profiles || {}).slice(0, 16)) {
           const p = saved.profiles[key];
@@ -178,6 +179,35 @@ const SurvivalSys = {
       }
     } catch (error) {
       console.warn("Survival-Speicher konnte nicht geladen werden:", error);
+    }
+  },
+
+  /* Stände von der 1600-m-Insel: jede Basis als Ganzes mit ihrem Ort verschieben und neu aufsetzen */
+  _moveToLargeIsland(state) {
+    const open = (Array.isArray(state.structures) ? state.structures : []).filter(r => r && [r.x, r.y, r.z].every(Number.isFinite));
+    const snap = v => Math.round(v / GRID) * GRID;
+    while (open.length) {
+      const base = [open.pop()];
+      for (let i = 0; i < base.length; i++) for (let k = open.length - 1; k >= 0; k--) {
+        if (Math.hypot(open[k].x - base[i].x, open[k].z - base[i].z) <= 12) base.push(open.splice(k, 1)[0]);
+      }
+      const anchor = base.slice().sort((a, b) => a.y - b.y)[0];
+      const [dx, dz] = ISLAND.shiftFormer(anchor.x, anchor.z).map(snap);
+      const dy = World.heightAt(anchor.x + dx, anchor.z + dz) - anchor.y;
+      for (const r of base) { r.x += dx; r.z += dz; r.y += dy; }
+    }
+    for (const bag of Array.isArray(state.bags) ? state.bags : []) {
+      if (!bag || !Number.isFinite(bag.x) || !Number.isFinite(bag.z)) continue;
+      const [dx, dz] = ISLAND.shiftFormer(bag.x, bag.z);
+      bag.x += dx; bag.z += dz;
+      if (Number.isFinite(bag.y)) bag.y = World.heightAt(bag.x, bag.z);
+    }
+    const things = (Array.isArray(state.vehicles) ? state.vehicles : []).concat(Object.values(state.players || {}));
+    for (const t of things) {                        // Autos und Figuren, soweit ein Standort gespeichert ist
+      if (!t || !Number.isFinite(t.x) || !Number.isFinite(t.z)) continue;
+      const [dx, dz] = ISLAND.shiftFormer(t.x, t.z);
+      t.x += dx; t.z += dz;
+      if (Number.isFinite(t.y)) t.y = World.heightAt(t.x, t.z);
     }
   },
 
@@ -223,6 +253,7 @@ const SurvivalSys = {
       state.players = { local: savedPlayer };
       localStorage.setItem(this._storageKey(), JSON.stringify({
         version: 2,
+        island: 2,                         // Inselgröße 3200 m
         terrain: 4,                        // Geländestand mit weichen Grenzen und weichen Pass-Böschungen
         state,
         profiles: this._storeProfiles(),
@@ -247,7 +278,7 @@ const SurvivalSys = {
     let index = 0;
     for (const sourceId of Object.keys(SURVIVAL_SOURCES)) {
       const source = SURVIVAL_SOURCES[sourceId];
-      for (const spot of zones[sourceId].slice(0, designed ? 99 : 8)) {
+      for (const spot of zones[sourceId].slice(0, designed ? Infinity : 8)) {
         const kind = source.items[(index + Math.floor(World.generationSeed % source.items.length)) % source.items.length];
         const amount = 1 + ((index + Math.floor(World.generationSeed / 7)) % 3);
         const group = this._buildLoot(kind);
