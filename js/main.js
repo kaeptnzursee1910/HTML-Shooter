@@ -456,14 +456,16 @@ const Main = {
     }
     Game.state.dead = true;
     Game.state.playing = false;
+    const survived = SurvivalSys.enabled() ? SurvivalSys.survivedText(SurvivalSys.localState()) : "";
     SurvivalSys.onDeath(SurvivalSys._localId(), Player.pos);
     if (InvUI.open) InvUI.close();
     MapUI.close(true);
     document.exitPointerLock();
     const isNew = UISys.submitScore(Game.state.score);
-    UISys.el.finalStats.innerHTML =
-      "Punkte: <b>" + Game.state.score + "</b> &nbsp;·&nbsp; Abschüsse: <b>" + Game.state.kills + "</b> &nbsp;·&nbsp; Zeit: <b>" +
-      document.getElementById("timeValue").textContent + "</b>";
+    UISys.el.finalStats.innerHTML = survived
+      ? "Überlebt: <b>" + survived + "</b> &nbsp;·&nbsp; Abschüsse: <b>" + Game.state.kills + "</b><br>Dein Beutesack liegt dort, wo du gefallen bist."
+      : "Punkte: <b>" + Game.state.score + "</b> &nbsp;·&nbsp; Abschüsse: <b>" + Game.state.kills + "</b> &nbsp;·&nbsp; Zeit: <b>" +
+        document.getElementById("timeValue").textContent + "</b>";
     UISys.el.newRecord.style.display = isNew ? "block" : "none";
     if (isNew) UISys.el.bestScore.textContent = "Bestleistung: " + Game.state.score;
     UISys.showScreen("overlayGameOver");

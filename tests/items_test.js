@@ -361,4 +361,12 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   check(!parked && near.alerted && !far.alerted, "Motorenlärm lockt Nahe an, Ferne nicht");
   G.VehicleSys.vehicles.pop();
 }
+{ /* Überlebenszeit: zählt in Tagen, wird gespeichert, beginnt nach dem Tod neu */
+  const me = S.localState(), id = S._localId();
+  me.alive = 500;
+  check(S.daysAlive(me) === 3 && /3 Tage \(8:20/.test(S.survivedText(me)), "Überlebt: Tag 3");
+  check(S._sanitizePlayer(JSON.parse(JSON.stringify(S.networkState().players[id]))).alive === 500, "Überlebenszeit wird gespeichert");
+  S.onDeath(id, { x: 0, y: 0, z: 0 });
+  check(me.alive === 0 && S.daysAlive(me) === 1, "nach dem Tod wieder Tag 1");
+}
 done("ITEMS");

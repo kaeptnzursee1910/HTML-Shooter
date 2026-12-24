@@ -154,3 +154,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O9 Kompass oben in der Mitte (Survival, am Handy ausgeblendet) mit Richtungen, Händlerlager, eigenem Bett und Kartenmarke samt Entfernung. *Test: items_test; Blick ins Spiel.*
 - [x] O10 Wasser holen an Fluss, Teich und Meer (F; mit Angel geduckt): trübes Wasser stillt Durst, macht aber krank; am Lagerfeuer abgekocht ist es sauber. *Test: items_test, progress_test.*
 - [x] O11 Lärm beim Fahren: ein fahrendes Fahrzeug lockt Infizierte in der Nähe an (je schneller, desto weiter, höchstens 70 m). *Test: items_test.*
+- [x] O12 Überlebenszeit: Anzeige „Tag n“ (ein Spieltag = 4 Minuten), beim Tod steht, wie lange man durchgehalten hat; statt Punkten im Survival. *Test: items_test; Blick ins Spiel.*

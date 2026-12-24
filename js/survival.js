@@ -71,7 +71,7 @@ const SurvivalSys = {
       inventory: { wood: 0, scrap: 0, cloth: 0, berries: 0, water: 0, herbs: 0, cannedFood: 0, fuelCan: 0 },
       quest: null,
       equip: { head: null, body: null, legs: null, backpack: null },
-      bleeding: false, brokenLeg: false, infection: 0, xp: 0, filter: 0, mods: {}, mission: 0, quality: {},
+      bleeding: false, brokenLeg: false, infection: 0, xp: 0, filter: 0, mods: {}, mission: 0, quality: {}, alive: 0,
       damageTimer: 1,
     };
   },
@@ -348,6 +348,13 @@ const SurvivalSys = {
     const peer = NetSys.peers[id];
     if (!peer || performance.now() - peer.lastSeen > 5000) return null;
     return peer.group.position;
+  },
+
+  /* ein Spieltag dauert vier Minuten (wie der Lauf der Sonne) */
+  daysAlive(state) { return 1 + Math.floor((state.alive || 0) / 240); },
+  survivedText(state) {
+    const s = Math.round(state.alive || 0);
+    return this.daysAlive(state) + (this.daysAlive(state) === 1 ? " Tag" : " Tage") + " (" + Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") + " Min.)";
   },
 
   tickStamina(dt, sprinting, moving) {
@@ -1036,6 +1043,7 @@ const SurvivalSys = {
         const peer = NetSys.peers[id];
         this.tickRemoteStamina(state, dt, !!(peer && peer.sprinting), !!(peer && peer.moving));
       }
+      state.alive = (state.alive || 0) + dt;                 // so lange schon am Leben
       state.hunger = Math.max(0, state.hunger - dt * .075);
       state.thirst = Math.max(0, state.thirst - dt * .13);
       if (this.missionFind(id, state, pos)) { this._broadcastState(); this._savePersistentState(); }
@@ -1104,7 +1112,7 @@ const SurvivalSys = {
       players[id] = { hunger: p.hunger, thirst: p.thirst, stamina: p.stamina, hp: p.hp,
         inventory: Object.assign({}, p.inventory), quest: p.quest && Object.assign({}, p.quest),
         equip: Object.assign({}, p.equip), died: !!p.died, skills: Object.assign({}, p.skills), bleeding: p.bleeding, brokenLeg: p.brokenLeg, infection: p.infection, xp: p.xp, orders: p.orders || 0, filter: p.filter || 0,
-        mods: JSON.parse(JSON.stringify(p.mods || {})), mission: p.mission || 0, quality: Object.assign({}, p.quality) };
+        mods: JSON.parse(JSON.stringify(p.mods || {})), mission: p.mission || 0, quality: Object.assign({}, p.quality), alive: Math.round(p.alive || 0) };
     }
     const looks = {};                                   // was alle angelegt haben (auch für die anderen sichtbar)
     for (const id in this.players) looks[id] = Object.assign({}, this.players[id].equip);
@@ -1158,6 +1166,7 @@ const SurvivalSys = {
     for (const kind of Object.keys(ITEM_DEFS)) {
       if (p.quality && Number.isFinite(p.quality[kind]) && this.wears(kind)) next.quality[kind] = Util.clamp(p.quality[kind], 0, 100);
     }
+    next.alive = Number.isFinite(p.alive) ? Util.clamp(p.alive, 0, 1e8) : 0;
     next.mission = Util.clamp(Math.floor(+p.mission || 0), 0, MISSIONS.length);
     if (p.quest) next.quest = { index: ORDERS[p.quest.index] ? p.quest.index : 0 };   // alte Stände: Heilkräuter
     return next;
@@ -1283,7 +1292,7 @@ const SurvivalSys = {
     if (immunity) immunity.style.width = Math.round(Util.clamp(100 - (state.infection || 0), 0, 100)) + "%";
     if (worldCycle) {
       const hour = Math.floor((World.dayTime * 24 + 6) % 24);
-      worldCycle.textContent = (World.nightLevel > .5 ? "Nacht" : "Tag")
+      worldCycle.textContent = "Tag " + this.daysAlive(state) + (World.nightLevel > .5 ? " · Nacht" : "")
         + " · " + String(hour).padStart(2, "0") + ":00 · Bedrohung "
         + Math.round(World.nightLevel * 100) + "%" + (World.raining ? " · 🌧 Regen" : "");
     }

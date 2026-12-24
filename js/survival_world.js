@@ -165,7 +165,7 @@ Object.assign(SurvivalSys, {
     if (pos) this.dropBag(pos.x, pos.z, items);
     for (const k in state.inventory) state.inventory[k] = 0;
     for (const slot in state.equip) state.equip[slot] = null;
-    Object.assign(state, { bleeding: false, brokenLeg: false, infection: 0, hunger: 100, thirst: 100, stamina: 100, filter: 0 });
+    Object.assign(state, { alive: 0, bleeding: false, brokenLeg: false, infection: 0, hunger: 100, thirst: 100, stamina: 100, filter: 0 });
     if (id === this._localId()) state.died = true;
     this._broadcastState();
     this._savePersistentState();
