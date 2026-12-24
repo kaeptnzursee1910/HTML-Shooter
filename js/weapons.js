@@ -107,30 +107,7 @@ const WeaponSys = {
   },
 
   /* ---------- prozedurale Viewmodelle (detailliert, mit gehandschuhten Händen) ---------- */
-  /* Fäuste, Messer und Werkzeuge: aus wenigen Grundkörpern */
-  buildMelee(id) {
-    const g = new THREE.Group();
-    const skin = new THREE.MeshStandardMaterial({ color: 0x3c4038, roughness: .9 });
-    const wood = new THREE.MeshStandardMaterial({ color: 0x7a5534, roughness: .85 });
-    const steel = new THREE.MeshStandardMaterial({ color: 0xaab2ba, roughness: .35, metalness: .7 });
-    const box = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); return b; };
-    box(.075, .085, .1, 0, -.04, -.04, skin);                  // Faust
-    box(.085, .09, .24, .02, -.06, .13, skin).rotation.y = .12; // Unterarm
-    if (id === "fists") { box(.075, .085, .1, -.34, -.06, -.02, skin); box(.085, .09, .24, -.37, -.08, .15, skin); }
-    if (id === "knife") { box(.012, .05, .24, 0, .01, -.2, steel); box(.03, .07, .02, 0, 0, -.08, wood); }
-    if (id === "axe" || id === "pickaxe") {
-      box(.035, .46, .035, 0, .14, -.06, wood);
-      if (id === "axe") box(.03, .12, .16, 0, .34, -.13, steel);
-      else { box(.035, .045, .36, 0, .36, -.06, steel); }
-    }
-    const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0, -.3); g.add(muzzle);
-    g.userData.muzzle = muzzle;
-    g.position.set(.25, -.205, -.5);
-    return g;
-  },
-
   buildModel(id) {
-    if (WEAPON_DEFS[id].melee) return this.buildMelee(id);
     const g = new THREE.Group();
     // Materialien: Waffe + Handschuhe/Unterarme (wie im Referenzbild)
     const gunmetal = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: .35, metalness: .7 });
@@ -173,7 +150,7 @@ const WeaponSys = {
     };
     const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
-    const addHand = (x, y, z, gripY, mirror) => {
+    const addHand = (x, y, z, gripY, mirror, bare) => {      // bare: ohne Waffe davor – Arm direkt ansetzen
       const s = mirror ? -1 : 1;
       const hand = new THREE.Group();
       const grip = gripY !== null;
@@ -238,6 +215,7 @@ const WeaponSys = {
       part(.044, .056, .3, .245, sleeve);                   // Ärmel (weitet sich zum Ellbogen)
       part(.058, .058, .022, .16, sleeve).scale.set(1.04, 1, 1.04);              // aufgekrempelter Saum
       arm.position.set(ax * .55, ay + .0, .16);
+      if (bare) { arm.position.set(s * .05, -.045, .075); arm.rotation.set(Math.PI * .56, 0, mirror ? -.3 : -.34); }
       hand.add(arm);
 
       hand.position.set(x, y, z);
@@ -247,6 +225,37 @@ const WeaponSys = {
 
     let muzzleZ = -.45;
     switch (id) {
+      case "fists":
+        addHand(0, -.05, -.03, -.05, false, true);
+        addHand(-.4, -.07, -.01, -.07, true, true);
+        muzzleZ = -.3;
+        break;
+      case "knife":
+        box(.012, .045, .24, 0, .012, -.19, greyMetal);          // Klinge
+        box(.008, .022, .06, 0, .0, -.33, greyMetal);            // Spitze
+        box(.03, .075, .018, 0, .0, -.065, darkPoly);            // Parierstange
+        box(.028, .1, .032, 0, -.03, -.045, woodMat);            // Griff
+        muzzleZ = -.34;
+        addHand(0, -.04, -.012, -.04, false, true);
+        break;
+      case "axe":
+      case "pickaxe": {
+        const tool = new THREE.Group(), add = m => { g.remove(m); tool.add(m); return m; };
+        add(box(.032, .4, .032, 0, .07, 0, woodMat));            // Stiel
+        add(box(.04, .03, .04, 0, -.135, 0, darkPoly));          // Knauf
+        if (id === "axe") {
+          add(box(.034, .1, .09, 0, .23, -.055, greyMetal));
+          add(box(.014, .15, .05, 0, .23, -.12, greyMetal));     // Schneide
+        } else {
+          add(box(.04, .05, .12, 0, .26, 0, greyMetal));
+          for (const side of [-1, 1]) add(box(.028, .034, .16, 0, .24, side * .13, greyMetal)).rotation.x = side * .28;
+        }
+        tool.position.set(0, 0, -.045); tool.rotation.x = -.45; tool.rotation.z = .12;   // Kopf nach vorn
+        g.add(tool);
+        muzzleZ = -.3;
+        addHand(0, -.04, -.012, -.04, false, true);
+        break;
+      }
       case "pistol":
         box(.062, .075, .34, 0, .045, -.13);                    // Gleitstück
         box(.05, .02, .1, .033, .05, -.02, greyMetal);          // Auswurffenster
@@ -453,7 +462,7 @@ const WeaponSys = {
     g.add(muzzle);
     g.userData.muzzle = muzzle;
     const port = { pistol: [.04, .06, -.02], smg: [.05, .012, -.12], rifle: [.045, .045, -.1], shotgun: [.05, .012, -.06], sniper: [.045, .012, -.1], bow: [0, 0, 0],
-      magnum: [0, 0, 0], dmr: [.042, .02, -.1], lmg: [.055, -.01, -.08] }[id];
+      magnum: [0, 0, 0], dmr: [.042, .02, -.1], lmg: [.055, -.01, -.08] }[id] || [0, 0, 0];
     const eject = new THREE.Object3D(); eject.position.set(...port); g.add(eject); g.userData.eject = eject;
     for (const part of (g.userData.mag || []).concat(g.userData.leftHand || [])) part.userData.base = part.position.clone();
 
@@ -461,6 +470,7 @@ const WeaponSys = {
 
     // Position wie im Referenzbild: unten rechts, leicht nach innen gedreht
     g.position.set(.25, -.205, -.5);
+    if (WEAPON_DEFS[id].melee) g.position.set(.25, -.16, -.66);    // weiter vorn, damit man die Arme sieht
     g.rotation.y = -.07;
     return g;
   },

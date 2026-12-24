@@ -1251,6 +1251,8 @@ const SurvivalSys = {
     if (hunger) hunger.style.width = Math.round(state.hunger) + "%";
     if (thirst) thirst.style.width = Math.round(state.thirst) + "%";
     if (stamina) stamina.style.width = Math.round(state.stamina) + "%";
+    const immunity = document.getElementById("immunityBar");
+    if (immunity) immunity.style.width = Math.round(Util.clamp(100 - (state.infection || 0), 0, 100)) + "%";
     if (worldCycle) {
       const hour = Math.floor((World.dayTime * 24 + 6) % 24);
       worldCycle.textContent = (World.nightLevel > .5 ? "Nacht" : "Tag")
@@ -1265,11 +1267,9 @@ const SurvivalSys = {
     }
     const usage = this.inventoryUsage(state.inventory), max = this.limits(state);
     const ailments = document.getElementById("ailments");
-    if (ailments) ailments.textContent = [this.zoneText(state), state.bleeding && "Blutung", state.brokenLeg && "Beinbruch",
-      state.infection > 0 && "Immunität " + Math.ceil(100 - state.infection) + " %"].filter(Boolean).join(" · ");
-    if (inventory) inventory.textContent = Object.keys(SURVIVAL_ITEMS).filter(kind => state.inventory[kind] > 0)
-      .map(kind => SURVIVAL_ITEMS[kind] + ": " + state.inventory[kind]).concat(
-        usage.slots + "/" + max.slots + " Stapel, " + usage.weight.toFixed(1) + "/" + max.weight + " kg").join("  ·  ");
+    if (ailments) ailments.textContent = [this.zoneText(state), state.bleeding && "🩸 Blutung", state.brokenLeg && "🦴 Beinbruch",
+      state.infection > 0 && "Infiziert"].filter(Boolean).join(" · ");
+    if (inventory) inventory.textContent = "🎒 " + usage.slots + "/" + max.slots + " · " + usage.weight.toFixed(1) + "/" + max.weight + " kg";
     InvUI.render();
     if (lootHint) {
       const pos = Player.pos;
@@ -1283,14 +1283,15 @@ const SurvivalSys = {
       const vehicle = this._nearVehicle(Player.pos);
       const storage = this._nearestStructure(Player.pos, "storage");
       const gate = this._nearestStructure(Player.pos, "gate");
+      /* unter dem Fadenkreuz: was hier liegt oder was man hier tun kann – sonst nichts */
       const hint = nearest
-        ? "F: " + nearest.source + " · " + SURVIVAL_ITEMS[nearest.kind] + " x" + nearest.amount
+        ? "F: " + SURVIVAL_ITEMS[nearest.kind] + (nearest.amount > 1 ? " ×" + nearest.amount : "") + " · " + nearest.source
         : storage ? "O: einlagern · P: entnehmen · Kistenlager "
           + this.storageSlots(storage) + "/" + SURVIVAL_STRUCTURE_DEFS.storage.slots + " Stapel"
           : gate ? "K: Tor öffnen/schließen"
             : vehicle ? "O: einlagern · P: entnehmen · U: tanken · Y: reparieren"
           : this.nearTrader(Player.pos) ? "I: Handeln"
-          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : ({ door: "F: Tür öffnen/schließen", plot: "F: Beet bepflanzen/ernten", collector: "F: Wasser schöpfen", generator: "F: Treibstoff nachfüllen", turret: "F: Sturmgewehrmunition laden", fish: "F: Angeln" })[(this.useTarget(this._localId(), pos) || {}).kind] || "I: Inventar, Crafting & Bauen";
+          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : ({ door: "F: Tür öffnen/schließen", plot: "F: Beet bepflanzen/ernten", collector: "F: Wasser schöpfen", generator: "F: Treibstoff nachfüllen", turret: "F: Sturmgewehrmunition laden", fish: "F: Angeln" })[(this.useTarget(this._localId(), pos) || {}).kind] || "";
       lootHint.textContent = this._touch() ? this._touchHint(hint) : hint;
     }
   },

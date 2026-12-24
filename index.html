@@ -117,22 +117,39 @@
   #healthBar { height: 100%; width: 100%; border-radius: 7px; transition: width .18s ease-out;
     background: linear-gradient(90deg,#37d67a,#8fe388); box-shadow: 0 0 8px rgba(55,214,122,.5); }
 
-  #survivalPanel { left: 20px; bottom: 112px; width: 330px; font-size: 11px; line-height: 1.5; }
-  /* Touch: neben die Minikarte, ohne Tastenhinweise (es gibt keine Tasten) */
+  /* Survival: schmale Balken unten links, Zeit/Ziel oben rechts, Hinweis am Fadenkreuz */
+  #survivalPanel { left: 20px; bottom: 74px; width: 250px; font-size: 10px; line-height: 1.4; padding: 8px 10px; }
+  body.survival #healthPanel { width: 250px; padding: 7px 10px; }
+  body.survival #healthValue { font-size: 16px; }
+  body.survival #healthLabel { font-size: 10px; }
+  body.survival #healthTop { margin-bottom: 3px; }
+  body.survival #healthBarBg { height: 8px; }
+  body.survival #healthBar { background: #d9534f; box-shadow: none; }
+  body.survival #scorePanel, body.survival #minimapLegend { display: none; }
+  #survivalInfo { display: none; right: 20px; top: 20px; max-width: 250px; font-size: 11px; line-height: 1.5; text-align: right; }
+  body.survival #survivalInfo { display: block; }
+  #lootHint { display: none; position: fixed; left: 50%; top: calc(50% + 34px); transform: translateX(-50%); white-space: nowrap;
+    padding: 4px 12px; border-radius: 6px; background: rgba(10,14,20,.62); color: #fff; font-size: 13px; font-weight: 600; pointer-events: none; }
+  body.survival #lootHint:not(:empty) { display: block; }
   body.touch #survivalPanel { left: 122px; top: 8px; bottom: auto; width: 146px; padding: 6px 8px; font-size: 9px; line-height: 1.35; }
-  body.touch #survivalControls { display: none; }
-  @media (max-height: 420px) { body.touch.survival #scorePanel { display: none; } }
-  .needRow { display: grid; grid-template-columns: 58px 1fr; align-items: center; gap: 7px; margin: 3px 0; }
+  body.touch.survival #healthPanel { width: auto; }
+  body.touch #survivalInfo { right: auto; left: 122px; top: 84px; width: 146px; padding: 4px 8px; font-size: 9px; line-height: 1.35; text-align: left; }
+  body.touch #lootHint { top: calc(50% + 24px); font-size: 11px; }
+  @media (max-height: 420px) { body.touch #survivalInfo { display: none; } }
+  .needRow { display: grid; grid-template-columns: 84px 1fr; align-items: center; gap: 7px; margin: 3px 0; }
   .needBarBg { height: 8px; border-radius: 5px; background: rgba(255,255,255,.14); overflow: hidden; }
   .needBar { height: 100%; width: 100%; border-radius: 5px; transition: width .2s ease-out; }
   #hungerBar { background: #d7a24a; }
   #thirstBar { background: #55b9d1; }
   #staminaBar { background: #91c96b; }
-  #survivalInventory { margin-top: 5px; opacity: .9; }
-  #lootHint { margin-top: 5px; color: #ffd889; }
-  #questHint { margin-top: 4px; color: #b6e4a5; }
+  #immunityBar { background: #a78bd8; }
+  body.touch .needRow { grid-template-columns: 70px 1fr; }
+  #ailments { color: #ff9a8a; font-weight: 700; }
+  #questHint { color: #b6e4a5; }
+  #survivalGoal { color: #a8e6a1; }
   #worldCycle { color: #b9c9e8; }
-  #survivalControls { margin-top: 4px; opacity: .7; font-size: 10px; }
+  #survivalControls { margin-top: 6px; opacity: .65; font-size: 11px; text-align: center; }
+  body.touch #survivalControls { display: none; }
 
   /* Munition unten rechts */
   #ammoPanel { right: 20px; bottom: 20px; text-align: right; min-width: 190px; }
@@ -334,17 +351,19 @@
   </div>
 
   <div class="panel" id="survivalPanel" style="display:none">
-    <div class="needRow"><span>HUNGER</span><div class="needBarBg"><div class="needBar" id="hungerBar"></div></div></div>
-    <div class="needRow"><span>DURST</span><div class="needBarBg"><div class="needBar" id="thirstBar"></div></div></div>
-    <div class="needRow"><span>AUSDAUER</span><div class="needBarBg"><div class="needBar" id="staminaBar"></div></div></div>
-    <div id="worldCycle"></div>
-    <div id="questHint"></div>
-    <div id="survivalGoal" style="color:#a8e6a1"></div>
-    <div id="survivalInventory"></div>
-    <div id="ailments" style="color:#ff9a8a"></div>
-    <div id="lootHint"></div>
-    <div id="survivalControls">F Sammeln · G Essen · T Trinken · C Verband · H Umschlag · V Filter · B Wand · M Karte · N Kiste · L Tor · K Tor schalten · J Auftrag<br>O/P: Lager/Fahrzeug ein-/ausräumen · U Tanken · Y Reparieren</div>
+    <div class="needRow"><span>🍗 NAHRUNG</span><div class="needBarBg"><div class="needBar" id="hungerBar"></div></div></div>
+    <div class="needRow"><span>💧 WASSER</span><div class="needBarBg"><div class="needBar" id="thirstBar"></div></div></div>
+    <div class="needRow"><span>🦠 IMMUNITÄT</span><div class="needBarBg"><div class="needBar" id="immunityBar"></div></div></div>
+    <div class="needRow"><span>⚡ AUSDAUER</span><div class="needBarBg"><div class="needBar" id="staminaBar"></div></div></div>
+    <div id="ailments"></div>
   </div>
+  <div class="panel" id="survivalInfo">
+    <div id="worldCycle"></div>
+    <div id="survivalInventory"></div>
+    <div id="questHint"></div>
+    <div id="survivalGoal"></div>
+  </div>
+  <div id="lootHint"></div>
 
   <div class="panel" id="ammoPanel">
     <div id="weaponName">Pistole</div>
@@ -373,6 +392,7 @@
     <div><h3>Ausrüstung</h3><div id="invEquip"></div><h3>Gegenstände</h3><div id="invItems"></div></div>
     <div><h3>Bauen (Z: wiederholen) &amp; Herstellen</h3><div id="invCraft"></div></div>
   </div>
+  <div id="survivalControls">F Sammeln · G Essen · T Trinken · C Verband · H Erste Hilfe · V Filter · B Wand · M Karte · N Kiste · L Tor · K Tor schalten · J Auftrag · O/P Lager und Fahrzeug · U Tanken · Y Reparieren · X Ducken · 0 Lampe</div>
 </div>
 
 <!-- ================= Start ================= -->

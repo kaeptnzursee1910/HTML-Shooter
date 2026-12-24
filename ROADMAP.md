@@ -138,3 +138,15 @@ Eigene Insel mit eigenen Namen und eigenem Grundriss, keine Nachbildung einer fr
 - [x] N8 Richtig große Welt zum Erkunden (Wunsch vom 2026-12-24): 3200 × 3200 m, 33 benannte Orte, rund 60 Fundorte abseits der Wege, Innenstadt Kieselstadt, Dschungel mit Dorf und Tempel. Gemessen im Test-Browser: 360–720 Zeichenaufrufe (Open World 1682), Laden 5–6 s, JavaScript-Speicher rund 300 MB (Open World 100 MB), Koop-Beitritt 25 s. *Test: island_test, smoke_test, WebRTC.* Offen: Handys (Speicher rund 300 MB JavaScript, rund 1,5 GB Browser gesamt, Ladezeit, Bildrate) ungemessen – Absturz auf schwachen Handys ist möglich; viele Orte nutzen dieselben Bausteine; obere Stockwerke der Hochhäuser sind leer. Der Rückschritt beim gedrosselten Gast ist behoben: Der Weltzustand rechnete fünfmal je Sekunde die Lage aller Objekte neu (2-fach gedrosselt: Beitritt 70 s).
 - [x] N9 Karte stückweise nachladen (Wunsch vom 2026-12-24): Gelände und Bewuchs in 201-m-Kacheln, laden ab 430 m, freigeben ab 600 m; der Host baut auch rund um die Mitspieler (gleiche Weite). Gemessen im Test-Browser gegenüber N8: Laden 2 s statt 7 s, JavaScript-Speicher 80–170 MB statt 300 MB, Koop-Beitritt 8 s statt 25 s (5-fach gedrosselt 25 s). *Test: island_test (Nachladen), WebRTC.* Offen: Handys ungemessen; das Höhenraster (ca. 1 s Ladezeit) und die Sammelvorkommen (ca. 0,5 s) entstehen noch für die ganze Karte; in Speicherständen vom Stand N8 kann jetzt ein Baum in der eigenen Basis stehen.
 - [x] N10 Gebäude mit nachladen (Wunsch vom 2026-12-24): Feste Teile werden nach dem Bauen als Bauteillisten je Kachel gehalten und mit ihr wieder zu Objekten; Hindernisse und Beute gelten weiter überall. Gemessen: JavaScript-Speicher nach dem Laden 62 statt 78 MB, Ladezeit unverändert rund 2 s. *Test: island_test (fernes Haus, gleiche Trefferflächen), WebRTC.* Offen: Lampenlichter in Häusern bleiben dauerhaft geladen; einzelne Bauschritte dauern im Test-Browser bis rund 60 ms.
+
+## O – Spielgefühl wie in Unturned (Wunsch vom 2026-12-24: weiterarbeiten bis zum Wochenlimit)
+
+Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und Push.
+
+- [x] O1 Aufgeräumte Anzeige: kompakte Balken unten links (Nahrung, Wasser, Immunität, Ausdauer, Leben), Zeit und Ziel oben rechts, Gegenstandsname am Fadenkreuz, Tastenliste im Inventar; Arcade-Punkte im Survival ausgeblendet. Fäuste, Messer und Werkzeuge mit richtigen Händen und Armen. *Test: alle; Blick ins Spiel am PC und als Handy.*
+- [ ] O2 Beute als erkennbare Modelle (Dose, Flasche, Werkzeug, Waffe, Kleidung) statt Würfeln.
+- [ ] O3 Zustand in Prozent für gefundene Waffen, Werkzeug und Kleidung; Abnutzung und Reparatur.
+- [ ] O4 Haltungen: stehen, ducken, liegen – mit Anzeige und Wirkung auf Lärm.
+- [ ] O5 Schnellleiste mit den getragenen Waffen und Verbrauchsgütern.
+- [ ] O6 Wetter: Regen (füllt Regensammler, dunkler, Geräusch).
+- [ ] O7 Angelegte Kleidung an Mitspielern sichtbar; Infizierte in wechselnder Kleidung mit passender Beute.
