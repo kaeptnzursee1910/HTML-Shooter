@@ -381,4 +381,14 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   z.alerted = false; S.tickLures(1); const early = z.alerted; S.tickLures(1);
   check(!early && z.alerted && Math.abs(z.lastSeen.x - at.x) < .1 && me.inventory.firecracker === 1 && !S.crackers.length, "Knall nach 1,5 s lockt zur Wurfstelle");
 }
+{ /* Infizierte hört man stöhnen; Tiere und Söldner nicht */
+  const A = G.AudioSys, was = A.spatial; let heard = 0;
+  A.spatial = () => heard++;
+  const z = G.EnemySys.spawn("infected", { x: 2000, z: 2000 }, 9001), deer = G.EnemySys.spawn("deer", { x: 2010, z: 2000 }, 9002);
+  z.moving = deer.moving = false; z.groanT = .05; deer.groanT = .05;
+  G.EnemySys.animate(z, .1); G.EnemySys.animate(deer, .1);
+  check(heard === 1 && z.groanT > 4, "Infizierte stöhnen, Tiere nicht");
+  A.spatial = was;
+  A.groan(true);
+}
 done("ITEMS");

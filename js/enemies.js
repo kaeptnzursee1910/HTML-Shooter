@@ -826,6 +826,17 @@ const EnemySys = {
 
     if (e.state === "dying") return;
 
+    /* Infizierte hört man: ruhige alle paar Sekunden, aufgescheuchte öfter (auch bei Gästen) */
+    if (e.def && e.def.melee && !e.def.passive) {
+      if (e.groanT === undefined) e.groanT = Util.rand(1, 8);
+      e.groanT -= dt;
+      if (e.groanT <= 0) {
+        const roused = e.alerted || e.moving;
+        e.groanT = roused ? Util.rand(2, 5) : Util.rand(5, 11);
+        AudioSys.spatial(e.group.position, () => AudioSys.groan(e.typeId === "brute"), 40);
+      }
+    }
+
     const step = Math.floor(ph / Math.PI);                 // ein Schritt je halbem Laufzyklus
     if (e.moving && step !== e.lastStep) { e.lastStep = step; AudioSys.spatial(e.group.position, () => AudioSys.otherStep(), 35); }
 

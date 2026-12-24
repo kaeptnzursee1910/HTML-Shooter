@@ -157,3 +157,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O12 Überlebenszeit: Anzeige „Tag n“ (ein Spieltag = 4 Minuten), beim Tod steht, wie lange man durchgehalten hat; statt Punkten im Survival. *Test: items_test; Blick ins Spiel.*
 - [x] O13 Böller zum Ablenken (1 Stoff + 1 Metallteil = 2): im Inventar werfen, knallt nach 1,5 s 16 m voraus und lockt Infizierte im Umkreis von 45 m dorthin. *Test: items_test.*
 - [x] O14 Holzfällen sichtbar: ein abgeholzter Baum kippt um, ein Stumpf bleibt, das Hindernis verschwindet; später wächst er nach. *Test: island_test.*
+- [x] O15 Infizierte hört man: Stöhnen aus ihrer Richtung (bis 40 m), aufgescheuchte öfter, der Koloss tiefer. *Test: items_test.*

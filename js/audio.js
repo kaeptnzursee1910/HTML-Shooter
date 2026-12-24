@@ -130,6 +130,11 @@ const AudioSys = {
   sporeThrow()    { this._noise(.14, .25, 420, 2); this._tone(210, .16, "sine", .2, 340); },
   sporeFuse()     { this._noise(1.1, .3, 2600, 1.5); this._tone(180, 1.1, "sawtooth", .12, 520); },
   sporeBurst()    { this._noise(.35, .4, 650, .7); this._tone(120, .3, "sine", .25, 50); },
+  /* Stöhnen eines Infizierten; der Koloss klingt tiefer */
+  groan(deep)     {
+    const f = (deep ? 62 : 96) * (.85 + Math.random() * .3);
+    this._tone(f, .7, "sawtooth", deep ? .24 : .16, f * .68); this._noise(.55, .08, deep ? 240 : 420, 3);
+  },
   otherStep()     { this._noise(.07, .35, 500, 1.4); },   // Schritte anderer: lauter, dafür mit Entfernung
   reload()        { this._tone(500, .05, "square", .12); setTimeout(() => this._tone(850, .06, "square", .12), 220); },
   reloadDone()    { this._tone(1100, .05, "square", .1); },
