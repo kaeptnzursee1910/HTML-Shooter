@@ -316,4 +316,15 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   keys.Space = true; step(); step(); const jumped = P.velY > 0; keys.Space = false; step();
   check(!P.prone && !jumped, "Leertaste: aufstehen ohne Sprung");
 }
+{ /* Ego-Arme wie bei den anderen Figuren: Kästen in denselben Farben */
+  const WS = G.WeaponSys, parts = [];
+  WS.models.fists.traverse(o => { if (o.isMesh) parts.push(o); });
+  const arms = WS.armMaterials(), me = S.localState();
+  check(["hand", "forearm", "upperarm"].every(n => parts.some(m => m.name === n)) && parts.length === 6, "Arme aus Hand, Unter- und Oberarm (" + parts.length + ")");
+  me.equip.body = ""; arms.sig = ""; WS.updateArmLook();
+  check(arms.fore.color.getHex() === 0xc99870, "Survival: nackte Unterarme wie die Figuren");
+  me.equip.body = "jacket"; WS.updateArmLook();
+  check(arms.upper.color.getHex() === G.ITEM_DEFS.jacket.color, "Jacke sieht man auch am eigenen Arm");
+  me.equip.body = "";
+}
 done("ITEMS");

@@ -2193,13 +2193,17 @@ const NetSys = {
     EnemySys.animate(p, dt);                               // setzt auch position.y (Wippen)
   },
 
+  /* Farbe pro PeerId (Hash) → jeder Mitspieler anders eingefärbt */
+  colorOf(id) {
+    let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+    return new THREE.Color().setHSL((h % 360) / 360, .55, .5);
+  },
+
   /* ---------- Avatare (Gegnermodell recoloriert + Nametag) ---------- */
   _addAvatar(id) {
     const survival = SurvivalSys.enabled();
     const parts = survival ? Outfits.survivor(0x888888) : EnemySys.buildModel("soldier");
-    // Farbe pro PeerId (Hash) → jeder Mitspieler anders eingefärbt
-    let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
-    const col = new THREE.Color().setHSL((h % 360) / 360, .55, .5);
+    const col = this.colorOf(id);
     if (parts.root.userData.mats && parts.root.userData.mats[0]) parts.root.userData.mats[0].color.copy(col);
 
     Game.scene.add(parts.root);
