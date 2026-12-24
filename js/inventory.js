@@ -515,8 +515,16 @@ const InvUI = {
     SurvivalSys.requestAction("build:" + type);
   },
 
-  _row(parent, label, buttons) {
+  _icon(parent, kind) {
+    const src = kind && ItemModels.icon(kind);
+    if (!src) return;
+    const img = document.createElement("img"); img.src = src; img.className = "itemIcon"; img.alt = "";
+    parent.appendChild(img);
+  },
+
+  _row(parent, label, buttons, kind) {
     const row = document.createElement("div"); row.className = "invRow";
+    this._icon(row, kind);
     const name = document.createElement("span"); name.textContent = label; row.appendChild(name);
     for (const [text, action, off] of buttons) {
       const b = document.createElement("button"); b.textContent = text; b.disabled = !!off;
@@ -551,7 +559,7 @@ const InvUI = {
       + Math.round(SurvivalSys.armorOf(state) * 100) + " % · Erfahrung " + (state.xp || 0);
     for (const slot in EQUIP_SLOTS) {
       const item = ITEM_DEFS[state.equip[slot]];
-      this._row(eq, EQUIP_SLOTS[slot] + ": " + (item ? item.name + this._quality(state, state.equip[slot]) : "–"), item ? [["Ablegen", "unequip:" + slot]] : []);
+      this._row(eq, EQUIP_SLOTS[slot] + ": " + (item ? item.name + this._quality(state, state.equip[slot]) : "–"), item ? [["Ablegen", "unequip:" + slot]] : [], state.equip[slot]);
     }
     for (const skill in SKILLS) {
       const level = SurvivalSys.skill(state, skill), cost = SurvivalSys.skillCost(level);
@@ -580,7 +588,7 @@ const InvUI = {
         buttons.push(["Reparieren (" + Object.keys(cost).map(k => cost[k] + " " + ITEM_DEFS[k].name).join(", ") + ")", "repair:" + kind,
           Object.keys(cost).some(k => !(state.inventory[k] >= cost[k]))]);
       }
-      this._row(inv, d.name + q + " × " + n + (ATTACHMENTS[kind] ? " — " + ATTACHMENTS[kind].label : ""), buttons);
+      this._row(inv, d.name + q + " × " + n + (ATTACHMENTS[kind] ? " — " + ATTACHMENTS[kind].label : ""), buttons, kind);
     }
     if (!inv.firstChild) this._row(inv, "Nichts dabei", []);
     for (const s of SurvivalSys.dismantleTargets(Player.pos).slice(0, 4)) {

@@ -1251,6 +1251,7 @@ const SurvivalSys = {
     if (!panel) return;
     panel.style.display = this.enabled() ? "block" : "none";
     if (document.body && document.body.classList) document.body.classList.toggle("survival", this.enabled());
+    UISys.updateHotbar();
     if (!this.enabled()) return;
     const state = this.localState();
     const hunger = document.getElementById("hungerBar");

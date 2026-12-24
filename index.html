@@ -144,6 +144,18 @@
   #staminaBar { background: #91c96b; }
   #immunityBar { background: #a78bd8; }
   body.touch .needRow { grid-template-columns: 70px 1fr; }
+  .itemIcon { width: 48px; height: 32px; flex: 0 0 auto; }
+  #hotbar { display: none; position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); gap: 4px; pointer-events: none; }
+  body.survival #hotbar { display: flex; }
+  body.touch #hotbar { display: none; }
+  #hotbar .slot { position: relative; width: 62px; height: 46px; border-radius: 6px; background: rgba(10,14,20,.55); border: 1px solid rgba(255,255,255,.16); display: flex; align-items: center; justify-content: center; }
+  #hotbar .slot.on { border-color: #fff; background: rgba(40,56,72,.8); }
+  #hotbar .slot.use { margin-left: 4px; }
+  #hotbar img { width: 56px; height: 37px; }
+  #hotbar span { font-size: 9px; text-align: center; }
+  #hotbar b { position: absolute; left: 4px; top: 1px; font-size: 10px; opacity: .8; }
+  #hotbar i { position: absolute; right: 4px; bottom: 1px; font-size: 10px; font-style: normal; font-weight: 700; }
+  @media (max-width: 900px) { #hotbar { bottom: 92px; } }
   #ailments { color: #ff9a8a; font-weight: 700; }
   #questHint { color: #b6e4a5; }
   #survivalGoal { color: #a8e6a1; }
@@ -364,6 +376,7 @@
     <div id="survivalGoal"></div>
   </div>
   <div id="lootHint"></div>
+  <div id="hotbar"></div>
 
   <div class="panel" id="ammoPanel">
     <div id="weaponName">Pistole</div>

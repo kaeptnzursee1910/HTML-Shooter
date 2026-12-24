@@ -270,4 +270,12 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   const copy = S._sanitizePlayer(JSON.parse(JSON.stringify(S.networkState().players[id])));
   check(copy.quality.vest === me.quality.vest && S._sanitizePlayer(Object.assign({}, me, { quality: { vest: 900, water: 3 } })).quality.vest === 100, "Zustand übersteht Speichern und Netz");
 }
+{ /* Schnellleiste: Waffen mit Ziffern, dahinter was man essen, trinken oder verbinden kann */
+  const me = S.localState(), bar = G.document.getElementById("hotbar");
+  Object.assign(me.inventory, { axe: 1, water: 2, bandage: 0, cannedFood: 0, berries: 0, medkit: 0 });
+  G.WeaponSys.syncSurvival ? G.WeaponSys.syncSurvival() : 0;
+  G.UISys._hotbarSig = null; G.UISys.updateHotbar();
+  const owned = G.WeaponSys.ownedList().length;
+  check(bar.children.length === owned + 1 && /slot/.test(bar.children[0].className), "Schnellleiste: " + owned + " Waffen und Wasser (" + bar.children.length + ")");
+}
 done("ITEMS");

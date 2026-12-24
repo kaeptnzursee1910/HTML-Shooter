@@ -104,8 +104,40 @@ const UISys = {
     if (typeof SurvivalSys !== "undefined") SurvivalSys.updateHud();
   },
 
+  /* Schnellleiste: getragene Waffen mit ihrer Zifferntaste, dahinter die Verbrauchsgüter */
+  updateHotbar() {
+    const bar = document.getElementById("hotbar");
+    if (!bar) return;
+    const show = WeaponSys.survival();
+    const state = show ? SurvivalSys.localState() : null;
+    const slots = !show ? [] : WeaponSys.ownedList().map((id, i) => {
+      const kind = Object.keys(ITEM_DEFS).find(k => ITEM_DEFS[k].weapon === id);
+      return { key: i < 9 ? String(i + 1) : "", kind, name: WEAPON_DEFS[id].name, on: id === WeaponSys.current,
+        note: kind && SurvivalSys.qualityOf(state, kind) < 100 ? Math.ceil(SurvivalSys.qualityOf(state, kind)) + "%" : "" };
+    });
+    if (show) for (const [key, kinds] of [["G", ["cannedFood", "berries"]], ["T", ["water"]], ["C", ["bandage"]], ["H", ["medkit"]]]) {
+      const kind = kinds.find(k => state.inventory[k] > 0);
+      if (kind) slots.push({ key, kind, name: ITEM_DEFS[kind].name, note: "×" + state.inventory[kind], use: true });
+    }
+    const sig = JSON.stringify(slots);
+    if (sig === this._hotbarSig) return;
+    this._hotbarSig = sig;
+    while (bar.firstChild) bar.removeChild(bar.firstChild);
+    for (const s of slots) {
+      const el = document.createElement("div"); el.className = "slot" + (s.on ? " on" : "") + (s.use ? " use" : "");
+      el.title = s.name;
+      const src = s.kind && ItemModels.icon(s.kind);
+      if (src) { const img = document.createElement("img"); img.src = src; img.alt = ""; el.appendChild(img); }
+      else { const t = document.createElement("span"); t.textContent = s.name; el.appendChild(t); }
+      const k = document.createElement("b"); k.textContent = s.key; el.appendChild(k);
+      if (s.note) { const n = document.createElement("i"); n.textContent = s.note; el.appendChild(n); }
+      bar.appendChild(el);
+    }
+  },
+
   updateWeaponHud() {
     if (!this.el.weaponName) return;   // noch nicht initialisiert
+    this.updateHotbar();
     const info = WeaponSys.ammoInfo();
     this.el.weaponName.textContent = info.name;
     this.el.ammoCount.textContent = info.ammo;

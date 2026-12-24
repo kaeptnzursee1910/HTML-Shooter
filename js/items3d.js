@@ -133,6 +133,40 @@ const ItemModels = {
     return this._merge(parts);
   },
 
+  /* Bildsymbol für Schnellleiste und Inventar: das Modell schräg von oben, selbst gezeichnet
+     (kein zweiter Grafikkontext nötig). Leerer Text, wenn kein Zeichnen möglich ist. */
+  _icons: {},
+  icon(kind) {
+    if (this._icons[kind] !== undefined) return this._icons[kind];
+    const canvas = document.createElement("canvas"), W = 96, H = 64;
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext && canvas.getContext("2d");
+    if (!ctx || !canvas.toDataURL) return (this._icons[kind] = "");
+    const geo = this._cache[kind] || (this._cache[kind] = this._geometry(kind));
+    const P = geo.attributes.position.array, N = geo.attributes.normal.array, C = geo.attributes.color.array;
+    const tilt = 1.0, turn = .35, ct = Math.cos(turn), st = Math.sin(turn), cp = Math.cos(tilt), sp = Math.sin(tilt);
+    const view = (a, i) => { const x = a[i] * ct - a[i + 2] * st, z = a[i] * st + a[i + 2] * ct, y = a[i + 1]; return [x, y * cp - z * sp, y * sp + z * cp]; };
+    const tris = [];
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < P.length; i += 9) {
+      const pts = [view(P, i), view(P, i + 3), view(P, i + 6)];
+      for (const [x, y] of pts) { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+      const n = view(N, i), light = .55 + .55 * Math.max(0, n[1] * .75 + n[2] * .5 - n[0] * .25);
+      const rgb = [0, 1, 2].map(k => Math.round(Math.min(1, Math.pow(C[i + k], 1 / 2.2) * light) * 255));
+      tris.push({ pts, depth: pts[0][2] + pts[1][2] + pts[2][2], color: "rgb(" + rgb.join() + ")" });
+    }
+    tris.sort((a, b) => a.depth - b.depth);
+    const scale = Math.min((W - 8) / (maxX - minX), (H - 8) / (maxY - minY));
+    const ox = W / 2 - (minX + maxX) / 2 * scale, oy = H / 2 + (minY + maxY) / 2 * scale;
+    for (const t of tris) {
+      ctx.fillStyle = ctx.strokeStyle = t.color;
+      ctx.beginPath();
+      t.pts.forEach(([x, y], k) => ctx[k ? "lineTo" : "moveTo"](ox + x * scale, oy - y * scale));
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    return (this._icons[kind] = canvas.toDataURL());
+  },
+
   _merge(parts) {
     const pos = [], nor = [], col = [], m = new THREE.Matrix4(), nm = new THREE.Matrix3(), q = new THREE.Quaternion(), e = new THREE.Euler();
     const v = new THREE.Vector3(), c = new THREE.Color();

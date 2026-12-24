@@ -147,6 +147,6 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O2 Beute als erkennbare Modelle (`js/items3d.js`): 52 Gegenstände, je ein geteiltes Netz; Ring nur unter dem, was F gerade nimmt; ferne Beute wird nicht gezeichnet. *Test: items_test; Blick auf alle Modelle.*
 - [x] O3 Zustand in Prozent für Waffen, Werkzeug und Schutzkleidung: Funde 30–100 %, Schüsse, Hiebe und Treffer nutzen ab, unter 50 % weniger Schaden, Schutz sinkt mit dem Zustand; Reparieren im Inventar gegen Material. Kisten und Beutesäcke merken sich den Zustand nicht je Stück (er bleibt beim Spieler je Art). *Test: items_test.*
 - [ ] O4 Haltungen: stehen, ducken, liegen – mit Anzeige und Wirkung auf Lärm.
-- [ ] O5 Schnellleiste mit den getragenen Waffen und Verbrauchsgütern.
+- [x] O5 Schnellleiste mit den getragenen Waffen (Zifferntasten, Zustand) und Verbrauchsgütern; Bildsymbole aus den Modellen auch im Inventar. Am Handy ausgeblendet. *Test: items_test; Blick ins Spiel.*
 - [ ] O6 Wetter: Regen (füllt Regensammler, dunkler, Geräusch).
 - [ ] O7 Angelegte Kleidung an Mitspielern sichtbar; Infizierte in wechselnder Kleidung mit passender Beute.
