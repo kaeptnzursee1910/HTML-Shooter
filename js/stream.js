@@ -222,7 +222,7 @@ Object.assign(World, {
   },
 
   _addStump(part, r) {
-    if (!this._stump) this._stump = { geo: new THREE.CylinderGeometry(.3, .38, .55, 8), mat: new THREE.MeshStandardMaterial({ color: 0x6e5234, roughness: 1 }) };
+    if (!this._stump) this._stump = { geo: new THREE.CylinderGeometry(.3, .38, .55, 8), mat: new THREE.MeshStandardMaterial({ color: new THREE.Color(0x6e5234).convertSRGBToLinear(), roughness: 1 }) };
     const mesh = new THREE.Mesh(this._stump.geo.clone(), this._stump.mat);
     mesh.position.set(r.x, this.heightAt(r.x, r.z) + .25, r.z);
     mesh.receiveShadow = true;
@@ -273,8 +273,8 @@ Object.assign(World, {
   _falling: [],
   fellAnimation(x, z, awayFrom) {
     const y = this.heightAt(x, z), pivot = new THREE.Group();
-    const wood = new THREE.MeshStandardMaterial({ color: 0x6e5234, roughness: 1 });
-    const leaf = new THREE.MeshStandardMaterial({ color: 0x335c2a, roughness: 1 });
+    const wood = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x6e5234).convertSRGBToLinear(), roughness: 1 });
+    const leaf = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x335c2a).convertSRGBToLinear(), roughness: 1 });
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(.18, .3, 3.4, 7), wood);
     trunk.position.y = 1.9;
     const crown = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3, 8), leaf);
