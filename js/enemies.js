@@ -98,7 +98,8 @@ const EnemySys = {
   sightRange(target) {
     const actor = NetSys.active && target.id !== NetSys.peerId && NetSys._actors && NetSys._actors[target.id];
     const crouch = actor ? actor.crouch : Player.crouching, sprint = actor ? actor.sprinting : Game.state.sprinting;
-    return (20 + (World.nightLevel || 0) * 10) * (crouch ? .4 : sprint ? 1.5 : 1);
+    const prone = actor ? actor.prone : Player.prone;
+    return (20 + (World.nightLevel || 0) * 10) * (prone ? .2 : crouch ? .4 : sprint ? 1.5 : 1);
   },
 
   /* Vierbeiner: Vorderläufe heißen „Arme“, damit die Laufanimation sie bewegt */
@@ -800,7 +801,7 @@ const EnemySys = {
   updateAnimal(e, dt, camPos) {
     const p = e.group.position, target = this._targetFor(e, camPos).position;
     const dx = p.x - target.x, dz = p.z - target.z, dist = Math.hypot(dx, dz);
-    if (e.hp < e.lastHp || dist < (Player.crouching ? 6 : 14)) e.fleeT = 4;
+    if (e.hp < e.lastHp || dist < (Player.prone ? 3 : Player.crouching ? 6 : 14)) e.fleeT = 4;
     e.lastHp = e.hp;
     e.fleeT = (e.fleeT || 0) - dt;
     e.roamT = (e.roamT || 0) - dt;

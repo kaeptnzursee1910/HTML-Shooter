@@ -16,7 +16,7 @@ const NET_MAX_ENTITIES = 14;                // Spieler + Bots im Rundenmodus
 const NET_REWIND_MAX = 250;                 // Lag-Kompensation: höchstens so weit zurück (ms)
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
-const NET_PROTOCOL_VERSION = 28;
+const NET_PROTOCOL_VERSION = 29;
 const NET_WORLD_VERSION = 1;
 const NET_SIM_HZ = 60;
 const NET_SNAPSHOT_HZ = 60;               // Positionen (unzuverlässiger Kanal)
@@ -845,7 +845,7 @@ const NetSys = {
       yaw: Game.state.yaw, pitch: Game.state.pitch,
       sprint: !!(keys.ShiftLeft || keys.ShiftRight),
       jump: !!keys.Space,
-      crouch: !!Player.crouching,
+      crouch: !!Player.crouching, prone: !!Player.prone,
       use: !!keys.KeyE,
       vehicle: VehicleSys.driving ? VehicleSys.driving.id : VehicleSys.riding ? VehicleSys.riding.id : null,
       throttle: z,
@@ -874,7 +874,7 @@ const NetSys = {
       seq: m.seq, x: m.x, z: m.z,
       yaw: Math.atan2(Math.sin(m.yaw), Math.cos(m.yaw)),
       pitch: Util.clamp(m.pitch, -1.5, 1.5),
-      sprint: m.sprint === true, jump: m.jump === true, crouch: m.crouch === true, use: m.use === true,
+      sprint: m.sprint === true, jump: m.jump === true, crouch: m.crouch === true, prone: m.prone === true, use: m.use === true,
       vehicle: Number.isInteger(m.vehicle) ? m.vehicle : null,
       throttle: Util.clamp(Number.isFinite(m.throttle) ? m.throttle : m.z, -1, 1),
       steer: Util.clamp(Number.isFinite(m.steer) ? m.steer : -m.x, -1, 1),
@@ -903,7 +903,8 @@ const NetSys = {
   _stepActor(actor, input, dt, id) {
     actor.yaw = input.yaw;
     actor.pitch = input.pitch;
-    actor.crouch = !!input.crouch || (!!actor.crouch && !Player.canStand(actor));
+    actor.prone = SurvivalSys.enabled() && (!!input.prone || (!!actor.prone && !Player.canStand(actor, 1.2)));
+    actor.crouch = actor.prone || !!input.crouch || (!!actor.crouch && !Player.canStand(actor));
     if (input.vehicle !== null && VehicleSys.vehicles[input.vehicle]) {
       const vehicle = VehicleSys.vehicles[input.vehicle];
       if (vehicle.driverId === id && typeof VehicleSys.simulateRemoteDriver === "function") {
@@ -940,7 +941,7 @@ const NetSys = {
     actor.moving = length > .1;
     const needFactor = needs && Math.min(needs.hunger, needs.thirst) < 15 ? .72
       : needs && Math.min(needs.hunger, needs.thirst) < 30 ? .86 : 1;
-    const speed = (canSprint ? 8.6 : actor.crouch ? 2.8 : 5.4) * needFactor * (hurtLeg ? .55 : 1);
+    const speed = (canSprint ? 8.6 : actor.prone ? 1.3 : actor.crouch ? 2.8 : 5.4) * needFactor * (hurtLeg ? .55 : 1);
     let nx = actor.x + mx * speed * dt, nz = actor.z + mz * speed * dt;
     if (World.slopeBlocks(actor.x, actor.z, nx, nz)) {
       if (!World.slopeBlocks(actor.x, actor.z, nx, actor.z)) nz = actor.z;
@@ -948,7 +949,7 @@ const NetSys = {
       else { nx = actor.x; nz = actor.z; }
     }
     const pos = new THREE.Vector3(nx, actor.y, nz);
-    World.resolve(pos, .5, actor.crouch ? 1.2 : 1.75);
+    World.resolve(pos, .5, actor.prone ? .7 : actor.crouch ? 1.2 : 1.75);
     actor.x = pos.x; actor.z = pos.z;
     const ground = World.heightAt(actor.x, actor.z);
     if (input.jump && actor.onGround && !actor.crouch && !hurtLeg) { actor.velY = 7.6; actor.onGround = false; }
@@ -1014,7 +1015,7 @@ const NetSys = {
     if (!p) p = this.peers[id] = this._addAvatar(id);
     p.tx = state.x; p.ty = state.y; p.tz = state.z;
     p.tyaw = state.yaw + Math.PI; p.hp = state.hp;
-    p.sprinting = !!state.sprinting; p.moving = !!state.moving; p.crouch = !!state.cr;
+    p.sprinting = !!state.sprinting; p.moving = !!state.moving; p.crouch = !!state.cr; p.prone = !!state.pr;
     p.w = state.w; p.lastSeen = performance.now();
   },
 
@@ -1023,8 +1024,8 @@ const NetSys = {
 
   /* Verlauf aller Positionen: der Host prüft Schüsse gegen das, was der Schütze gesehen hat */
   _recordHist(now) {
-    const pos = { [this.peerId]: { x: Player.pos.x, y: Player.pos.y, z: Player.pos.z, crouch: Player.crouching } };
-    for (const id in this._actors) { const a = this._actors[id]; pos[id] = { x: a.x, y: a.y, z: a.z, crouch: !!a.crouch }; }
+    const pos = { [this.peerId]: { x: Player.pos.x, y: Player.pos.y, z: Player.pos.z, crouch: Player.crouching, prone: Player.prone } };
+    for (const id in this._actors) { const a = this._actors[id]; pos[id] = { x: a.x, y: a.y, z: a.z, crouch: !!a.crouch, prone: !!a.prone }; }
     this._hist.push({ t: now, pos });
     while (this._hist.length && now - this._hist[0].t > NET_REWIND_MAX + 100) this._hist.shift();
   },
@@ -1048,11 +1049,11 @@ const NetSys = {
     const r = v => Math.round(v * 1000) / 1000;
     const pack = (id, a, extra) => Object.assign({ id, x: r(a.x), y: r(a.y), z: r(a.z), yaw: r(a.yaw), pitch: r(a.pitch), hp: a.hp, w: a.w }, extra);
     const players = [pack(this.peerId, { x: Player.pos.x, y: Player.pos.y, z: Player.pos.z, yaw: Game.state.yaw, pitch: Game.state.pitch,
-      hp: Player.hp, w: WeaponSys.current }, { cr: !!Player.crouching, ack: this._inputSeq, sprinting: !!Game.state.sprinting, velY: r(Player.velY), onGround: Player.onGround })];
+      hp: Player.hp, w: WeaponSys.current }, { cr: !!Player.crouching, pr: !!Player.prone, ack: this._inputSeq, sprinting: !!Game.state.sprinting, velY: r(Player.velY), onGround: Player.onGround })];
     for (const id of Object.keys(this._actors)) {
       const actor = this._actors[id];
       if (actor.disconnectedAt) continue;
-      players.push(pack(id, actor, { cr: !!actor.crouch, ack: actor.ack, sprinting: actor.sprinting, velY: r(actor.velY), onGround: actor.onGround }));
+      players.push(pack(id, actor, { cr: !!actor.crouch, pr: !!actor.prone, ack: actor.ack, sprinting: actor.sprinting, velY: r(actor.velY), onGround: actor.onGround }));
     }
     this._send({ t: "snap", seq: ++this._fastSeq, tick: this._serverTick, players });
   },
@@ -1099,7 +1100,7 @@ const NetSys = {
         const replay = {
           x: state.x, y: state.y, z: state.z, yaw: state.yaw, pitch: state.pitch,
           velY: Number.isFinite(state.velY) ? state.velY : 0,
-          onGround: state.onGround !== false, crouch: !!state.cr, input: { vehicle: null },
+          onGround: state.onGround !== false, crouch: !!state.cr, prone: !!state.pr, input: { vehicle: null },
         };
         for (const input of this._inputHistory) this._stepActor(replay, input, 1 / NET_SIM_HZ, this.peerId);
         const error = Math.hypot(replay.x - Player.pos.x, replay.z - Player.pos.z);
@@ -1169,8 +1170,8 @@ const NetSys = {
         .addScaledVector(up, Util.clamp(m.sp[1], -SPREAD_MAX, SPREAD_MAX) * def.spread).normalize();
     }
     const moving = actor.input ? Math.hypot(actor.input.x || 0, actor.input.z || 0) : 0;
-    const origin = new THREE.Vector3(actor.x, actor.y + Player.EYE - (actor.crouch ? Player.CROUCH_DROP : 0), actor.z);
-    const shot = { wid: m.wid, yaw, pitch, f: WeaponSys.spreadFactor(moving, actor.onGround, actor.input && actor.input.sprint, actor.crouch), origin: [origin.x, origin.y, origin.z],
+    const origin = new THREE.Vector3(actor.x, actor.y + Player.EYE - Player.eyeDrop(actor.crouch, actor.prone), actor.z);
+    const shot = { wid: m.wid, yaw, pitch, f: WeaponSys.spreadFactor(moving, actor.onGround, actor.input && actor.input.sprint, actor.crouch, actor.prone), origin: [origin.x, origin.y, origin.z],
       direction: [direction.x, direction.y, direction.z] };
     if (SurvivalSys.enabled()) EnemySys.hear(origin, def.melee ? 7 : def.silent ? 6 : def.quiet ? 12 : m.wid === "pistol" ? 55 : 95);
     this._authoritativeShot(m.from, shot);
@@ -1197,16 +1198,16 @@ const NetSys = {
       if (distance !== null && distance < targetDistance) {
         targetId = id; target = this._actors[id]; targetDistance = distance;
         const pointY = origin.y + direction.y * distance;
-        head = pointY > actor.y + 1.48 * (actor.crouch ? .7 : 1);
+        head = pointY > actor.y + 1.48 * Player.stature(actor);
       }
     }
 
-    const hostActor = this._rewound(this.peerId, attacker, { x: Player.pos.x, y: Player.pos.y, z: Player.pos.z, hp: Player.hp, crouch: Player.crouching });
+    const hostActor = this._rewound(this.peerId, attacker, { x: Player.pos.x, y: Player.pos.y, z: Player.pos.z, hp: Player.hp, crouch: Player.crouching, prone: Player.prone });
     if (attacker !== this.peerId && !this._sameTeam(attacker, this.peerId) && !this._protected(this.peerId) && Player.hp > 0) {
       const distance = this._rayActor(origin, direction, hostActor);
       if (distance !== null && distance < targetDistance) {
         targetId = this.peerId; target = hostActor; targetDistance = distance;
-        head = origin.y + direction.y * distance > hostActor.y + 1.48 * (hostActor.crouch ? .7 : 1);
+        head = origin.y + direction.y * distance > hostActor.y + 1.48 * Player.stature(hostActor);
       }
     }
     this._ray.set(origin, direction); this._ray.far = Math.min(def.range, targetDistance);
@@ -1269,7 +1270,7 @@ const NetSys = {
   },
 
   _rayActor(origin, direction, actor) {
-    const k = actor.crouch ? .7 : 1;                        // geduckt: kleineres Ziel
+    const k = Player.stature(actor);                        // geduckt und liegend: kleineres Ziel
     const center = new THREE.Vector3(actor.x, actor.y + .92 * k, actor.z);
     const toCenter = center.clone().sub(origin);
     const along = toCenter.dot(direction);
@@ -1970,7 +1971,7 @@ const NetSys = {
     if (tProj < 0 || tProj > this._ray.far) return;
     const closest = o.clone().addScaledVector(d, tProj);
     const dxz = Math.hypot(closest.x - Player.pos.x, closest.z - Player.pos.z);
-    const k = Player.crouching ? .7 : 1;
+    const k = Player.stature({ crouch: Player.crouching, prone: Player.prone });
     const headHit = closest.y > Player.pos.y + 1.45 * k && closest.y < Player.pos.y + 1.9 * k + .1 && dxz < .35;
     const bodyHit = dxz < .55 && closest.y > Player.pos.y - .2 && closest.y < Player.pos.y + 1.9 * k;
     if (!headHit && !bodyHit) return;
@@ -2154,7 +2155,20 @@ const NetSys = {
     g.rotation.y += dy * k;
 
     p.crouchT = (p.crouchT || 0) + ((p.crouch ? 1 : 0) - (p.crouchT || 0)) * k;
-    g.scale.y = 1 - .3 * p.crouchT;
+    g.scale.y = 1 - .3 * p.crouchT * (p.prone ? 0 : 1);
+    /* liegend: nach vorn gekippt, Körpermitte über dem Standpunkt */
+    p.proneT = (p.proneT || 0) + ((p.prone ? 1 : 0) - (p.proneT || 0)) * k;
+    g.rotation.order = "YXZ";
+    for (const c of g.children) {
+      if (c.isSprite) {                                      // Namensschild bleibt über der Figur
+        if (c.userData.standY === undefined) c.userData.standY = c.position.y;
+        c.position.y = c.userData.standY * (1 - p.proneT);
+        c.position.z = -.8 * p.proneT;
+        continue;
+      }
+      if (c.userData.standY === undefined) c.userData.standY = c.position.y;
+      c.position.y = c.userData.standY - .95 * p.proneT;
+    }
 
     // Schritte hörbar (geduckt nicht): alle 2,2 m (Sprünge durch Respawn zählen nicht)
     const moved = Math.hypot(g.position.x - ox, g.position.z - oz);
@@ -2170,7 +2184,9 @@ const NetSys = {
       g.visible = p.deadT < 2.6;
       return;
     }
-    if (p.deadT) { p.deadT = 0; g.rotation.x = 0; g.visible = true; }
+    if (p.deadT) { p.deadT = 0; g.visible = true; }
+    g.rotation.x = Math.PI / 2 * p.proneT;
+    g.position.y = p.groundY + .25 * p.proneT;
     const speed = Math.hypot(g.position.x - ox, g.position.z - oz) / Math.max(dt, 1e-3);
     p.moving = speed > .6;
     p.walkPhase += dt * Math.min(14, 3 + speed * 1.6) * (p.moving ? 1 : .3);

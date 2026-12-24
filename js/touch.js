@@ -116,7 +116,13 @@ const TouchSys = {
     this._bindLook(zr);
     this._bindFire(this.bFire);
     this._hold(this.bJump, d => { Game.keys.Space = d; });
-    this._tap(this.bDuck, () => { Game.keys.KeyX = !Game.keys.KeyX; this.bDuck.style.background = Game.keys.KeyX ? "rgba(255,210,77,.55)" : ""; });
+    /* stehen → ducken → liegen (nur Survival) → stehen */
+    this._tap(this.bDuck, () => {
+      if (Player.prone) { Player.riseRequest = true; Game.keys.KeyX = false; }
+      else if (Game.keys.KeyX && SurvivalSys.enabled()) { Player.prone = true; Game.keys.KeyX = false; }
+      else Game.keys.KeyX = !Game.keys.KeyX;
+      this.bDuck.style.background = Game.keys.KeyX || Player.prone ? "rgba(255,210,77,.55)" : "";
+    });
     this._tap(this.bBuy, () => { if (RoundSys.buyOpen) RoundSys.closeBuy(); else if (RoundSys.openBuy()) this.release(); });
     this._tap(this.bNade, () => RoundSys.throwKey());
     this._tap(this.bTorch, () => WeaponSys.toggleTorch());

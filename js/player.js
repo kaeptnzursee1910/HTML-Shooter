@@ -7,10 +7,15 @@ const Player = {
   EYE: 1.7,
   CROUCH_DROP: .55,          // so viel tiefer liegen die Augen geduckt
   crouching: false, crouchT: 0,
+  /* Liegen (Survival): gilt zugleich als geduckt, ist aber langsamer, leiser und flacher */
+  prone: false, proneT: 0, riseRequest: false,
+  PRONE_DROP: 1.25,
+  eyeDrop(crouch, prone) { return prone ? this.PRONE_DROP : crouch ? this.CROUCH_DROP : 0; },
+  stature(a) { return a.prone ? .35 : a.crouch ? .7 : 1; },      // Höhe als Ziel
 
   /* Aufrichten nur, wenn nichts direkt über dem Kopf ist */
-  canStand(pos) {
-    return !World.colliders.some(o => o.minY !== undefined && o.minY < pos.y + 1.75 && o.maxY > pos.y + 1.2
+  canStand(pos, height) {
+    return !World.colliders.some(o => o.minY !== undefined && o.minY < pos.y + (height || 1.75) && o.maxY > pos.y + (height ? .7 : 1.2)
       && Math.hypot(pos.x - Util.clamp(pos.x, o.minX, o.maxX), pos.z - Util.clamp(pos.z, o.minZ, o.maxZ)) < .45);
   },
   pos: null,            // Fußposition (authoritativ)
@@ -29,7 +34,7 @@ const Player = {
 
   reset() {
     this.hp = 100;
-    this.velY = 0; this.crouching = false; this.crouchT = 0; this.dipOffset = 0;
+    this.velY = 0; this.crouching = false; this.crouchT = 0; this.prone = false; this.proneT = 0; this.riseRequest = false; this.dipOffset = 0;
     this.onGround = true;
     this.dipOffset = 0;
     this.rollSmooth = 0;
@@ -94,7 +99,22 @@ const Player = {
     if (mlen > 1) { mx /= mlen; mz /= mlen; }
 
     // Ducken (halten); unter Hindernissen bleibt man unten
-    this.crouching = !!keys["KeyX"] || (this.crouching && !this.canStand(this.pos));
+    /* zweimal X kurz hintereinander: hinlegen; danach X oder Leertaste: aufstehen */
+    const survival = typeof SurvivalSys !== "undefined" && SurvivalSys.enabled();
+    const x = !!keys["KeyX"], pressed = x && !this._xWas;
+    this._xWas = x;
+    this._clock = (this._clock || 0) + dt;
+    if (pressed) {
+      if (this.prone) this.riseRequest = true;
+      else if (survival && this._clock - this._xAt < .35) this.prone = true;
+      this._xAt = this._clock;
+    }
+    if (this.prone && keys["Space"]) { this.riseRequest = true; this._jumpHeld = true; }
+    if (!keys["Space"]) this._jumpHeld = false;
+    if (this.prone && (this.riseRequest || !survival) && this.canStand(this.pos, 1.2)) this.prone = false;
+    this.riseRequest = false;
+    this.crouching = this.prone || x || (this.crouching && !this.canStand(this.pos));
+    this.proneT += ((this.prone ? 1 : 0) - this.proneT) * Math.min(1, dt * 8);
     this.crouchT += ((this.crouching ? 1 : 0) - this.crouchT) * Math.min(1, dt * 12);
     const hurtLeg = typeof SurvivalSys !== "undefined" && SurvivalSys.enabled() && SurvivalSys.localState().brokenLeg;
     const sprintRequested = !hurtLeg && !this.crouching && (keys["ShiftLeft"] || keys["ShiftRight"]) && moveInput.z > 0;
@@ -104,11 +124,11 @@ const Player = {
     const sprinting = sprintRequested && (!needs || needs.stamina > (Game.state.sprinting ? 0 : 5));
     if (typeof SurvivalSys !== "undefined") SurvivalSys.tickStamina(dt, sprinting, mlen > .1);
     Game.state.sprinting = sprinting && mlen > .1;
-    const speed = (sprinting ? 8.6 : this.crouching ? 2.8 : 5.4) * needFactor * (hurtLeg ? .55 : 1);
+    const speed = (sprinting ? 8.6 : this.prone ? 1.3 : this.crouching ? 2.8 : 5.4) * needFactor * (hurtLeg ? .55 : 1);
     Game.state.sprintKick = Util.lerp(Game.state.sprintKick || 0, sprinting && mlen > .1 ? 5 : 0, Math.min(1, dt * 8));
 
     // Sprung
-    if (keys["Space"] && this.onGround && !this.crouching && !hurtLeg) {
+    if (keys["Space"] && this.onGround && !this.crouching && !hurtLeg && !this._jumpHeld) {
       this.velY = 7.6;
       this.onGround = false;
       AudioSys.jump();
@@ -126,7 +146,7 @@ const Player = {
     }
     this.pos.x = nx;
     this.pos.z = nz;
-    World.resolve(this.pos, .5, this.crouching ? 1.2 : 1.75);
+    World.resolve(this.pos, .5, this.prone ? .7 : this.crouching ? 1.2 : 1.75);
 
     /* Vertikal (Sprung/Schwerkraft): Der Boden folgt dem Gelände (Hügel);
        in Gebäuden auf Treppen, Böden und Balkonen trägt supportHeight()
@@ -186,7 +206,7 @@ const Player = {
     Game.camera.rotation.z = this.rollSmooth;
 
     // Kamera auf Standpunkt setzen (Höhe + Dip; Shake addiert Main später)
-    Game.camera.position.set(this.pos.x, this.EYE - this.CROUCH_DROP * this.crouchT + this.pos.y + this.dipOffset, this.pos.z);
+    Game.camera.position.set(this.pos.x, this.EYE - this.CROUCH_DROP * this.crouchT - (this.PRONE_DROP - this.CROUCH_DROP) * this.proneT + this.pos.y + this.dipOffset, this.pos.z);
 
     return mlen;   // Bewegungsmenge für Waffen-Wackeln
   },

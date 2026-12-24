@@ -305,4 +305,15 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   check(snap.rain === true && W.raining, "Gäste bekommen das Wetter");
   W.raining = false; W.wet = 0;
 }
+{ /* Haltungen: zweimal X legt hin, Liegen ist flacher, leiser, ruhiger; Leertaste steht auf */
+  const P = G.Player, keys = G.Game.keys, step = () => P.update(1 / 30, { x: 0, z: 0 });
+  P.prone = false; P.crouching = false; P._xAt = -9; keys.KeyX = false; keys.Space = false; step();
+  const tap = () => { keys.KeyX = true; step(); keys.KeyX = false; step(); };
+  const stand = G.EnemySys.sightRange({ id: "local" });
+  tap(); check(!P.prone, "einmal X: noch nicht liegend");
+  tap(); check(P.prone && P.crouching && G.EnemySys.sightRange({ id: "local" }) < stand * .3, "zweimal X: liegend und schwer zu sehen");
+  check(P.stature({ prone: true, crouch: true }) < .4 && G.WeaponSys.spreadFactor(0, true, false, true, true) < G.WeaponSys.spreadFactor(0, true, false, true), "flacheres Ziel, ruhigeres Zielen");
+  keys.Space = true; step(); step(); const jumped = P.velY > 0; keys.Space = false; step();
+  check(!P.prone && !jumped, "Leertaste: aufstehen ohne Sprung");
+}
 done("ITEMS");
