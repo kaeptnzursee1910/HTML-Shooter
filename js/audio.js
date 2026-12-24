@@ -142,6 +142,24 @@ const AudioSys = {
   jump()          { this._noise(.08, .1, 700, 1); },
   land()          { this._noise(.12, .16, 350, 1.2); },
 
+  /* Regenrauschen: eigene Schleife, Lautstärke folgt der Stärke des Schauers */
+  rain(level) {
+    if (!this.ctx) return;
+    if (!this._rainGain) {
+      if (!level) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuf; src.loop = true;
+      const filt = this.ctx.createBiquadFilter();
+      filt.type = "lowpass"; filt.frequency.value = 2600;
+      this._rainGain = this.ctx.createGain(); this._rainGain.gain.value = 0;
+      src.connect(filt).connect(this._rainGain).connect(this.ambient);
+      src.start();
+    }
+    if (Math.abs((this._rainLevel || 0) - level) < .02 && level) return;
+    this._rainLevel = level;
+    this._rainGain.gain.value = level * .12;
+  },
+
   ambientStart() {
     if (!this.ctx || this.ambientSrc) return;
     const src = this.ctx.createBufferSource();

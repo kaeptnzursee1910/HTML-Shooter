@@ -148,5 +148,5 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O3 Zustand in Prozent für Waffen, Werkzeug und Schutzkleidung: Funde 30–100 %, Schüsse, Hiebe und Treffer nutzen ab, unter 50 % weniger Schaden, Schutz sinkt mit dem Zustand; Reparieren im Inventar gegen Material. Kisten und Beutesäcke merken sich den Zustand nicht je Stück (er bleibt beim Spieler je Art). *Test: items_test.*
 - [ ] O4 Haltungen: stehen, ducken, liegen – mit Anzeige und Wirkung auf Lärm.
 - [x] O5 Schnellleiste mit den getragenen Waffen (Zifferntasten, Zustand) und Verbrauchsgütern; Bildsymbole aus den Modellen auch im Inventar. Am Handy ausgeblendet. *Test: items_test; Blick ins Spiel.*
-- [ ] O6 Wetter: Regen (füllt Regensammler, dunkler, Geräusch).
+- [x] O6 Regenschauer auf der Survival-Karte (Host würfelt, Gäste sehen dasselbe): dunklerer Himmel, weniger Sicht, Regengeräusch, trocken unter Dächern, Regensammler viermal so schnell voll. *Test: items_test; Blick ins Spiel.*
 - [x] O7 Infizierte in unterschiedlicher Kleidung (Zivil, Arbeiter, Polizei, Sanitäter, Militär, Wanderer) mit passender Beute; Mitspieler als Menschen mit sichtbarem Helm, Weste, Jacke, Hose und Rucksack. *Test: items_test; Blick ins Spiel.*

@@ -105,14 +105,20 @@ const DeviceSys = {
   },
 
   _weatherFrame(dt) {
-    const w = WEATHER[this.settings().weather] ? this.settings().weather : "clear";
+    /* Survival: das Wetter gehört zur Welt (World.wet); sonst gilt die Einstellung dieses Geräts */
+    const survival = typeof SurvivalSys !== "undefined" && SurvivalSys.enabled();
+    const w = survival ? "rain" : WEATHER[this.settings().weather] ? this.settings().weather : "clear";
+    const amount = survival ? World.wet : 1;
     const fog = Game.scene && Game.scene.fog;
     if (fog) {
       if (!this._fogSet || fog.near !== this._fogSet[0] || fog.far !== this._fogSet[1]) this._fogBase = [fog.near, fog.far];
-      fog.near = this._fogBase[0] * WEATHER[w][0]; fog.far = this._fogBase[1] * WEATHER[w][1];
+      fog.near = this._fogBase[0] * (1 - (1 - WEATHER[w][0]) * amount); fog.far = this._fogBase[1] * (1 - (1 - WEATHER[w][1]) * amount);
       this._fogSet = [fog.near, fog.far];
     }
-    if (w !== "rain") { if (this._rain) this._rain.visible = false; return; }
+    const rain = w === "rain" ? amount : 0;
+    const cam = Game.camera.position;
+    AudioSys.rain(Game.state.playing ? rain * (AudioSys.isIndoor(cam) ? .35 : 1) : 0);
+    if (!rain) { if (this._rain) this._rain.visible = false; return; }
     if (!this._rain) {
       const n = 700, pos = new Float32Array(n * 6);
       for (let i = 0; i < n; i++) {
@@ -123,16 +129,22 @@ const DeviceSys = {
       geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
       this._rain = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xaecbe8, transparent: true, opacity: .45 }));
       this._rain.frustumCulled = false;
-      Game.scene.add(this._rain);
     }
+    if (this._rain.parent !== Game.scene) Game.scene.add(this._rain);
     this._rain.visible = true;
+    this._rain.material.opacity = .45 * rain;
+    /* unter Dächern regnet es nicht: Tropfen über Gebäuden in der Nähe ausblenden */
+    const roofs = World.buildings.filter(b => Math.abs(cam.x - b.cx) < 18 + b.w / 2 && Math.abs(cam.z - b.cz) < 18 + b.d / 2);
     const a = this._rain.geometry.attributes.position, p = a.array;
     for (let i = 0; i < p.length; i += 6) {
-      p[i + 1] -= 22 * dt; p[i + 4] -= 22 * dt;
-      if (p[i + 4] < 0) { p[i + 1] += 16; p[i + 4] += 16; }
+      let y = p[i + 1] - 22 * dt;
+      if (y < .45) y += 16;
+      const x = cam.x + p[i], z = cam.z + p[i + 2];
+      const dry = roofs.some(b => Math.abs(x - b.cx) < b.w / 2 && Math.abs(z - b.cz) < b.d / 2);
+      p[i + 1] = y; p[i + 4] = dry ? y : y - .45;
     }
     a.needsUpdate = true;
-    this._rain.position.set(Game.camera.position.x, Game.camera.position.y - 7, Game.camera.position.z);
+    this._rain.position.set(cam.x, cam.y - 7, cam.z);
   },
 
   frame(dt) {

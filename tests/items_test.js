@@ -293,4 +293,16 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   check(dressed > bare + 3 && count() === bare, "Helm, Weste und Rucksack sichtbar und wieder ablegbar (" + [bare, dressed] + ")");
   check(Object.keys(O.cleanLooks({ a: { head: "vest", body: "vest", legs: "quatsch" } }).a).join() === "body", "fremde Daten werden geprüft");
 }
+{ /* Regen: kommt und geht, füllt den Sammler schneller, geht an die Gäste */
+  const W = G.World;
+  W.raining = false; W.wet = 0; W.weatherTimer = 1; W._tickWeather(2, true);
+  check(W.raining && W.weatherTimer >= 60 && W.wet > 0 && W.wet < 1, "Schauer beginnt und zieht weich auf");
+  const tank = { type: "collector", plantedAt: Date.now(), x: 0, z: 0 };
+  S.structures.push(tank); S.updateLife(60); S.structures.pop();
+  check(S.collected(tank) === 2, "Regen füllt den Sammler schneller (" + S.collected(tank) + ")");
+  const snap = S.networkState();
+  W.raining = false; S.applyNetworkState(JSON.parse(JSON.stringify(snap)));
+  check(snap.rain === true && W.raining, "Gäste bekommen das Wetter");
+  W.raining = false; W.wet = 0;
+}
 done("ITEMS");

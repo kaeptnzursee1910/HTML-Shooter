@@ -113,7 +113,7 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
 
 ### Multiplayer-Protokoll und Browser-Test
 
-Das Datenprotokoll ist Version **27** (Welt-/Regelversion **1**). Gäste senden sequenzierte Eingaben mit **60 Hz**; der Host simuliert ihre Bewegung mit 60 Hz und sendet Positionen mit 60 Hz über einen eigenen ungeordneten Kanal, Rangliste und Fahrzeuge mit 10 Hz zuverlässig. Gäste gleichen bestätigte Eingaben ab und korrigieren ihre Vorhersage. Schüsse prüft der Host gegen die Position, die der Schütze gesehen hat (Lag-Kompensation bis 250 ms). Treffer, Survival-Loot, Überleben, Bauen und Fahrzeugzustand werden vom Host entschieden. Ein neuer Beitritt oder Rejoin synchronisiert Version, Karte, Seed, Spieler, Rangliste, Survival-Zustand, Fahrzeuge und gegebenenfalls Koop-Gegner. Inkompatible Protokoll-/Weltversionen werden gemeldet; ein ungültiger vollständiger Snapshot wird nicht angewendet.
+Das Datenprotokoll ist Version **28** (Welt-/Regelversion **1**). Gäste senden sequenzierte Eingaben mit **60 Hz**; der Host simuliert ihre Bewegung mit 60 Hz und sendet Positionen mit 60 Hz über einen eigenen ungeordneten Kanal, Rangliste und Fahrzeuge mit 10 Hz zuverlässig. Gäste gleichen bestätigte Eingaben ab und korrigieren ihre Vorhersage. Schüsse prüft der Host gegen die Position, die der Schütze gesehen hat (Lag-Kompensation bis 250 ms). Treffer, Survival-Loot, Überleben, Bauen und Fahrzeugzustand werden vom Host entschieden. Ein neuer Beitritt oder Rejoin synchronisiert Version, Karte, Seed, Spieler, Rangliste, Survival-Zustand, Fahrzeuge und gegebenenfalls Koop-Gegner. Inkompatible Protokoll-/Weltversionen werden gemeldet; ein ungültiger vollständiger Snapshot wird nicht angewendet.
 
 Der Heartbeat läuft alle 2 Sekunden. Nach 15 Sekunden ohne Nachricht trennt der Host einen Gast; dessen Spielstand bleibt 30 Sekunden für einen Rejoin erhalten. Im Code-Raum kann der Gast über **Erneut verbinden** neu beitreten. Bei Copy-&-Paste-Verbindungen muss nach einem Abbruch ein neuer Verbindungscode ausgetauscht werden. Das ist hostautoritatives P2P, kein unabhängiger Server: Der Host-Browser ist die Instanz, der die Gäste vertrauen, und ist zugleich ein einzelner Fehlerpunkt. Lokale Persistenz ist nicht zwischen Hosts/Geräten geteilt.
 
@@ -142,7 +142,7 @@ Für einen echten Mehrgeräte-Test die statische App über HTTPS bereitstellen u
 - **Waffen:** Rückstoß mit festem Muster, mehr Streuung beim Laufen/Springen (Fadenkreuz öffnet sich), Hülsen, Nachladeanimation.
 - **Bewegung:** `X` halten zum Ducken (leise, ruhiger, kleineres Ziel); Stufen ohne Kamerasprung.
 - **Klang:** Schüsse und Schritte räumlich, Hall in Gebäuden, Regler für Effekte und Umgebung.
-- **Einstellungen:** Grafikstufe, FPS-Anzeige, Wetter und Tageszeit (nur Optik, je Gerät; in Survival läuft die Tageszeit von selbst), Touch an/aus, Tastengröße, Linkshänder, Vibration, Vollbild.
+- **Einstellungen:** Grafikstufe, FPS-Anzeige, Wetter und Tageszeit (nur Optik, je Gerät; in Survival laufen Tageszeit und Wetter von selbst: Regenschauer füllen den Regensammler schneller), Touch an/aus, Tastengröße, Linkshänder, Vibration, Vollbild.
 - **Karte:** Legende, Straßennamen, Mitspieler im Team.
 - **Gegner:** suchen nach Treffern Deckung, rücken von verschiedenen Seiten vor, feuern mit steigender Abschusszahl schneller.
 - **Als App:** Über HTTPS oder `localhost` installierbar (PWA), offline spielbar; der Bildschirm bleibt beim Spielen an.

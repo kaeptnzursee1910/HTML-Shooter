@@ -1111,6 +1111,7 @@ const SurvivalSys = {
       structures: this.structures.map(s => ({ id: s.id, type: s.type, x: s.x, y: s.y, z: s.z,
         yaw: s.yaw, hp: s.hp, opened: s.opened, storage: s.storage, owner: s.owner, plantedAt: s.plantedAt || 0 })),
       dayTime: World.dayTime,
+      rain: World.raining,
       bags: this.bagState(),
       depleted: this.depletedState(),
       vehicles: VehicleSys.vehicles.map(v => ({
@@ -1195,6 +1196,7 @@ const SurvivalSys = {
     if (Array.isArray(snapshot.bags)) this.syncBags(snapshot.bags);
     this.syncNodes(snapshot.depleted);
     if (Number.isFinite(snapshot.dayTime)) World.dayTime = Util.clamp(snapshot.dayTime, 0, .999999);
+    World.raining = snapshot.rain === true;
     if (Array.isArray(snapshot.vehicles)) {
       for (const saved of snapshot.vehicles.slice(0, VehicleSys.vehicles.length)) {
         if (!saved || !Number.isInteger(saved.id) || !VehicleSys.vehicles[saved.id]) continue;
@@ -1274,7 +1276,7 @@ const SurvivalSys = {
       const hour = Math.floor((World.dayTime * 24 + 6) % 24);
       worldCycle.textContent = (World.nightLevel > .5 ? "Nacht" : "Tag")
         + " · " + String(hour).padStart(2, "0") + ":00 · Bedrohung "
-        + Math.round(World.nightLevel * 100) + "%";
+        + Math.round(World.nightLevel * 100) + "%" + (World.raining ? " · 🌧 Regen" : "");
     }
     if (questHint) {
       questHint.textContent = state.quest
