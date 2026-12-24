@@ -155,6 +155,21 @@ Object.assign(SurvivalSys, {
       + (state.infection >= 100 ? 3 : state.infection >= 50 ? 1 : 0);
   },
 
+  /* Satt und versorgt heilt man langsam von selbst: am Lagerfeuer oder im eigenen Bett dreimal so schnell */
+  recover(id, state, pos, dt) {
+    const actor = NetSys.active && id !== NetSys.peerId && NetSys._actors && NetSys._actors[id];
+    const hp = id === this._localId() ? Player.hp : actor ? actor.hp : 0;
+    if (hp <= 0 || hp >= 100 || state.hunger < 60 || state.thirst < 60 || state.bleeding || state.infection >= 50) { state.healT = 0; return; }
+    const bed = this.bedOf(id);
+    const resting = this.nearFire(pos) || (bed && Math.hypot(bed.x - pos.x, bed.z - pos.z) < 3);
+    state.healT = (state.healT || 0) + dt * (resting ? 3 : 1);
+    if (state.healT < 3) return;
+    state.healT = 0;
+    state.hp = Math.min(100, hp + 1);
+    this.setHp(id, state.hp);
+    if (id === this._localId()) UISys.updateHud();
+  },
+
   /* ---------- Tod ---------- */
   onDeath(id, pos) {
     if (!this.enabled() || (NetSys.active && !NetSys.isHost)) return;

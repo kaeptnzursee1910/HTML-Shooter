@@ -391,4 +391,16 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   A.spatial = was;
   A.groan(true);
 }
+{ /* Erholung: satt heilt man langsam, am Feuer schneller, hungrig oder blutend gar nicht */
+  const id = S._localId(), me = S.localState(), P = G.Player, fire = S.nearFire, pos = { x: 4000, y: 0, z: 4000 };
+  const run = seconds => { for (let i = 0; i < seconds * 10; i++) S.recover(id, me, pos, .1); };
+  Object.assign(me, { hunger: 90, thirst: 90, bleeding: false, infection: 0, healT: 0 });
+  S.nearFire = () => false; P.hp = 50; run(12.5);
+  check(P.hp === 54, "satt: ein Punkt je 3 s (" + P.hp + ")");
+  S.nearFire = () => true; P.hp = 50; me.healT = 0; run(12.5);
+  check(P.hp === 62, "am Feuer dreimal so schnell (" + P.hp + ")");
+  P.hp = 50; me.bleeding = true; run(10); me.bleeding = false; me.hunger = 30; run(10);
+  check(P.hp === 50, "blutend oder hungrig: keine Erholung");
+  S.nearFire = fire; me.hunger = 100; P.hp = 100;
+}
 done("ITEMS");

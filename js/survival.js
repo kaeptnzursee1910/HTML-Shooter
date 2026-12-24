@@ -1059,6 +1059,7 @@ const SurvivalSys = {
         }
       } else {
         state.damageTimer = 1;
+        this.recover(id, state, pos, dt);
       }
     }
 
