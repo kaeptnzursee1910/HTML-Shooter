@@ -946,7 +946,8 @@ const NetSys = {
     const swimming = World.swimming(actor);
     if (swimming) { actor.crouch = false; actor.prone = false; }
     const speed = swimming ? (canSprint ? 3.8 : 2.6) * needFactor
-      : (canSprint ? 8.6 : actor.prone ? 1.3 : actor.crouch ? 2.8 : 5.4) * needFactor * (hurtLeg ? .55 : 1);
+      : (canSprint ? 8.6 : actor.prone ? 1.3 : actor.crouch ? 2.8 : 5.4) * needFactor * (hurtLeg ? .55 : 1)
+      * WeaponSys.moveFactor(!RoundSys.enabled() || RoundSys.hasWeapon(id, input.w) ? input.w : "pistol");
     let nx = actor.x + mx * speed * dt, nz = actor.z + mz * speed * dt;
     const blocked = (ax, az) => World.slopeBlocks(actor.x, actor.z, ax, az, undefined, true);
     if (blocked(nx, nz)) {

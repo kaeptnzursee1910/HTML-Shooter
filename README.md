@@ -26,6 +26,7 @@ Alle vier Karten haben zusätzliche, begehbare Deckungsriegel und versetzte Durc
 | Maus | Umsehen |
 | Klick / halten | Schießen (Halbschockler: ein Klick = ein Schuss) |
 | R | Nachladen |
+| Waffe (Einsatz/TDM) | Lauftempo wie bei CS: Messer am schnellsten, schwere Waffen langsamer |
 | . / mittlere Maustaste | Granate oder Knaller werfen (Survival) |
 | H (am Steuer) | Hupen |
 | Shift | Sprinten |

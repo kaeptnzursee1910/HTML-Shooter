@@ -71,6 +71,13 @@ const WeaponSys = {
     AudioSys.reloadDone();
     return on;
   },
+  /* Arena-Modi wie bei CS: mit dem Messer läuft man schneller, mit schwerem Gerät langsamer (Pistole = 1) */
+  MOVE: { knife: 1.14, shotgun: .95, magnum: .98, rifle: .92, dmr: .9, sniper: .86, lmg: .84 },
+  moveFactor(wid) {
+    const arena = typeof NetSys !== "undefined" && NetSys.active && (NetSys.matchMode === "rounds" || NetSys.matchMode === "tdm");
+    return arena ? this.MOVE[wid] || 1 : 1;
+  },
+
   spreadFactor(move, onGround, sprint, crouch, prone) {
     const m = Math.min(1, move || 0);
     const f = 1 + .6 * m + (sprint && m > .1 ? .6 : 0) + (onGround === false ? 1.8 : 0);

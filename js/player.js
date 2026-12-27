@@ -129,7 +129,7 @@ const Player = {
     if (typeof SurvivalSys !== "undefined") SurvivalSys.tickStamina(dt, sprinting, mlen > .1);
     Game.state.sprinting = sprinting && mlen > .1;
     const speed = swimming ? (sprinting ? 3.8 : 2.6) * needFactor
-      : (sprinting ? 8.6 : this.prone ? 1.3 : this.crouching ? 2.8 : 5.4) * needFactor * (hurtLeg ? .55 : 1);
+      : (sprinting ? 8.6 : this.prone ? 1.3 : this.crouching ? 2.8 : 5.4) * needFactor * (hurtLeg ? .55 : 1) * WeaponSys.moveFactor(WeaponSys.current);
     Game.state.sprintKick = Util.lerp(Game.state.sprintKick || 0, sprinting && mlen > .1 ? 5 : 0, Math.min(1, dt * 8));
 
     // Sprung

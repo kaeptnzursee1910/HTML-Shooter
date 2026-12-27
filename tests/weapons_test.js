@@ -30,4 +30,12 @@ for (const id of ["gasMask", "filterCartridge"]) check(found.includes(id), id + 
   check(P(1.2, "rifle") === 0 && P(.3, "pistol") === 0 && P(.3, "shotgun") === 0, "dicke Wand und schwache Waffen: aufgehalten");
   check(P(.3, "rifle", 5) === 0, "Ziel in der Wand zählt nicht");
 }
+{ /* Lauftempo je Waffe nur in den Arena-Modi */
+  const N = G.NetSys, W2 = G.WeaponSys, was = [N.active, N.matchMode];
+  N.active = true; N.matchMode = "tdm";
+  const fast = W2.moveFactor("knife"), slow = W2.moveFactor("sniper"), base = W2.moveFactor("pistol");
+  N.matchMode = "coop"; const coop = W2.moveFactor("knife");
+  check(fast > 1 && slow < 1 && base === 1 && coop === 1, "Messer schneller, Scharfschütze langsamer, außerhalb der Arena gleich");
+  N.active = was[0]; N.matchMode = was[1];
+}
 done("WEAPONS");
