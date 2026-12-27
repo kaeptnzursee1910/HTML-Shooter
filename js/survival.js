@@ -136,6 +136,7 @@ const SurvivalSys = {
     this._harvestAt = {};
     if (this.enabled()) { this.createNodes(); this._createLoot(); this.createBuildingLoot(); this.createZone(); } else { this.createNodesClear(); this.clearZone(); }
     this._hordeTimer = 45;
+    World.day = 1; this._moon = false;
     this._loadPersistentState();
     this.applyRespawn();
     this.updateHud();
@@ -1126,6 +1127,7 @@ const SurvivalSys = {
       structures: this.structures.map(s => ({ id: s.id, type: s.type, x: s.x, y: s.y, z: s.z,
         yaw: s.yaw, hp: s.hp, opened: s.opened, storage: s.storage, owner: s.owner, plantedAt: s.plantedAt || 0 })),
       dayTime: World.dayTime,
+      day: World.day,
       rain: World.raining,
       bags: this.bagState(),
       depleted: this.depletedState(),
@@ -1213,6 +1215,7 @@ const SurvivalSys = {
     this.syncNodes(snapshot.depleted);
     if (Number.isFinite(snapshot.dayTime)) World.dayTime = Util.clamp(snapshot.dayTime, 0, .999999);
     World.raining = snapshot.rain === true;
+    if (Number.isFinite(snapshot.day)) World.day = Util.clamp(Math.floor(snapshot.day), 1, 1e6);
     if (Array.isArray(snapshot.vehicles)) {
       for (const saved of snapshot.vehicles.slice(0, VehicleSys.vehicles.length)) {
         if (!saved || !Number.isInteger(saved.id) || !VehicleSys.vehicles[saved.id]) continue;
@@ -1295,7 +1298,10 @@ const SurvivalSys = {
     if (immunity) immunity.style.width = Math.round(Util.clamp(100 - (state.infection || 0), 0, 100)) + "%";
     if (worldCycle) {
       const hour = Math.floor((World.dayTime * 24 + 6) % 24);
-      worldCycle.textContent = "Tag " + this.daysAlive(state) + (World.nightLevel > .5 ? " · Nacht" : "")
+      const moon = World.fullMoon();
+      if (moon && !this._moon) UISys.toast("Vollmond – die Infizierten strömen zusammen!");
+      this._moon = moon;
+      worldCycle.textContent = "Tag " + this.daysAlive(state) + (moon ? " · Vollmond" : World.nightLevel > .5 ? " · Nacht" : "")
         + " · " + String(hour).padStart(2, "0") + ":00 · Bedrohung "
         + Math.round(World.nightLevel * 100) + "%" + (World.raining ? " · 🌧 Regen" : "");
     }

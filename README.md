@@ -80,6 +80,7 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
 - **Haltung und Lärm:** **X** halten zum Ducken, zweimal tippen zum Hinlegen (fast unsichtbar). Sprinten, Schüsse und fahrende Fahrzeuge locken Infizierte an; ein **Böller** (herstellen, im Inventar werfen) lenkt sie ab. Man hört sie stöhnen.
 - **Wasser:** An Fluss, Teich und Meer schöpft **F** trübes Wasser (mit Angel: geduckt). Roh macht es krank, am Lagerfeuer abgekocht ist es sauber. Regen füllt die Regensammler viermal so schnell.
 - **Fernglas:** Mit Fernglas im Gepäck (Militär, Polizei, Händler oder Werkbank) zoomt die rechte Maustaste bzw. **ZOOM** weit heran, sofern die Waffe kein eigenes Visier hat.
+- **Vollmond:** Jede vierte Nacht (ein Welttag dauert 4 Minuten) schimmert rot: mehr Infizierte, Horden viel häufiger, doppelte Erfahrung je Abschuss.
 - **Erholung:** Satt und getrunken heilt man langsam, am Lagerfeuer oder im eigenen Bett dreimal so schnell.
 - **Anzeige:** Schnellleiste mit Waffen und Verbrauchsgütern, Kompass mit Lager, Bett und Kartenmarken (auch die der Mitspieler), „Tag n“ für die Überlebenszeit.
 - **Aussehen:** Infizierte tragen verschiedene Kleidung mit passender Beute; bei Mitspielern sieht man, was sie angelegt haben. Abgeholzte Bäume kippen um und hinterlassen einen Stumpf.

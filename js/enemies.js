@@ -275,7 +275,8 @@ const EnemySys = {
     const k = Game.state.kills;
     const nightPressure = World.isSurvivalMap(Game.state.mapId)
       ? Math.round((World.nightLevel || 0) * 4) : 0;
-    const n = Util.clamp(3 + Math.floor(k / 3) + nightPressure, 3, 13);
+    let n = Util.clamp(3 + Math.floor(k / 3) + nightPressure, 3, 13);
+    if (World.isSurvivalMap(Game.state.mapId) && World.fullMoon()) n = Math.round(n * 1.6);
     /* Orte ziehen Infizierte an: draußen in der Wildnis ist es ruhiger */
     const c = Game.camera.position;
     return World.places.length && !World.places.some(p => Math.hypot(c.x - p.x, c.z - p.z) < p.r + 60) ? Math.ceil(n / 2) : n;

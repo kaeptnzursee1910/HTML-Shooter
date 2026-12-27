@@ -1788,6 +1788,8 @@ const World = {
   SUN_DIR: new THREE.Vector3(70, 62, 38).normalize(),
   _envTime: 0,
   dayTime: .25,
+  day: 1,                                   // Welttag (wechselt um 6 Uhr); jede vierte Nacht ist Vollmond
+  fullMoon() { return this.day % 4 === 0 && this.nightLevel > .6; },
   /* Survival-Wetter: der Host würfelt Regenschauer, `wet` zieht auf jedem Gerät weich nach */
   raining: false, weatherTimer: 200, wet: 0,
   _tickWeather(dt, running) {
@@ -1960,7 +1962,9 @@ const World = {
     this._envTime += dt;
     if (SurvivalSys.enabled() && Game.state.started && Game.state.playing
         && (!NetSys.active || NetSys.isHost)) {
-      this.dayTime = (this.dayTime + dt / 240) % 1;
+      const next = this.dayTime + dt / 240;
+      if (next >= 1) this.day++;
+      this.dayTime = next % 1;
     }
     this._tickWeather(dt, SurvivalSys.enabled() && Game.state.started && Game.state.playing && (!NetSys.active || NetSys.isHost));
     const survivalMap = SurvivalSys.enabled();
@@ -1974,7 +1978,7 @@ const World = {
     if (Game.hemi) Game.hemi.intensity = (.17 + daylight * .45) * (1 - .12 * wet);
     const uniforms = this._skyMat && this._skyMat.uniforms;
     if (uniforms && this._daySkyColors) {
-      const tint = new THREE.Color(0x14223c);
+      const tint = new THREE.Color(this.day % 4 === 0 ? 0x2a0509 : 0x14223c);   // Vollmondnächte schimmern rot
       if (uniforms.uZenith) uniforms.uZenith.value.copy(this._daySkyColors.zenith).lerp(tint, this.nightLevel * .93);
       if (uniforms.uHorizon) uniforms.uHorizon.value.copy(this._daySkyColors.horizon).lerp(tint, this.nightLevel * .86);
       if (uniforms.uSunColor) uniforms.uSunColor.value.copy(this._daySkyColors.sun).lerp(tint, this.nightLevel * .85);

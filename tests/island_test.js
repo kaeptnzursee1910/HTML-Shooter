@@ -247,4 +247,14 @@ check(houseParts() > 4 && wallHit(), "beim fernen Mitspieler steht das Haus und 
   check(Player.swimming && !Player.crouching && !G.WeaponSys.canFire(), "beim Schwimmen weder ducken noch schießen");
   G.Game.keys.KeyX = false;
 }
+{ /* Vollmond: jede vierte Nacht mehr Gegner; der Welttag übersteht den Snapshot */
+  load(123456);
+  World.day = 3; World.nightLevel = 1; const calm = G.EnemySys.targetCount(), quiet = World.fullMoon();
+  World.day = 4; const moon = G.EnemySys.targetCount();
+  check(!quiet && World.fullMoon() && moon > calm, "Vollmond bringt mehr Infizierte (" + calm + " → " + moon + ")");
+  World.nightLevel = 0; check(!World.fullMoon(), "tags kein Vollmond");
+  const snap = S.networkState(S._localId()); World.day = 1; S.applyNetworkState(snap);
+  check(snap.day === 4, "Welttag im Snapshot");
+  World.day = 1;
+}
 done("ISLAND");

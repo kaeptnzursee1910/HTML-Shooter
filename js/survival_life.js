@@ -317,7 +317,7 @@ Object.assign(SurvivalSys, {
   onCreatureDeath(enemy, source) {
     if (!this.enabled() || source === "turret") return;   // die Anlage sammelt keine Erfahrung
     const id = source === "local" || source === NetSys.peerId ? this._localId() : source;
-    this.addXp(this._ensurePlayer(id), enemy.def.passive ? 8 : 10);
+    this.addXp(this._ensurePlayer(id), enemy.def.passive ? 8 : World.fullMoon() ? 20 : 10);
     const items = enemy.def.passive ? enemy.def.drops : Outfits.drop(enemy);
     if (items) this.dropBag(enemy.group.position.x, enemy.group.position.z, items);
     this._broadcastState();
