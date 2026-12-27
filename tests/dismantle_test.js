@@ -54,10 +54,18 @@ const face = (dx, dz, yaw) => { put(base.x + dx, base.z + dz, base.y + .3); G.Ga
 const add = type => { Object.assign(me().inventory, { wood: 6, scrap: 6, stone: 6 }); return S.handleAction(id, "build:" + type); };
 face(0, 0, Math.PI); add("doorframe"); add("door");
 face(0, 0, Math.PI / 2); add("housewall");
-face(0, 0, -Math.PI / 2); add("housewall");
+face(0, 0, -Math.PI / 2); add("windowwall");
 face(0, 2.6, 0); add("roof");
 const types = S.structures.map(s => s.type).sort().join();
-check(types === "door,doorframe,foundation,housewall,housewall,housewall,roof", "Haus steht (" + types + ")");
+check(types === "door,doorframe,foundation,housewall,housewall,roof,windowwall", "Haus steht (" + types + ")");
+{ /* durch die Fensteröffnung geht die Kugel, durch die Brüstung nicht */
+  const w = S.structures.find(o => o.type === "windowwall"), THREE = G.THREE;
+  const normal = new THREE.Vector3(Math.sin(w.yaw), 0, Math.cos(w.yaw));
+  const hits = height => { w.group.updateMatrixWorld(true);
+    const from = new THREE.Vector3(w.x, w.y + height, w.z).addScaledVector(normal, -1);
+    return new THREE.Raycaster(from, normal, 0, 2).intersectObjects(w.meshes, false).length; };
+  check(!hits(1.4) && hits(.5) > 0 && hits(2.3) > 0 && w.colliders.length === 4, "Fensterwand: offen in der Mitte");
+}
 face(0, 0, 0);
 const listed = S.dismantleTargets(Player.pos).map(s => s.type);
 check(listed.includes("roof") && listed.includes("door") && !listed.includes("foundation") && !listed.includes("doorframe"), "Dach und Tür wählbar, Tragendes nicht (" + listed.join() + ")");

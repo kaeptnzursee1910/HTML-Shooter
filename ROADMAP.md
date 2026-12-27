@@ -169,3 +169,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O24 Tankstelle: verbrauchte Kanister bleiben leer zurück (auch als Werkstattbeute) und lassen sich an den Zapfsäulen am Rasthof Mitte mit F wieder füllen. *Test: island_test.*
 - [x] O25 Handgranate (Militärbeute, Werkbank): im Inventar werfen, nach 2 s Sprengwirkung in 7 m auf Infizierte, Tiere, Bauten und Spieler, auch den Werfer; Wände und Hügel schützen; lockt Infizierte an. *Test: items_test.*
 - [x] O26 Nachtsichtgerät (seltene Militärbeute, Kopfplatz, an der Figur sichtbar): die Lampen-Taste schaltet eine grüne Nachtsicht mit angehobenem Grundlicht; Absetzen beendet sie. *Test: items_test.*
+- [x] O27 Fensterwand beim Bauen: feste Wand mit Öffnung, durch die man aus der Basis schießt; trägt ein Dach wie die Hauswand. *Test: dismantle_test.*

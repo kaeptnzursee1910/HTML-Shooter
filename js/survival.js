@@ -21,6 +21,8 @@ const SURVIVAL_STRUCTURE_DEFS = {
   housewall: { name: "Hauswand", width: 4, height: 2.7, depth: .22, color: 0x9a7346, hp: 200, grid: "edge", cost: { wood: 4 } },
   doorframe: { name: "Türrahmen", width: 4, height: 2.7, depth: .22, color: 0x8a6840, hp: 200, grid: "edge", cost: { wood: 4 },
     parts: [[1.3, 2.7, .22, -1.35, 0], [1.3, 2.7, .22, 1.35, 0], [1.4, .5, .22, 0, 2.2]] },
+  windowwall: { name: "Fensterwand", width: 4, height: 2.7, depth: .22, color: 0x94704a, hp: 190, grid: "edge", cost: { wood: 4 },
+    parts: [[1.2, 2.7, .22, -1.4, 0], [1.2, 2.7, .22, 1.4, 0], [1.6, .9, .22, 0, 0], [1.6, .8, .22, 0, 1.9]] },
   door: { name: "Tür", width: 1.38, height: 2.18, depth: .12, color: 0x6a4424, hp: 150, grid: "edge", cost: { wood: 3, scrap: 2 } },
   roof: { name: "Dach", width: 4, height: .22, depth: 4, color: 0x6e4a3a, hp: 200, grid: "cell", raise: 2.7, cost: { wood: 4 } },
   campfire: { name: "Lagerfeuer", width: .9, height: .3, depth: .9, color: 0x5a4636, hp: 60, cost: { wood: 3, stone: 2 } },
@@ -772,7 +774,7 @@ const SurvivalSys = {
       && Math.abs(s.y + .3 - pos.y) < 2.5);
     let y = floor && type !== "foundation" ? floor.y + .3 : World.heightAt(x, z);
     if (def.raise) {
-      const wall = this.structures.find(s => (s.type === "housewall" || s.type === "doorframe") && Math.hypot(s.x - x, s.z - z) <= GRID / 2 + .1);
+      const wall = this.structures.find(s => (s.type === "housewall" || s.type === "windowwall" || s.type === "doorframe") && Math.hypot(s.x - x, s.z - z) <= GRID / 2 + .1);
       if (!wall) return { error: "Ein Dach braucht eine Wand darunter" };
       y = wall.y + def.raise;
     }
@@ -916,9 +918,9 @@ const SurvivalSys = {
     const others = this.structures.filter(o => o !== record);
     if (record.type === "foundation") return others.some(o => near(o, GRID / 2 + .1) && o.y > record.y + .1);
     if (record.type === "doorframe" && others.some(o => o.type === "door" && near(o, .5))) return true;
-    if (record.type !== "doorframe" && record.type !== "housewall") return false;
+    if (record.type !== "doorframe" && record.type !== "housewall" && record.type !== "windowwall") return false;
     return others.some(roof => roof.type === "roof" && Math.hypot(roof.x - record.x, roof.z - record.z) <= GRID / 2 + .1
-      && !others.some(o => (o.type === "doorframe" || o.type === "housewall") && Math.hypot(roof.x - o.x, roof.z - o.z) <= GRID / 2 + .1));
+      && !others.some(o => (o.type === "doorframe" || o.type === "housewall" || o.type === "windowwall") && Math.hypot(roof.x - o.x, roof.z - o.z) <= GRID / 2 + .1));
   },
   /* Eigenes Bauteil abbauen: halbes Material zurück, Inhalt und Übriges als Beutesack */
   dismantle(id, target) {
