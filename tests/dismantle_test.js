@@ -127,4 +127,24 @@ for (const action of ["build", "buildStation", "buildStorage", "buildGate"]) {
   }
   check(!!st && top > 2.8, "die Treppe führt auf Dachhöhe (" + top.toFixed(2) + " m)");
 }
+for (const raised of [false, true]) { /* von der Treppe weiter auf das Dach eines Hauses, mit und ohne Fundament */
+  const P = G.Player, W = G.World, flat = [];
+  for (let fx = -360; fx <= 360 && flat.length < 2; fx += 40) for (let fz = -360; fz <= 360 && flat.length < 2; fz += 40) {   // ebener, freier Bauplatz
+    let ok = !W.inSafeZone(fx, fz) && !W._wet(fx, fz) && !W.colliders.some(c => c.minX < fx + 3 && c.maxX > fx - 3 && c.minZ < fz + 4 && c.maxZ > fz - 7);
+    for (let dx = -2; dx <= 2; dx += 2) for (let dz = -6; dz <= 4; dz += 1) if (Math.abs(W.heightAt(fx + dx, fz + dz)) > .02) ok = false;
+    if (ok) flat.push([fx, fz]);
+  }
+  const [x, z] = flat[raised ? 1 : 0], own = S._localId();
+  for (const o of S.structures.slice()) S._removeStructure(o);
+  S.structures = [];
+  const place = (type, px, pz) => { P.pos.set(px, W.heightAt(px, pz) + (raised && type !== "foundation" && type !== "stairs" ? .3 : 0), pz);
+    G.Game.state.yaw = 0; Object.assign(S.localState().inventory, { wood: 12, stone: 12, scrap: 12 });
+    S.handleAction(own, "build:" + type); return S.structures[S.structures.length - 1]; };
+  if (raised) place("foundation", x, z - 4 + 2.6);
+  const wall = place("housewall", x, z - 2 + 2.6), roof = place("roof", x, z - 4 + 2.6), st = place("stairs", x, z + 2.6);
+  P.pos.set(st.x, W.heightAt(st.x, st.z + 2.6), st.z + 2.6); P.onGround = true; P.prone = P.crouching = false; G.Game.state.yaw = 0;
+  for (let i = 0; i < 200 && P.pos.z > roof.z; i++) P.update(.03, { x: 0, z: 1 });
+  check(wall.type === "housewall" && roof.type === "roof" && st.type === "stairs" && P.pos.z <= roof.z + .2 && Math.abs(P.pos.y - (roof.y + .22)) < .05,
+    "von der Treppe aufs Dach" + (raised ? " eines Hauses mit Fundament" : "") + " (" + (P.pos.y - roof.y).toFixed(2) + " über Dachunterkante, z " + (P.pos.z - roof.z).toFixed(1) + ")");
+}
 done("DISMANTLE");
