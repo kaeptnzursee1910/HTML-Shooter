@@ -36,6 +36,7 @@ const ITEM_DEFS = {
   ammo_arrow: { name: "Pfeile", cat: "ammo", weight: .08, color: 0xb59a6a, stack: 24 },
 
   knife:      { name: "Messer", cat: "weapon", weight: .5, color: 0xcccccc, stack: 1, weapon: "knife" },
+  machete:    { name: "Machete", cat: "weapon", weight: 1.2, color: 0x9aa4aa, stack: 1, weapon: "machete" },
   axe:        { name: "Axt", cat: "weapon", weight: 2.5, color: 0x8a5a3a, stack: 1, weapon: "axe" },
   pickaxe:    { name: "Spitzhacke", cat: "weapon", weight: 3, color: 0x666666, stack: 1, weapon: "pickaxe" },
   w_pistol:   { name: "Pistole", cat: "weapon", weight: 1.2, color: 0x333840, stack: 1, weapon: "pistol" },
@@ -77,6 +78,7 @@ const RECIPES = [
   { id: "bandage", needs: { cloth: 2 }, gives: { bandage: 1 } },
   { id: "splint", needs: { wood: 2, cloth: 1 }, gives: { splint: 1 } },
   { id: "knife", needs: { scrap: 2, wood: 1 }, gives: { knife: 1 } },
+  { id: "machete", needs: { scrap: 5, wood: 1 }, gives: { machete: 1 }, bench: true },
   { id: "axe", needs: { wood: 3, scrap: 2 }, gives: { axe: 1 } },
   { id: "pickaxe", needs: { wood: 3, scrap: 3 }, gives: { pickaxe: 1 } },
   { id: "packSmall", needs: { cloth: 4 }, gives: { packSmall: 1 } },

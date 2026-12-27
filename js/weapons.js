@@ -11,6 +11,7 @@ const WEAPON_DEFS = {
   shotgun: { name: "Schrotflinte",  dmg: 11,  rate: .8,   mag: 6,  reload: 2.3, spread: .085,  range: 60,  auto: false, pellets: 8, reserveMax: 48,       recoilKick: 1.2, shakeAmt: .16 },
   fists:   { name: "Fäuste",        dmg: 9,   rate: .45,  mag: 1,  reload: 0,   spread: 0, range: 2.1, auto: false, pellets: 1, reserveMax: 0, recoilKick: 0, shakeAmt: .03, melee: true },
   knife:   { name: "Messer",        dmg: 34,  rate: .42,  mag: 1,  reload: 0,   spread: 0, range: 2.3, auto: false, pellets: 1, reserveMax: 0, recoilKick: 0, shakeAmt: .05, melee: true },
+  machete: { name: "Machete",       dmg: 40,  rate: .5,   mag: 1,  reload: 0,   spread: 0, range: 2.6, auto: true,  pellets: 1, reserveMax: 0, recoilKick: 0, shakeAmt: .06, melee: true },
   axe:     { name: "Axt",           dmg: 45,  rate: .75,  mag: 1,  reload: 0,   spread: 0, range: 2.6, auto: true,  pellets: 1, reserveMax: 0, recoilKick: 0, shakeAmt: .08, melee: true },
   pickaxe: { name: "Spitzhacke",    dmg: 38,  rate: .8,   mag: 1,  reload: 0,   spread: 0, range: 2.6, auto: true,  pellets: 1, reserveMax: 0, recoilKick: 0, shakeAmt: .08, melee: true },
   sniper:  { name: "Scharfschütze", dmg: 130, rate: .7,   mag: 5,  reload: 2.6, spread: .0015, range: 500, auto: false, pellets: 1, reserveMax: 40,       recoilKick: 1.5, shakeAmt: .2, zoomFov: 20 },
@@ -212,6 +213,19 @@ const WeaponSys = {
         muzzleZ = -.34;
         addHand(0, -.04, -.012, -.04, false, true);
         break;
+      case "machete": {
+        const blade = new THREE.Group(), add = m => { g.remove(m); blade.add(m); return m; };
+        add(box(.012, .075, .5, 0, .012, -.26, greyMetal));      // breite, lange Klinge
+        add(box(.01, .045, .07, 0, .027, -.54, greyMetal));      // Spitze
+        add(box(.03, .09, .02, 0, 0, 0, darkPoly));              // Parierstange
+        blade.position.set(0, -.012, -.07);
+        blade.rotation.set(.42, 0, .9);                          // schräg nach oben, Fläche sichtbar
+        g.add(blade);
+        box(.03, .045, .14, 0, -.012, .0, woodMat);              // Griff
+        muzzleZ = -.64;
+        addHand(0, -.04, -.012, -.04, false, true);
+        break;
+      }
       case "axe":
       case "pickaxe": {
         const tool = new THREE.Group(), add = m => { g.remove(m); tool.add(m); return m; };
@@ -1110,7 +1124,7 @@ const WeaponSys = {
   },
 
   ownedList() {
-    const order = ["fists", "knife", "axe", "pickaxe", "pistol", "smg", "rifle", "shotgun", "sniper", "magnum", "dmr", "lmg", "bow"];
+    const order = ["fists", "knife", "machete", "axe", "pickaxe", "pistol", "smg", "rifle", "shotgun", "sniper", "magnum", "dmr", "lmg", "bow"];
     return order.filter(id => this.owned[id]);
   },
 };

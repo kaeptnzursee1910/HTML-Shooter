@@ -171,3 +171,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O26 Nachtsichtgerät (seltene Militärbeute, Kopfplatz, an der Figur sichtbar): die Lampen-Taste schaltet eine grüne Nachtsicht mit angehobenem Grundlicht; Absetzen beendet sie. *Test: items_test.*
 - [x] O27 Fensterwand beim Bauen: feste Wand mit Öffnung, durch die man aus der Basis schießt; trägt ein Dach wie die Hauswand. *Test: dismantle_test.*
 - [x] O28 Minikarte nicht mehr lange blau: die Geländekarte wird zuerst rund um den Spieler gezeichnet statt ab dem Startlager. *Test: island_test; im Spiel angesehen.*
+- [x] O29 Machete: Nahkampfwaffe zwischen Messer und Axt (schneller Hieb, 40 Schaden), aus Werkstattbeute oder von der Werkbank. *Test: items_test; im Spiel angesehen.*

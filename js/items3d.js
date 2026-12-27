@@ -95,6 +95,7 @@ const ItemModels = {
       case "ammo_shell": box(.2, .11, .15, 0x6b2a22, 0, .055, 0); pile(4, i => { cyl(.03, .11, base, -.09 + i * .06, .032, .14, FLAT, 0, 0); cyl(.031, .025, 0xd8b04a, -.09 + i * .06, .032, .19, FLAT, 0, 0); }); break;
       case "ammo_arrow": pile(5, i => { cyl(.012, .6, base, 0, .014 + (i % 2) * .02, -.05 + i * .025, 0, 0, FLAT); box(.07, .006, .03, white, -.27, .02 + (i % 2) * .02, -.05 + i * .025); box(.04, .01, .018, metal, .31, .016 + (i % 2) * .02, -.05 + i * .025); }); break;
       case "knife": box(.2, .012, .045, metal, .09, .02, 0); box(.025, .03, .09, dark, -.02, .022, 0); box(.13, .035, .038, wood, -.095, .022, 0); break;
+      case "machete": box(.42, .012, .07, metal, .12, .02, 0); box(.03, .03, .1, dark, -.1, .022, 0); box(.14, .035, .042, wood, -.18, .022, 0); break;
       case "axe": box(.62, .04, .045, wood, 0, .025, 0); box(.11, .05, .17, metal, .27, .03, -.07); box(.16, .025, .04, 0xc7ced3, .27, .03, -.16); break;
       case "pickaxe": box(.62, .04, .045, wood, 0, .025, 0); box(.06, .05, .2, metal, .29, .032, 0); box(.04, .035, .16, metal, .26, .032, -.16, 0, .4, 0); box(.04, .035, .16, metal, .26, .032, .16, 0, -.4, 0); break;
       case "fishingRod": cyl(.018, .9, base, 0, .03, 0, 0, 0, FLAT, .006); cyl(.05, .04, dark, -.3, .05, .04, FLAT, 0, 0); cyl(.022, .16, dark, -.38, .03, 0, 0, 0, FLAT); break;
