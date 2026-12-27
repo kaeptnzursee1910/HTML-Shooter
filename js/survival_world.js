@@ -129,8 +129,8 @@ Object.assign(SurvivalSys, {
     if (!this.enabled()) return;
     const state = this._ensurePlayer(id);
     const armor = this.armorOf(state);
-    state.infection = Math.min(100, state.infection + (typeId === "brute" ? 12 : 7) * (1 - armor));
-    if (!state.bleeding && Math.random() < (typeId === "brute" ? .45 : .18) * (1 - armor)) {
+    state.infection = Math.min(100, state.infection + (typeId === "brute" || typeId === "giant" ? 12 : 7) * (1 - armor));
+    if (!state.bleeding && Math.random() < (typeId === "brute" || typeId === "giant" ? .45 : .18) * (1 - armor)) {
       state.bleeding = true;
       this._notify(id, "Du blutest – Verband benutzen");
     }
@@ -270,7 +270,15 @@ Object.assign(SurvivalSys, {
       e.alerted = true;
       e.lastSeen = { x: Player.pos.x, z: Player.pos.z };
     }
-    UISys.toast("Eine Horde nähert sich!");
+    /* bei Vollmond führt einmal je Nacht ein Hüne die Horde an */
+    let boss = false;
+    if (World.fullMoon() && this._giantDay !== World.day) {
+      this._giantDay = World.day;
+      const g = EnemySys.spawn("giant", { x: at.x - 2, z: at.z - 2 });
+      g.alerted = true; g.lastSeen = { x: Player.pos.x, z: Player.pos.z };
+      boss = true;
+    }
+    UISys.toast(boss ? "Ein Hüne führt die Horde an!" : "Eine Horde nähert sich!");
     AudioSys.alert();
   },
 });

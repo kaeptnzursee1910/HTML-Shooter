@@ -141,7 +141,7 @@ const SurvivalSys = {
     this._harvestAt = {};
     if (this.enabled()) { this.createNodes(); this._createLoot(); this.createBuildingLoot(); this.createZone(); } else { this.createNodesClear(); this.clearZone(); }
     this._hordeTimer = 45;
-    World.day = 1; this._moon = false;
+    World.day = 1; this._moon = false; this._giantDay = 0;
     this._loadPersistentState();
     this.applyRespawn();
     this.updateHud();

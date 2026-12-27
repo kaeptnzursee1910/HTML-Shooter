@@ -51,6 +51,12 @@ const ENEMY_TYPES = {
     range: 1.8, minDist: .9, accuracy: 1, score: 160, scale: 1.1, melee: true, blast: { r: 4.5, dmg: 35 },
     color: 0x8b8a5e, accent: 0x6a4a3a,
   },
+  /* Boss der Vollmondnächte – kommt nur mit einer Horde, nie zufällig */
+  giant: {
+    name: "Hüne", hp: 1400, speed: 2.4, dmg: 42, fireRate: 2.1, burst: 1, burstGap: .1,
+    range: 2.9, minDist: 1.4, accuracy: 1, score: 1000, scale: 1.95, melee: true,
+    color: 0x46503f, accent: 0x6a2a22,
+  },
   brute: {
     name: "Koloss", hp: 480, speed: 2.1, dmg: 30, fireRate: 1.9, burst: 1, burstGap: .1,
     range: 2.2, minDist: 1, accuracy: 1, score: 300, scale: 1.45, melee: true,
@@ -834,7 +840,7 @@ const EnemySys = {
       if (e.groanT <= 0) {
         const roused = e.alerted || e.moving;
         e.groanT = roused ? Util.rand(2, 5) : Util.rand(5, 11);
-        AudioSys.spatial(e.group.position, () => AudioSys.groan(e.typeId === "brute"), 40);
+        AudioSys.spatial(e.group.position, () => AudioSys.groan(e.typeId === "brute" || e.typeId === "giant"), 40);
       }
     }
 

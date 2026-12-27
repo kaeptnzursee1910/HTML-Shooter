@@ -278,4 +278,18 @@ check(houseParts() > 4 && wallHit(), "beim fernen Mitspieler steht das Haus und 
   check(order.slice(0, 3).join() === "630,629,631" && Math.abs(order[3] - 100) < 1 && I._chartNext(5) === -1
     && new Set(order).size === 800, "Kartenzeilen: nächste zum Spieler zuerst, keine doppelt");
 }
+{ /* Hüne: nur bei Vollmond, einmal je Nacht, mit sicherer Beute */
+  load(123456);
+  const E = G.EnemySys, giants = () => E.enemies.filter(e => e.typeId === "giant" && e.state === "alive");
+  Player.pos.set(600, h(600, 300), 300);
+  const horde = () => { S._hordeTimer = 0; S.updateHordes(1); };
+  World.day = 3; World.nightLevel = 1; horde(); const calm = giants().length;
+  World.day = 4; horde(); const first = giants().length; horde(); const again = giants().length;
+  check(calm === 0 && first === 1 && again === 1, "ein Hüne je Vollmondnacht (" + [calm, first, again] + ")");
+  const boss = giants()[0], bags = S.bags.length;
+  E.applyHit(boss, 5000, boss.group.position.clone(), false);
+  const bag = S.bags[S.bags.length - 1];
+  check(S.bags.length === bags + 1 && bag.items.grenade === 2, "Hüne lässt seltene Beute fallen");
+  World.day = 1; World.nightLevel = 0;
+}
 done("ISLAND");
