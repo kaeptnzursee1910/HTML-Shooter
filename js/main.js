@@ -124,6 +124,7 @@ const Main = {
       if (!e.repeat) {
         if (e.code === "KeyF") SurvivalSys.requestAction("loot");
         if (e.code === "KeyG") SurvivalSys.requestAction("eat");
+        if (e.code === "Period" && !e.repeat) SurvivalSys.quickThrow();
         if (e.code === "KeyT") SurvivalSys.requestAction("drink");
         if (e.code === "KeyC") SurvivalSys.requestAction("bandage");
         if (e.code === "KeyH") SurvivalSys.requestAction(VehicleSys.driving ? "horn" : "medkit");
@@ -175,6 +176,7 @@ const Main = {
 
     document.addEventListener("mousedown", e => {
       if (touchOn()) return;                       // Touch hat eigene Tasten
+      if (e.button === 1 && !e.repeat && SurvivalSys.enabled() && Game.state.playing && !InvUI.open && !MapUI.open) { e.preventDefault(); SurvivalSys.quickThrow(); }
       if (e.button === 0) {
         if (RoundSys.cycleSpectate()) return;             // tot: Zuschauer-Wechsel
         this.mouseDown = true;

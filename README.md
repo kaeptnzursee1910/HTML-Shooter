@@ -80,7 +80,7 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
 - **Zustand:** Waffen, Werkzeug und Schutzkleidung aus der Welt sind gebraucht (30–100 %), nutzen sich ab und lassen sich im Inventar reparieren. Unter 50 % lässt der Schaden nach.
 - **Haltung und Lärm:** **X** halten zum Ducken, zweimal tippen zum Hinlegen (fast unsichtbar). Sprinten, Schüsse und fahrende Fahrzeuge locken Infizierte an; ein **Böller** (herstellen, im Inventar werfen) lenkt sie ab. Man hört sie stöhnen.
 - **Tanken:** Verbrauchte Kanister bleiben leer zurück; an den Zapfsäulen am **Rasthof Mitte** füllt **F** sie wieder.
-- **Handgranate:** Aus Militärbeute oder von der Werkbank; im Inventar werfen. Nach 2 Sekunden trifft die Explosion alles in 7 m – auch dich. Wände und Hügel schützen.
+- **Handgranate:** Aus Militärbeute oder von der Werkbank; werfen mit der **Punkt-Taste** oder der mittleren Maustaste (Touch: **WURF**), auch im Inventar. Nach 2 Sekunden trifft die Explosion alles in 7 m – auch dich. Wände und Hügel schützen.
 - **Nachtsichtgerät:** Seltene Militärbeute für den Kopfplatz; die Lampen-Taste (**0** / **LICHT**) schaltet dann die grüne Nachtsicht.
 - **Nachlass:** Beim Tod bleibt dein Gepäck als Beutesack liegen; Karte und Kompass (☠) führen dich zurück, bis du ihn leerst oder er nach 30 Minuten verfällt.
 - **Koop:** Infizierte, Tiere und Horden gibt es rund um jeden Mitspieler, nicht nur beim Wirt.

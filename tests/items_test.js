@@ -480,4 +480,12 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   check(F.particles.length === 64 && !F.throws.length, "Gast sieht die Explosionswolke");
   F.reset();
 }
+{ /* Schnellwurf: Granate vor Knaller */
+  const inv = S.localState().inventory, lure = Object.keys(G.ITEM_DEFS).find(k => G.ITEM_DEFS[k].lure);
+  inv.grenade = 0; inv[lure] = 1; const first = S.throwable();
+  inv.grenade = 1; const best = S.throwable();
+  S.crackers.length = 0; G.Game.state.dead = false; S.quickThrow();
+  check(first === lure && best === "grenade" && inv.grenade === 0 && S.crackers.length === 1 && S.throwable() === lure, "Schnellwurf nimmt zuerst die Granate");
+  inv[lure] = 0; S.crackers.length = 0;
+}
 done("ITEMS");

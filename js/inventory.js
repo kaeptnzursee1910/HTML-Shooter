@@ -233,6 +233,17 @@ Object.assign(SurvivalSys, {
     this.showThrow(o, p, c.t, !!blast);
     if (NetSys.active && NetSys.isHost) NetSys._send({ t: "throwFx", o, p, s: c.t, b: !!blast });
   },
+  /* Schnellwurf: zuerst die Granate, sonst ein Lärmköder */
+  throwable(state) {
+    const inv = (state || this.localState()).inventory;
+    const kinds = Object.keys(ITEM_DEFS).filter(k => inv[k] > 0 && (ITEM_DEFS[k].blast || ITEM_DEFS[k].lure));
+    return kinds.find(k => ITEM_DEFS[k].blast) || kinds[0] || "";
+  },
+  quickThrow() {
+    const kind = this.throwable();
+    if (kind) this.requestAction("use:" + kind);
+    else UISys.toast("Nichts zum Werfen im Gepäck");
+  },
   /* boom: beim Gast, der die Explosion nicht selbst rechnet */
   showThrow(o, p, seconds, blast, boom) {
     Effects.throwArc(new THREE.Vector3(o[0], o[1], o[2]), new THREE.Vector3(p[0], p[1], p[2]), seconds, blast ? 0x2f3a24 : 0xc0392b, boom);

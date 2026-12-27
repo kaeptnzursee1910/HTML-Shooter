@@ -57,6 +57,7 @@ const TouchSys = {
       #tBuy { right: 16px; top: 64px; width: 56px; height: 56px; font-size: 11px; display: none; }
       #tNade { right: 236px; bottom: 112px; width: 58px; height: 58px; font-size: 11px; display: none; }
       #tAct { right: 236px; bottom: 182px; width: 58px; height: 58px; font-size: 10px; display: none; }
+      body.survival #tNade { bottom: 182px; }   /* dort liegt NEHMEN darunter; AKTION gibt es im Survival nicht */
       #tDrop { right: 236px; bottom: 252px; width: 52px; height: 52px; font-size: 9px; display: none; }
       #tPause { right: 16px; top: 12px; width: 44px; height: 44px; font-size: 16px; }
       #tTorch { right: 124px; top: 12px; width: 44px; height: 44px; font-size: 9px; }
@@ -83,6 +84,7 @@ const TouchSys = {
         #tDuck { right: 164px; bottom: 14px; }
         #tReload { right: 14px; bottom: 106px; } #tWeapon { right: 70px; bottom: 106px; } #tAim { right: 126px; bottom: 106px; }
         #tTake, #tNade { right: 182px; bottom: 66px; } #tAct { right: 182px; bottom: 122px; }
+        body.survival #tNade { bottom: 122px; }
         #tUse { right: 126px; bottom: 162px; } #touchUI #tDrop { right: 182px; bottom: 178px; width: 44px; height: 44px; }
         #tBag, #tBuy { right: 12px; top: 62px; }
         #touchUI #tPause, #touchUI #tTorch, #touchUI #tScore, #touchUI #tMap, #touchUI #tChat, #touchUI #tHorn { width: 44px; height: 44px; }
@@ -125,7 +127,7 @@ const TouchSys = {
       this.bDuck.style.background = Game.keys.KeyX || Player.prone ? "rgba(255,210,77,.55)" : "";
     });
     this._tap(this.bBuy, () => { if (RoundSys.buyOpen) RoundSys.closeBuy(); else if (RoundSys.openBuy()) this.release(); });
-    this._tap(this.bNade, () => RoundSys.throwKey());
+    this._tap(this.bNade, () => { if (RoundSys.enabled()) RoundSys.throwKey(); else SurvivalSys.quickThrow(); });
     this._tap(this.bTorch, () => WeaponSys.toggleTorch());
     this._tap(this.bHorn, () => SurvivalSys.requestAction("horn"));
     this._tap(this.bDrop, () => RoundSys.request({ a: "drop" }));
@@ -288,7 +290,10 @@ const TouchSys = {
     const net = typeof NetSys !== "undefined" && NetSys.active;
     if (net !== this._net) { this._net = net; this.bChat.style.display = net ? "flex" : "none"; }
     const rd = RoundSys.enabled();
-    if (rd !== this._rd) { this._rd = rd; this.bBuy.style.display = this.bNade.style.display = this.bAct.style.display = this.bDrop.style.display = rd ? "flex" : "none"; }
+    if (rd !== this._rd) { this._rd = rd; this.bBuy.style.display = this.bAct.style.display = this.bDrop.style.display = rd ? "flex" : "none"; }
+    /* WURF auch im Survival, solange eine Granate oder ein Knaller im Gepäck ist */
+    const nade = rd || (sv && !VehicleSys.driving && !!SurvivalSys.throwable());   // am Steuer sitzt dort die Hupe
+    if (nade !== this._nade || rd !== this._nadeRd) { this._nade = nade; this._nadeRd = rd; this.bNade.style.display = nade ? "flex" : "none"; }
     const mp = typeof NetSys !== "undefined" && NetSys.active;
     if (mp !== this._mp) { this._mp = mp; this.bScore.style.display = mp ? "flex" : "none"; }
   },

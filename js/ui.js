@@ -119,6 +119,8 @@ const UISys = {
       const kind = kinds.find(k => state.inventory[k] > 0);
       if (kind) slots.push({ key, kind, name: ITEM_DEFS[kind].name, note: "×" + state.inventory[kind], use: true });
     }
+    const nade = show && SurvivalSys.throwable(state);
+    if (nade) slots.push({ key: ".", kind: nade, name: ITEM_DEFS[nade].name, note: "×" + state.inventory[nade], use: true });
     const sig = JSON.stringify(slots);
     if (sig === this._hotbarSig) return;
     this._hotbarSig = sig;
