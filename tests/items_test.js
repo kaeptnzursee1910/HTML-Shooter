@@ -413,4 +413,16 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   check(!without && bare && W.canZoom() && W.zoomFov() === 16 && W.glassing() && !W.canFire(), "Fernglas zoomt, solange kein Schuss fällt");
   W.zooming = false; me.inventory.binoculars = had || 0;
 }
+{ /* Hupe: nur am Steuer, lockt Infizierte an, nicht im Dauerfeuer */
+  const id = S._localId(), V = G.VehicleSys, v = V.vehicles[0], was = V.driving;
+  V.driving = null; v.driverId = null;
+  const walking = S.honk(id);
+  V.driving = v; v.disabled = false; S._honkAt = {};
+  const first = S.honk(id), again = S.honk(id);
+  check(!walking && first && !again, "Hupe nur am Steuer und mit Pause");
+  const night = G.World.nightLevel; G.World.nightLevel = 1; S.updateHeadlights();
+  const lit = S._headlight.intensity; G.World.nightLevel = 0; S.updateHeadlights();
+  check(lit > 0 && S._headlight.intensity === 0, "Scheinwerfer nur nachts");
+  V.driving = was; G.World.nightLevel = night;
+}
 done("ITEMS");

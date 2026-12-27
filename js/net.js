@@ -16,7 +16,7 @@ const NET_MAX_ENTITIES = 14;                // Spieler + Bots im Rundenmodus
 const NET_REWIND_MAX = 250;                 // Lag-Kompensation: höchstens so weit zurück (ms)
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
-const NET_PROTOCOL_VERSION = 32;
+const NET_PROTOCOL_VERSION = 33;
 const NET_WORLD_VERSION = 1;
 const NET_SIM_HZ = 60;
 const NET_SNAPSHOT_HZ = 60;               // Positionen (unzuverlässiger Kanal)
@@ -1389,6 +1389,9 @@ const NetSys = {
         break;
       case "input": if (this.isHost) this._onInput(m, fromId); break;
       case "shotReq": if (this.isHost) this._onShotRequest(m, fromId); break;
+      case "horn":
+        if (!this.isHost && m.from === this.hostId && Number.isFinite(m.x) && Number.isFinite(m.z)) AudioSys.horn({ x: m.x, y: 1, z: m.z });
+        break;
       case "shotFx":
         if (!this.isHost && m.from === this.hostId) this._onShotFx(m);
         break;

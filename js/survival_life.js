@@ -111,8 +111,43 @@ Object.assign(SurvivalSys, {
     return this.structures.some(g => g.type === "generator" && g.storage.fuelCan > 0 && Math.hypot(g.x - s.x, g.z - s.z) <= POWER_RADIUS);
   },
   /* Ein echtes Licht wandert zum nächsten brennenden Flutlicht (feste Anzahl Lichter, sonst neue Shader) */
+  /* Scheinwerfer: nachts leuchtet das nächste besetzte Fahrzeug (ein festes Licht, wie beim Flutlicht) */
+  updateHeadlights() {
+    if (!this._headlight) {
+      this._headlight = new THREE.SpotLight(0xfff0c8, 0, 55, .55, .5, 1.1);
+      this._headTarget = this._headlight.target;
+    }
+    if (this._headlight.parent !== this.scene) this.scene.add(this._headlight, this._headTarget);
+    let best = null, bd = 120 * 120;
+    if (this.enabled() && (World.nightLevel || 0) > .4) for (const v of VehicleSys.vehicles) {
+      if (!v.driverId && VehicleSys.driving !== v || v.disabled) continue;
+      const d = (v.x - Player.pos.x) ** 2 + (v.z - Player.pos.z) ** 2;
+      if (d < bd) { bd = d; best = v; }
+    }
+    this._headlight.intensity = best ? 3.2 * World.nightLevel : 0;
+    if (!best) return;
+    const fx = -Math.sin(best.yaw), fz = -Math.cos(best.yaw), y = best.group.position.y;
+    this._headlight.position.set(best.x + fx * 2, y + 1.1, best.z + fz * 2);
+    this._headTarget.position.set(best.x + fx * 20, y, best.z + fz * 20);
+  },
+  /* Hupe: nur der Fahrer; alle hören sie, Infizierte auch – und kommen */
+  honk(id) {
+    const own = id === this._localId();
+    const v = own && VehicleSys.driving || VehicleSys.vehicles.find(v => v.driverId === id);
+    if (!v || v.disabled) return false;
+    const now = performance.now();
+    this._honkAt = this._honkAt || {};
+    if (now - (this._honkAt[id] || -1e9) < 1500) return false;
+    this._honkAt[id] = now;
+    const at = { x: v.x, y: 1, z: v.z };
+    EnemySys.hear(at, 90);
+    AudioSys.horn(at);
+    if (NetSys.active && NetSys.isHost) for (const g of NetSys._guests) if (g.pid) NetSys._sendToPeer(g.pid, { t: "horn", x: v.x, z: v.z });
+    return true;
+  },
   updateLamp() {
     if (!this.scene) return;
+    this.updateHeadlights();
     if (!this._lampLight) this._lampLight = new THREE.PointLight(0xfff1b0, 0, 26, 1.2);
     if (this._lampLight.parent !== this.scene) this.scene.add(this._lampLight);
     let best = null, bd = 90 * 90;

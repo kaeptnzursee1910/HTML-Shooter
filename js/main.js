@@ -126,7 +126,7 @@ const Main = {
         if (e.code === "KeyG") SurvivalSys.requestAction("eat");
         if (e.code === "KeyT") SurvivalSys.requestAction("drink");
         if (e.code === "KeyC") SurvivalSys.requestAction("bandage");
-        if (e.code === "KeyH") SurvivalSys.requestAction("medkit");
+        if (e.code === "KeyH") SurvivalSys.requestAction(VehicleSys.driving ? "horn" : "medkit");
         if (e.code === "KeyV") SurvivalSys.requestAction("filter");
         if (e.code === "KeyB") SurvivalSys.requestAction("build");
         if (e.code === "KeyO") SurvivalSys.requestAction(

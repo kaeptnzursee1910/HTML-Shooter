@@ -135,6 +135,9 @@ const AudioSys = {
     const f = (deep ? 62 : 96) * (.85 + Math.random() * .3);
     this._tone(f, .7, "sawtooth", deep ? .24 : .16, f * .68); this._noise(.55, .08, deep ? 240 : 420, 3);
   },
+  horn(at)        {
+    this.spatial(at, () => { this._tone(392, .55, "square", .22); this._tone(494, .55, "square", .18); }, 260);
+  },
   otherStep()     { this._noise(.07, .35, 500, 1.4); },   // Schritte anderer: lauter, dafür mit Entfernung
   reload()        { this._tone(500, .05, "square", .12); setTimeout(() => this._tone(850, .06, "square", .12), 220); },
   reloadDone()    { this._tone(1100, .05, "square", .1); },
