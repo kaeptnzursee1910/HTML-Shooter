@@ -185,7 +185,7 @@ Object.assign(SurvivalSys, {
     for (const k in state.inventory) if (state.inventory[k] > 0) items[k] = state.inventory[k];
     for (const slot in state.equip) if (state.equip[slot]) items[state.equip[slot]] = (items[state.equip[slot]] || 0) + 1;
     const grave = pos && this.dropBag(pos.x, pos.z, items);
-    if (grave) grave.owner = this._ownerKey(id);                 // für Karte und Kompass
+    if (grave) Object.assign(grave, { owner: this._ownerKey(id), ttl: 1800 });   // Karte und Kompass; 30 Minuten Zeit
 
     for (const k in state.inventory) state.inventory[k] = 0;
     for (const slot in state.equip) state.equip[slot] = null;

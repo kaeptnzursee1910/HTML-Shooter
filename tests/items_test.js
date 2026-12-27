@@ -465,6 +465,7 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   check(S.bedOf("gast1") && S.bedOf("gast1").x === 2, "Gast: eigenes Bett statt dem des Wirts");
   S.syncBags([{ id: "bag-a", x: 3, z: 3, items: { wood: 1 }, owner: "host" }, { id: "bag-b", x: 4, z: 4, items: { wood: 1 }, owner: "gabc" }]);
   check(S.graveOf("gast1") && S.graveOf("gast1").x === 4 && S.bagState()[1].owner === "gabc", "Gast: eigener Nachlass");
+  check(S.graveOf("gast1").ttl === 1800, "Nachlass bleibt 30 Minuten");
   S.syncBags([]); Object.assign(N, old); S.players = players; S.structures = structures;
 }
 { /* geworfenes Geschoss fliegt sichtbar und verschwindet mit dem Knall */

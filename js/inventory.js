@@ -362,7 +362,7 @@ Object.assign(SurvivalSys, {
       const have = this.bags.find(b => b.id === r.id);
       if (!have) {
         const bag = this.dropBag(r.x, r.z, r.items, r.id);
-        if (bag && typeof r.owner === "string") bag.owner = r.owner.slice(0, 64);
+        if (bag && typeof r.owner === "string") Object.assign(bag, { owner: r.owner.slice(0, 64), ttl: 1800 });
       } else {
         have.items = {};
         for (const k in r.items) if (ITEM_DEFS[k] && r.items[k] > 0) have.items[k] = Math.floor(r.items[k]);

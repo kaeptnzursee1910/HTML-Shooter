@@ -81,6 +81,8 @@ Du beginnst mit bloßen Fäusten. Waffen, Munition und Ausrüstung liegen in Geb
 - **Tanken:** Verbrauchte Kanister bleiben leer zurück; an den Zapfsäulen am **Rasthof Mitte** füllt **F** sie wieder.
 - **Handgranate:** Aus Militärbeute oder von der Werkbank; im Inventar werfen. Nach 2 Sekunden trifft die Explosion alles in 7 m – auch dich. Wände und Hügel schützen.
 - **Nachtsichtgerät:** Seltene Militärbeute für den Kopfplatz; die Lampen-Taste (**0** / **LICHT**) schaltet dann die grüne Nachtsicht.
+- **Nachlass:** Beim Tod bleibt dein Gepäck als Beutesack liegen; Karte und Kompass (☠) führen dich zurück, bis du ihn leerst oder er nach 30 Minuten verfällt.
+- **Koop:** Infizierte, Tiere und Horden gibt es rund um jeden Mitspieler, nicht nur beim Wirt.
 - **Nahkampf:** Messer, **Machete** (Werkstattbeute oder Werkbank; schnell und kräftig), Axt und Spitzhacke.
 - **Wasser:** An Fluss, Teich und Meer schöpft **F** trübes Wasser (mit Angel: geduckt). Roh macht es krank, am Lagerfeuer abgekocht ist es sauber. Regen füllt die Regensammler viermal so schnell.
 - **Fernglas:** Mit Fernglas im Gepäck (Militär, Polizei, Händler oder Werkbank) zoomt die rechte Maustaste bzw. **ZOOM** weit heran, sofern die Waffe kein eigenes Visier hat.
