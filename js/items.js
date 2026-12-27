@@ -47,6 +47,7 @@ const ITEM_DEFS = {
   w_shotgun:  { name: "Schrotflinte", cat: "weapon", weight: 3.4, color: 0x333840, stack: 1, weapon: "shotgun" },
   w_bow:      { name: "Bogen", cat: "weapon", weight: 1.4, color: 0x8a5a3a, stack: 1, weapon: "bow" },
   grenade:    { name: "Handgranate", cat: "res", weight: .5, color: 0x46553a, stack: 4, blast: { radius: 7, dmg: 160 } },
+  beacon:     { name: "Leuchtsignal", cat: "res", weight: .6, color: 0xd8402a, stack: 2, beacon: true },
   firecracker: { name: "Böller", cat: "res", weight: .2, color: 0xc23b34, lure: 45 },
   fishingRod: { name: "Angel", cat: "res", weight: .7, color: 0x8a6a40, stack: 1 },
   riverWater: { name: "Trübes Wasser", cat: "food", weight: .6, color: 0x8a7a4a, drink: 30, sick: true },
@@ -102,6 +103,7 @@ const RECIPES = [
   { id: "w_bow", needs: { wood: 3, cloth: 2 }, gives: { w_bow: 1 } },
   { id: "ammo_arrow", needs: { wood: 2, scrap: 1 }, gives: { ammo_arrow: 6 } },
   { id: "grenade", needs: { scrap: 4, cloth: 1 }, gives: { grenade: 1 }, bench: true },
+  { id: "beacon", needs: { scrap: 3, cloth: 2 }, gives: { beacon: 1 }, bench: true },
   { id: "firecracker", needs: { cloth: 1, scrap: 1 }, gives: { firecracker: 2 } },
   { id: "fishingRod", needs: { wood: 2, cloth: 1 }, gives: { fishingRod: 1 } },
   { id: "boilWater", needs: { riverWater: 1 }, gives: { water: 1 }, fire: true },     // Abkochen macht es trinkbar

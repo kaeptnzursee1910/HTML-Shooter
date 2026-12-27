@@ -514,4 +514,21 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   check(S.structures[0].veg === "potato", "Art der Aussaat bleibt nach dem Laden erhalten");
   S.structures.length = 0; S.structures.push(...before);
 }
+{ /* Leuchtsignal: drei Wellen, dann Beute */
+  const id = S._localId(), st = S._ensurePlayer(id), P = G.Player, W = G.World, E = G.EnemySys;
+  const at = P.pos.clone(); let x = 300, z = 300; while (W.inSafeZone(x, z)) x += 40;
+  P.pos.set(x, W.heightAt(x, z), z); G.Game.state.dead = false; S.beacon = null; E.enemies.length = 0; const bags = S.bags.length;
+  st.inventory.beacon = 2; S.useItem(id, st, "beacon"); const again = S.useItem(id, st, "beacon");
+  let waves = 0, spawned = 0;
+  for (let i = 0; i < 60 && S.beacon; i++) {
+    S.updateBeacon(5);
+    if (S.beacon && S.beacon.wave > waves) { waves = S.beacon.wave; spawned = S.beacon.spawned.length; }
+    if (S.beacon) for (const e of S.beacon.spawned) e.hp = 0;
+  }
+  check(st.inventory.beacon === 1 && again.startsWith("!") && waves === 3 && spawned === 15 && !S.beacon && S.bags.length === bags + 1,
+    "Leuchtsignal: drei Wellen, dann liegt Beute da (" + waves + " Wellen, " + spawned + " Gegner)");
+  S.useItem(id, st, "beacon"); P.pos.set(x + 200, P.pos.y, z); S.updateBeacon(1);
+  check(!S.beacon && S.bags.length === bags + 1, "Wer wegläuft, bekommt nichts");
+  P.pos.copy(at); E.enemies.length = 0;
+}
 done("ITEMS");

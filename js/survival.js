@@ -122,6 +122,8 @@ const SurvivalSys = {
   },
 
   reset() {
+    this.beacon = null;
+    if (this.showBeacon) this.showBeacon(null);
     for (const item of this.loot) {
       this.scene.remove(item.group);
       Util.disposeGroup(item.group);
@@ -1083,6 +1085,7 @@ const SurvivalSys = {
 
     this.updateHordes(dt);
     this.updateAirdrop(dt);
+    this.updateBeacon(dt);
     this.updateLife(dt);
     this.updateTraps(dt);
     this.updateBase(dt);
@@ -1146,6 +1149,7 @@ const SurvivalSys = {
       dayTime: World.dayTime,
       day: World.day,
       rain: World.raining,
+      beacon: this.beacon && { x: this.beacon.x, z: this.beacon.z },
       bags: this.bagState(),
       depleted: this.depletedState(),
       vehicles: VehicleSys.vehicles.map(v => ({
@@ -1233,6 +1237,10 @@ const SurvivalSys = {
     this.syncNodes(snapshot.depleted);
     if (Number.isFinite(snapshot.dayTime)) World.dayTime = Util.clamp(snapshot.dayTime, 0, .999999);
     World.raining = snapshot.rain === true;
+    if (NetSys.active && !NetSys.isHost) {
+      const b = snapshot.beacon;
+      this.showBeacon(b && Number.isFinite(b.x) && Number.isFinite(b.z) ? b : null);
+    }
     if (Number.isFinite(snapshot.day)) World.day = Util.clamp(Math.floor(snapshot.day), 1, 1e6);
     if (Array.isArray(snapshot.vehicles)) {
       for (const saved of snapshot.vehicles.slice(0, VehicleSys.vehicles.length)) {

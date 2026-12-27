@@ -201,8 +201,15 @@ Object.assign(SurvivalSys, {
   useItem(id, state, kind) {
     const d = ITEM_DEFS[kind];
     const useful = (d.food && state.hunger < 100) || (d.drink && state.thirst < 100) || (d.heal && state.hp < 100)
-      || (d.stopsBleeding && state.bleeding) || (d.fixesLeg && state.brokenLeg) || (d.cures && state.infection > 0) || d.lure > 0 || !!d.blast;
+      || (d.stopsBleeding && state.bleeding) || (d.fixesLeg && state.brokenLeg) || (d.cures && state.infection > 0) || d.lure > 0 || !!d.blast || !!d.beacon;
     if (!useful) return "!Das brauchst du gerade nicht";
+    if (d.beacon) {
+      const pos = this._positionFor(id), no = this.beaconRefusal(pos);
+      if (no) return "!" + no;
+      state.inventory[kind]--;
+      this.lightBeacon(pos);
+      return "";
+    }
     state.inventory[kind]--;
     if (d.lure) { this.throwLure(id, d.lure); return "Böller geworfen – weg hier!"; }
     if (d.blast) { this.throwLure(id, 90, d.blast); return "Granate geworfen – Deckung!"; }
@@ -677,7 +684,7 @@ const InvUI = {
         }
       }
       if (d.equip) buttons.push(["Anlegen", "equip:" + kind]);
-      if (d.food || d.drink || d.heal || d.stopsBleeding || d.fixesLeg || d.cures || d.lure || d.blast) buttons.push([d.lure || d.blast ? "Werfen" : "Benutzen", "use:" + kind]);
+      if (d.food || d.drink || d.heal || d.stopsBleeding || d.fixesLeg || d.cures || d.lure || d.blast || d.beacon) buttons.push([d.lure || d.blast ? "Werfen" : d.beacon ? "Zünden" : "Benutzen", "use:" + kind]);
       if (chest) buttons.push(["→ Kiste", "chestPut:" + kind + ":" + this.moveAmount]);
       if (car) buttons.push(["→ Auto", "vehiclePut:" + kind + ":" + this.moveAmount]);
       buttons.push(["Ablegen", "drop:" + kind]);

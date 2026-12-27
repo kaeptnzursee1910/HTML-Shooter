@@ -11,7 +11,7 @@ const BUILDING_TYPES = [
   { id: "clinic", name: "Praxis", share: 12, loot: [["bandage", 4, 1, 3], ["medkit", 1, 1, 1], ["antibiotics", 2, 1, 2], ["splint", 1, 1, 1], ["water", 1, 1, 2]] },
   { id: "industrial", name: "Werkstatt", share: 18, loot: [["scrap", 4, 2, 5], ["wood", 2, 2, 4], ["fuelCan", 1, 1, 1], ["emptyCan", 1, 1, 1], ["axe", .7, 1, 1], ["machete", .5, 1, 1], ["pickaxe", .7, 1, 1], ["cloth", 1, 1, 2]] },
   { id: "police", name: "Polizeiwache", share: 10, loot: [["ammo_light", 3, 8, 24], ["w_pistol", 1.2, 1, 1], ["w_magnum", .6, 1, 1], ["sight", .5, 1, 1], ["extMag", .4, 1, 1], ["ammo_shell", 2, 4, 10], ["w_shotgun", .6, 1, 1], ["vest", .5, 1, 1], ["helmet", .5, 1, 1], ["medkit", .3, 1, 1], ["binoculars", .6, 1, 1]] },
-  { id: "military", name: "Militärposten", share: 8, loot: [["ammo_rifle", 3, 10, 30], ["grenade", .7, 1, 2], ["ammo_heavy", 1, 3, 8], ["ammo_light", 1, 10, 30], ["w_smg", .8, 1, 1], ["w_rifle", .8, 1, 1], ["suppressor", .5, 1, 1], ["sight", .6, 1, 1], ["extMag", .5, 1, 1], ["w_sniper", .3, 1, 1], ["w_dmr", .5, 1, 1], ["w_lmg", .3, 1, 1], ["vest", .6, 1, 1], ["helmet", .6, 1, 1], ["packLarge", .4, 1, 1], ["binoculars", .5, 1, 1], ["nightVision", .25, 1, 1]] },
+  { id: "military", name: "Militärposten", share: 8, loot: [["ammo_rifle", 3, 10, 30], ["grenade", .7, 1, 2], ["ammo_heavy", 1, 3, 8], ["ammo_light", 1, 10, 30], ["w_smg", .8, 1, 1], ["w_rifle", .8, 1, 1], ["suppressor", .5, 1, 1], ["sight", .6, 1, 1], ["extMag", .5, 1, 1], ["w_sniper", .3, 1, 1], ["w_dmr", .5, 1, 1], ["w_lmg", .3, 1, 1], ["vest", .6, 1, 1], ["helmet", .6, 1, 1], ["packLarge", .4, 1, 1], ["binoculars", .5, 1, 1], ["nightVision", .25, 1, 1], ["beacon", .35, 1, 1]] },
 ];
 const MAX_LOOT_BUILDINGS = 70;
 
@@ -257,6 +257,79 @@ Object.assign(SurvivalSys, {
     this._broadcastState();                       // Gäste sehen Kiste und Rauch sofort
     this._savePersistentState();
     return bag;
+  },
+
+  /* ---------- Leuchtsignal: lockt drei Wellen an; wer sie übersteht, findet dort Beute ---------- */
+  beacon: null,
+  BEACON_WAVES: [["infected", "infected", "infected", "runner"], ["infected", "infected", "runner", "runner", "sporer"], ["brute", "brute", "runner", "runner", "tuber", "infected"]],
+  beaconRefusal(pos) {
+    if (NetSys.active && NetSys.matchMode !== "coop") return "Hier nicht";
+    if (this.beacon) return "Es brennt schon ein Leuchtsignal";
+    if (!pos || World.inSafeZone(pos.x, pos.z)) return "Nicht so nah am Lager";
+    if (World.swimming(pos)) return "Im Wasser zündet nichts";
+    return "";
+  },
+  lightBeacon(pos) {
+    this.beacon = { x: pos.x, z: pos.z, wave: 0, t: 4, age: 0, spawned: [] };
+    this.showBeacon(this.beacon);
+    this._tellAll("Leuchtsignal gezündet – haltet drei Wellen lang aus!");
+    this._broadcastState();
+  },
+  updateBeacon(dt) {
+    const b = this.beacon;
+    if (!b) return;
+    b.age += dt; b.t -= dt;
+    const near = this.hordeTargets().filter(p => Math.hypot(p.x - b.x, p.z - b.z) < 80);
+    if (!near.length || b.age > 240) return this._endBeacon(false);
+    const alive = b.spawned.filter(e => e.hp > 0 && e.state !== "dying" && EnemySys.enemies.includes(e));
+    if (alive.length && b.t > 0) return;
+    if (b.wave >= this.BEACON_WAVES.length) { if (!alive.length) this._endBeacon(true); return; }
+    if (b.t > 0 && b.wave === 0) return;                  // kurz Zeit, sich aufzustellen
+    const from = Math.random() * Math.PI * 2;
+    this.BEACON_WAVES[b.wave].forEach((type, i) => {
+      const a = from + i * .22, r = 26 + (i % 3) * 3;
+      const e = EnemySys.spawn(type, { x: b.x + Math.cos(a) * r, z: b.z + Math.sin(a) * r });
+      if (!e) return;
+      e.alerted = true; e.lastSeen = { x: b.x, z: b.z };
+      b.spawned.push(e);
+    });
+    b.wave++; b.t = 45;                                   // nächste Welle, wenn alle fallen – spätestens dann
+    this._tellAll("Welle " + b.wave + " von " + this.BEACON_WAVES.length);
+    AudioSys.alert();
+  },
+  _endBeacon(won) {
+    const b = this.beacon;
+    this.beacon = null;
+    this.showBeacon(null);
+    if (won) {
+      const prizes = ["w_rifle", "w_sniper", "w_dmr", "w_lmg", "vest", "nightVision", "packLarge"];
+      const items = { ammo_rifle: 30, ammo_heavy: 10, medkit: 2, grenade: 2 };
+      items[prizes[Math.floor(Math.random() * prizes.length)]] = 1;
+      this.dropBag(b.x, b.z, items, "beacon-" + Math.floor(Math.random() * 1e9));
+    }
+    this._tellAll(won ? "Überstanden! Die Beute liegt beim Leuchtsignal" : "Das Leuchtsignal ist erloschen");
+    this._broadcastState();
+    this._savePersistentState();
+  },
+  _tellAll(text) { for (const id of new Set([this._localId(), ...Object.keys(this.players)])) this._notify(id, text); },
+  /* roter Lichtstrahl, von weitem zu sehen (auch beim Gast) */
+  showBeacon(at) {
+    if (this._beaconMesh && (!at || this._beaconKey !== at.x + ":" + at.z)) {
+      if (this._beaconMesh.parent) this._beaconMesh.parent.remove(this._beaconMesh);
+      Util.disposeGroup(this._beaconMesh);
+      this._beaconMesh = null;
+    }
+    if (!at || this._beaconMesh || !this.scene) return;
+    const group = new THREE.Group();
+    const flare = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, .5, 8), new THREE.MeshBasicMaterial({ color: 0xff3b24 }));
+    flare.position.y = .25;
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(.35, .9, 45, 10, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xff4a30, transparent: true, opacity: .3, depthWrite: false, side: THREE.DoubleSide }));
+    beam.position.y = 22.5;
+    group.add(flare, beam);
+    group.position.set(at.x, World.heightAt(at.x, at.z), at.z);
+    this.scene.add(group);
+    this._beaconMesh = group; this._beaconKey = at.x + ":" + at.z;
   },
 
   /* ---------- Zombies ---------- */
