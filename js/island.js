@@ -339,10 +339,19 @@ const ISLAND = {
     const ctx = canvas.getContext("2d");
     if (!ctx || !ctx.createImageData || !ctx.createImageData(S, 1)) return (this._chart = null);
     ctx.fillStyle = "#2d6379"; ctx.fillRect(0, 0, S, S);
-    this._chartRow = 0;
-    const near = Math.floor((World.currentMap.spawn.z + this.SIZE / 2) / this.SIZE * S);    // beim Start beginnen
-    this._chartOrder = Array.from({ length: S }, (_, j) => j).sort((a, b) => Math.abs(a - near) - Math.abs(b - near));
+    this._chartRow = 0;                                    // Zahl der fertigen Zeilen
+    this._chartDone = new Uint8Array(S);
     return (this._chart = canvas);
+  },
+  /* nächste noch leere Zeile zur Zeile near (-1: alles gezeichnet) */
+  _chartNext(near) {
+    const done = this._chartDone, S = done.length;
+    near = Util.clamp(near, 0, S - 1);
+    for (let d = 0; d < S; d++) {
+      if (near - d >= 0 && !done[near - d]) return near - d;
+      if (near + d < S && !done[near + d]) return near + d;
+    }
+    return -1;
   },
   chartStep(ms) {
     const canvas = this.chart();
@@ -350,8 +359,11 @@ const ISLAND = {
     const S = canvas.width, ctx = canvas.getContext("2d"), img = ctx.createImageData(S, 1);
     if (!img || !img.data) return;
     const c = new THREE.Color(), half = this.SIZE / 2, step = this.SIZE / S, start = performance.now();
+    /* immer rund um den Spieler zuerst – dort schaut die Minikarte hin */
+    const near = Math.floor((Player.pos.z + half) / this.SIZE * S);
     while (this._chartRow < S && performance.now() - start < ms) {
-      const j = this._chartOrder[this._chartRow++];
+      const j = this._chartNext(near);
+      this._chartDone[j] = 1; this._chartRow++;
       for (let i = 0; i < S; i++) {
         const x = -half + (i + .5) * step, z = -half + (j + .5) * step, h = this.height(x, z);
         const dx = (this.height(x + 5, z) - this.height(x - 5, z)) / 10, dz = (this.height(x, z + 5) - this.height(x, z - 5)) / 10;

@@ -270,4 +270,12 @@ check(houseParts() > 4 && wallHit(), "beim fernen Mitspieler steht das Haus und 
   check((!away || away.kind !== "pump") && there && there.kind === "pump", "Zapfsäule nur am Rasthof");
   check(me.inventory.fuelCan === 1 && !me.inventory.emptyCan, "Kanister gefüllt");
 }
+{ /* Geländekarte: zuerst die Zeilen beim Spieler, am Ende alle */
+  const I = G.ISLAND;
+  I._chartDone = new Uint8Array(800);
+  const order = [];
+  for (let k = 0; k < 800; k++) { const j = I._chartNext(k < 3 ? 630 : 100); order.push(j); if (j >= 0) I._chartDone[j] = 1; }
+  check(order.slice(0, 3).join() === "630,629,631" && Math.abs(order[3] - 100) < 1 && I._chartNext(5) === -1
+    && new Set(order).size === 800, "Kartenzeilen: nächste zum Spieler zuerst, keine doppelt");
+}
 done("ISLAND");
