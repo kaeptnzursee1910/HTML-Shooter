@@ -343,4 +343,19 @@ check(houseParts() > 4 && wallHit(), "beim fernen Mitspieler steht das Haus und 
   check(out > 15 && VehicleSys.deepWater(b.x, b.z), "Boot fährt hinaus und kommt nicht an Land (" + Math.round(out) + " m)");
   b.driverId = null; b.speed = 0; b.fuel = 100;
 }
+{ /* aus dem Wasser ins Boot: man gilt nicht mehr als schwimmend */
+  const b = VehicleSys.vehicles.find(v => v.type.water);
+  b.disabled = false; b.driverId = "local"; VehicleSys.driving = b; Player.swimming = true; Player.swimT = 3;
+  VehicleSys.update(1, { x: 0, z: 0 }, false);
+  check(!Player.swimming && Player.swimT === 0, "Im Boot schwimmt man nicht");
+  VehicleSys.driving = null; b.driverId = null;
+}
+{ /* am Steuer keine Fäuste im Bild, mit Schusswaffe schon */
+  const W = G.WeaponSys, shown = id => { W.current = id; W.update(1 / 60, Player.pos, 0); return W.models[id].visible; };
+  const was = [W.current, VehicleSys.driving]; VehicleSys.driving = VehicleSys.vehicles[0];
+  const fists = shown("fists"), gun = shown("pistol");
+  VehicleSys.driving = null; const walking = shown("fists");
+  check(!fists && gun && walking, "Am Steuer nur Schusswaffen im Bild");
+  W.current = was[0]; VehicleSys.driving = was[1];
+}
 done("ISLAND");

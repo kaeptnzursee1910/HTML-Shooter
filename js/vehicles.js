@@ -315,6 +315,10 @@ const VehicleSys = {
       Game.camera.position.set(seat.x, Player.pos.y + 1.65, seat.z);
       Game.camera.rotation.set(Game.state.pitch, Game.state.yaw, 0);
     }
+    if (this.driving || this.riding) {   // wer sitzt, schwimmt nicht (auch wenn er aus dem Wasser eingestiegen ist)
+      Player.swimming = false;
+      Player.swimT = Math.max(0, (Player.swimT || 0) - dt * 4);
+    }
     this._updateImpacts(dt);
     return !!(this.driving || this.riding);
   },

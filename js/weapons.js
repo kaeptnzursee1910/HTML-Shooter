@@ -1088,7 +1088,8 @@ const WeaponSys = {
 
     // Zielansicht: Visier genau auf die Blickachse, ohne Wippen
     const rest = def.melee ? this.REST_MELEE : this.REST_GUN;
-    model.visible = !scoped && !Player.swimming;   // durchs Glas oder beim Schwimmen keine Hände im Bild
+    const atWheel = !!(typeof VehicleSys !== "undefined" && VehicleSys.driving) && !!(WEAPON_DEFS[this.current] || {}).melee;
+    model.visible = !scoped && !Player.swimming && !atWheel;   // durchs Glas, beim Schwimmen oder mit Fäusten am Steuer: nichts im Bild
     const targetX = aiming ? 0 : rest.x + bobX - sprint * .05 + breatheX - reloadTilt * .04;
     const targetY = aiming ? -model.userData.sightY : rest.y + bobY - switchDip - sprint * .07 + breatheY - reloadTilt * .13;
     const targetZ = aiming ? -.4 + this.recoil * .03 : rest.z + this.recoil * .07 + sprint * .06;
