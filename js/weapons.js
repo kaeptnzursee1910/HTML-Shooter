@@ -580,7 +580,7 @@ const WeaponSys = {
   /* ---------- Feuern ---------- */
   canFire() {
     if (typeof MatchSys !== "undefined" && typeof NetSys !== "undefined" && NetSys.active && NetSys._frozen()) return false;   // Lobby/Countdown/Ergebnis
-    return !this.reloading && this.cooldown <= 0 && this.switchAnim <= 0;
+    return !this.reloading && this.cooldown <= 0 && this.switchAnim <= 0 && !Player.swimming;
   },
 
   fire() {
@@ -1022,6 +1022,7 @@ const WeaponSys = {
 
     // Zielansicht: Visier genau auf die Blickachse, ohne Wippen
     const rest = def.melee ? this.REST_MELEE : this.REST_GUN;
+    model.visible = !Player.swimming;               // beim Schwimmen sind die Hände nicht an der Waffe
     const targetX = aiming ? 0 : rest.x + bobX - sprint * .05 + breatheX - reloadTilt * .04;
     const targetY = aiming ? -model.userData.sightY : rest.y + bobY - switchDip - sprint * .07 + breatheY - reloadTilt * .13;
     const targetZ = aiming ? -.4 + this.recoil * .03 : rest.z + this.recoil * .07 + sprint * .06;

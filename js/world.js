@@ -2390,8 +2390,8 @@ const World = {
   },
 
   /* Steigung blockiert Bewegung? (rise/run > tan(maxSlope) bergaufwärts) */
-  slopeBlocks(x0, z0, x1, z1, maxTan) {
-    const rise = this.heightAt(x1, z1) - this.heightAt(x0, z0);
+  slopeBlocks(x0, z0, x1, z1, maxTan, swim) {
+    const rise = swim ? this.footHeight(x1, z1) - this.footHeight(x0, z0) : this.heightAt(x1, z1) - this.heightAt(x0, z0);
     if (rise <= 0) return false;                     // bergab/waagerecht frei
     const run = Math.hypot(x1 - x0, z1 - z0);
     return run > 1e-6 && rise / run > (maxTan || .8);   // ~39°: Felswände blockieren
@@ -4002,7 +4002,19 @@ const World = {
     return group;
   },
 
-  resolve(pos, radius, height) {
+  /* ---------- Schwimmen (Spieler in Survival auf Karten mit Meer) ----------
+     Tiefer als die Schwimmlinie sinkt niemand: dort treibt man, brusttief im Wasser. */
+  canSwim() { return !!this._grid && typeof SurvivalSys !== "undefined" && SurvivalSys.enabled(); },
+  swimLine() { return this._grid.SEA - 1.25; },
+  footHeight(x, z) {
+    const h = this.heightAt(x, z);
+    return this.canSwim() ? Math.max(h, this.swimLine()) : h;
+  },
+  swimming(pos) {
+    return this.canSwim() && pos.y <= this.swimLine() + .15 && this.heightAt(pos.x, pos.z) < this.swimLine() - .05;
+  },
+
+  resolve(pos, radius, height, swim) {
     const feet = pos.y || 0;
     const head = feet + (height === undefined ? 1.75 : height);
     for (const o of this.colliders) {
@@ -4031,13 +4043,13 @@ const World = {
         }
       }
     }
-    if (this._grid) this._stayAshore(pos, radius, feet);
+    if (this._grid && !(swim && this.canSwim())) this._stayAshore(pos, radius, feet);
     const lim = this.HALF - .7;
     pos.x = Util.clamp(pos.x, -lim, lim);
     pos.z = Util.clamp(pos.z, -lim, lim);
   },
 
-  /* Es wird nicht geschwommen: aus zu tiefem Wasser zurück ans Ufer (außer auf einem Steg) */
+  /* Gegner, Tiere und Fahrzeuge schwimmen nicht: aus zu tiefem Wasser zurück ans Ufer (außer auf einem Steg) */
   _stayAshore(pos, radius, feet) {
     const wade = this._grid.WADE;
     for (let i = 0; i < 40; i++) {

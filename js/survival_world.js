@@ -170,6 +170,13 @@ Object.assign(SurvivalSys, {
     if (id === this._localId()) UISys.updateHud();
   },
 
+  /* ---------- Schwimmen: die Kraft reicht eine Weile, danach ertrinkt man ---------- */
+  swimLeft(state, seconds) { return 40 * (1 + .25 * this.skill(state, "endurance")) - seconds; },
+  swimDamage(state, pos, dt) {
+    state.swimT = World.swimming(pos) ? (state.swimT || 0) + dt : Math.max(0, (state.swimT || 0) - dt * 4);
+    return this.swimLeft(state, state.swimT) < 0 ? 6 : 0;
+  },
+
   /* ---------- Tod ---------- */
   onDeath(id, pos) {
     if (!this.enabled() || (NetSys.active && !NetSys.isHost)) return;

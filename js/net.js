@@ -16,7 +16,7 @@ const NET_MAX_ENTITIES = 14;                // Spieler + Bots im Rundenmodus
 const NET_REWIND_MAX = 250;                 // Lag-Kompensation: höchstens so weit zurück (ms)
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
-const NET_PROTOCOL_VERSION = 30;
+const NET_PROTOCOL_VERSION = 31;
 const NET_WORLD_VERSION = 1;
 const NET_SIM_HZ = 60;
 const NET_SNAPSHOT_HZ = 60;               // Positionen (unzuverlässiger Kanal)
@@ -942,24 +942,28 @@ const NetSys = {
     actor.moving = length > .1;
     const needFactor = needs && Math.min(needs.hunger, needs.thirst) < 15 ? .72
       : needs && Math.min(needs.hunger, needs.thirst) < 30 ? .86 : 1;
-    const speed = (canSprint ? 8.6 : actor.prone ? 1.3 : actor.crouch ? 2.8 : 5.4) * needFactor * (hurtLeg ? .55 : 1);
+    const swimming = World.swimming(actor);
+    if (swimming) { actor.crouch = false; actor.prone = false; }
+    const speed = swimming ? (canSprint ? 3.8 : 2.6) * needFactor
+      : (canSprint ? 8.6 : actor.prone ? 1.3 : actor.crouch ? 2.8 : 5.4) * needFactor * (hurtLeg ? .55 : 1);
     let nx = actor.x + mx * speed * dt, nz = actor.z + mz * speed * dt;
-    if (World.slopeBlocks(actor.x, actor.z, nx, nz)) {
-      if (!World.slopeBlocks(actor.x, actor.z, nx, actor.z)) nz = actor.z;
-      else if (!World.slopeBlocks(actor.x, actor.z, actor.x, nz)) nx = actor.x;
+    const blocked = (ax, az) => World.slopeBlocks(actor.x, actor.z, ax, az, undefined, true);
+    if (blocked(nx, nz)) {
+      if (!blocked(nx, actor.z)) nz = actor.z;
+      else if (!blocked(actor.x, nz)) nx = actor.x;
       else { nx = actor.x; nz = actor.z; }
     }
     const pos = new THREE.Vector3(nx, actor.y, nz);
-    World.resolve(pos, .5, actor.prone ? .7 : actor.crouch ? 1.2 : 1.75);
+    World.resolve(pos, .5, actor.prone ? .7 : actor.crouch ? 1.2 : 1.75, true);
     actor.x = pos.x; actor.z = pos.z;
-    const ground = World.heightAt(actor.x, actor.z);
-    if (input.jump && actor.onGround && !actor.crouch && !hurtLeg) { actor.velY = 7.6; actor.onGround = false; }
+    const ground = World.footHeight(actor.x, actor.z);
+    if (input.jump && !swimming && actor.onGround && !actor.crouch && !hurtLeg) { actor.velY = 7.6; actor.onGround = false; }
     if (!actor.onGround) {
       actor.velY -= 22 * dt;
       actor.y += actor.velY * dt;
       const support = actor.velY <= 0 ? World.supportHeight(actor.x, actor.z, actor.y, .5) : ground;
       const floor = Math.max(ground, support);
-      if (actor.y <= floor) { SurvivalSys.onFall(id, -actor.velY); actor.y = floor; actor.velY = 0; actor.onGround = true; }
+      if (actor.y <= floor) { if (!World.swimming({ x: actor.x, y: floor, z: actor.z })) SurvivalSys.onFall(id, -actor.velY); actor.y = floor; actor.velY = 0; actor.onGround = true; }
     } else {
       actor.y = Math.max(ground, World.supportHeight(actor.x, actor.z, actor.y, .5));
     }
@@ -1187,6 +1191,8 @@ const NetSys = {
     const direction = new THREE.Vector3(...shot.direction).normalize();
     const def = SurvivalSys.weaponDef(attacker, shot.wid);
     if (direction.lengthSq() < .5 || this._frozen()) return;
+    const swimmer = attacker === this.peerId ? Player.pos : this._actors[attacker];
+    if (swimmer && World.swimming(swimmer)) return;
     if (SurvivalSys.enabled()) SurvivalSys.wearWeapon(attacker, shot.wid);
     if (attacker === this.peerId) this._protectUntil = 0;
     else if (this._actors[attacker]) this._actors[attacker].protectUntil = 0;

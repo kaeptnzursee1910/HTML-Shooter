@@ -1047,7 +1047,7 @@ const SurvivalSys = {
       state.hunger = Math.max(0, state.hunger - dt * .075);
       state.thirst = Math.max(0, state.thirst - dt * .13);
       if (this.missionFind(id, state, pos)) { this._broadcastState(); this._savePersistentState(); }
-      const hurt = this.ailmentDamage(state) + this.zoneDamage(state, pos, dt);
+      const hurt = this.ailmentDamage(state) + this.zoneDamage(state, pos, dt) + this.swimDamage(state, pos, dt);
       if (hurt > 0) {
         state.damageTimer -= dt;
         if (state.damageTimer <= 0) {
@@ -1276,7 +1276,9 @@ const SurvivalSys = {
     UISys.updateHotbar();
     UISys.updateCompass();
     const stance = document.getElementById("stance");
-    if (stance) stance.textContent = "Haltung: " + (Player.prone ? "liegend · fast unsichtbar" : Player.crouching ? "geduckt · leise" : "aufrecht");
+    if (stance) stance.textContent = Player.swimming
+      ? "Schwimmen · " + (this.swimLeft(this.localState(), Player.swimT) > 0 ? "noch " + Math.ceil(this.swimLeft(this.localState(), Player.swimT)) + " s Kraft" : "du ertrinkst!")
+      : "Haltung: " + (Player.prone ? "liegend · fast unsichtbar" : Player.crouching ? "geduckt · leise" : "aufrecht");
     if (!this.enabled()) return;
     const state = this.localState();
     const hunger = document.getElementById("hungerBar");

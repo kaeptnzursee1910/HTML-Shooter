@@ -91,7 +91,10 @@ const Main = {
       const field = e.target && e.target.tagName;          // Tippen in Feldern steuert nicht das Spiel
       if (field === "INPUT" || field === "TEXTAREA" || field === "SELECT") return;
       Game.keys[e.code] = true;
-      if (e.code === "Space") e.preventDefault();
+      if (e.code === "Space") {
+        e.preventDefault();
+        if (!e.repeat && Player.prone) Player.riseRequest = true;     // kurzes Antippen zählt auch bei wenigen Bildern je Sekunde
+      }
       // Rangliste im Multiplayer (gedrückt halten)
       if (e.code === "Tab" && typeof NetSys !== "undefined" && NetSys.active) { e.preventDefault(); NetSys.showScoreboard(true); }
       if (e.code === "KeyI" && !e.repeat && InvUI.open) { InvUI.close(); return; }

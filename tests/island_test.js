@@ -229,4 +229,22 @@ check(houseParts() > 4 && wallHit(), "beim fernen Mitspieler steht das Haus und 
   S._restore(node);
   check(solid() && W.colliders.length === count && W.shootTargets.length === shots, "nachgewachsen wie vorher (" + shots + "/" + W.shootTargets.length + ")");
 }
+{ /* Schwimmen: Spieler treiben an der Schwimmlinie, alle anderen bleiben am Ufer; lange hält das niemand aus */
+  load(123456);
+  let cx = 1590; while (h(cx, 0) < -4) cx -= 2;          // Küste im Osten, ein Stück draußen
+  const deep = () => new THREE.Vector3(cx, World.swimLine(), 0), me = S.localState();
+  const swimmer = deep(); World.resolve(swimmer, .5, 1.75, true);
+  const walker = deep(); World.resolve(walker, .5, 1.75);
+  check(World.swimming(swimmer) && swimmer.x === cx, "im tiefen Wasser wird geschwommen");
+  check(!World.swimming(walker) && h(walker.x, walker.z) >= wade - .01, "Gegner bleiben am Ufer");
+  check(World.footHeight(cx, 0) === World.swimLine() && !World.swimming(World.MAPS.island.spawn && { x: spawn.x, y: h(spawn.x, spawn.z), z: spawn.z }), "an Land wird nicht geschwommen");
+  me.swimT = 0; let hurt = 0, t = 0;
+  while (!hurt && t < 90) { hurt = S.swimDamage(me, swimmer, 1); t++; }
+  check(hurt > 0 && t > 35, "nach " + t + " s geht die Kraft aus");
+  for (let i = 0; i < 20; i++) S.swimDamage(me, { x: spawn.x, y: h(spawn.x, spawn.z), z: spawn.z }, 1);
+  check(me.swimT === 0, "an Land erholt man sich");
+  Player.pos.copy(swimmer); Player.onGround = true; G.Game.keys.KeyX = true; Player.update(.05, { x: 0, z: 0 });
+  check(Player.swimming && !Player.crouching && !G.WeaponSys.canFire(), "beim Schwimmen weder ducken noch schießen");
+  G.Game.keys.KeyX = false;
+}
 done("ISLAND");
