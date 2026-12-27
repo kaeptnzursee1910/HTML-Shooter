@@ -88,12 +88,12 @@ const Effects = {
 
   /* ---------- Wurfgeschoss: Bogen vom Werfer zum Ziel, liegt dort bis zum Knall ---------- */
   throws: [], _throwGeo: null,
-  throwArc(from, to, seconds, color) {
+  throwArc(from, to, seconds, color, boom) {
     this._throwGeo = this._throwGeo || new THREE.BoxGeometry(.14, .2, .14);
     const m = new THREE.Mesh(this._throwGeo, new THREE.MeshBasicMaterial({ color }));
     m.position.copy(from);
     this.scene.add(m);
-    this.throws.push({ mesh: m, from: from.clone(), to: to.clone(), t: 0, life: seconds });
+    this.throws.push({ mesh: m, from: from.clone(), to: to.clone(), t: 0, life: seconds, boom });
   },
   updateThrows(dt) {
     for (let i = this.throws.length - 1; i >= 0; i--) {
@@ -103,8 +103,16 @@ const Effects = {
       w.mesh.position.lerpVectors(w.from, w.to, k);
       w.mesh.position.y += Math.sin(k * Math.PI) * 2;
       if (k < 1) { w.mesh.rotation.x += dt * 11; w.mesh.rotation.z += dt * 7; }
-      if (w.t >= w.life) { this.scene.remove(w.mesh); w.mesh.material.dispose(); this.throws.splice(i, 1); }
+      if (w.t >= w.life) {
+        if (w.boom) this.explosion(w.to);
+        this.scene.remove(w.mesh); w.mesh.material.dispose(); this.throws.splice(i, 1);
+      }
     }
+  },
+
+  explosion(at) {
+    this.spawnBurst(at, 0xff6a20, 40, 11);
+    this.spawnBurst(at, 0x555555, 24, 5);
   },
 
   /* ---------- Screen-Shake ---------- */

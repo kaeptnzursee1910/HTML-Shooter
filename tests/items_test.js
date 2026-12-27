@@ -475,5 +475,8 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   F.updateThrows(2);
   check(n === 1 && mid && F.throws.length === 0, "Wurf ist als Flugbahn zu sehen");
   S.crackers.length = 0;
+  F.reset(); S.showThrow([0, 1, 0], [2, 0, 0], 1, true, true); F.updateThrows(1.1);
+  check(F.particles.length === 64 && !F.throws.length, "Gast sieht die Explosionswolke");
+  F.reset();
 }
 done("ITEMS");

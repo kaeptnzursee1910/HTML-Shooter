@@ -1397,7 +1397,7 @@ const NetSys = {
         break;
       case "throwFx":
         if (!this.isHost && m.from === this.hostId && [m.o, m.p].every(a => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite))
-            && Number.isFinite(m.s)) SurvivalSys.showThrow(m.o, m.p, Util.clamp(m.s, 0, 5), m.b === true);
+            && Number.isFinite(m.s)) SurvivalSys.showThrow(m.o, m.p, Util.clamp(m.s, 0, 5), m.b === true, m.b === true);
         break;
       case "spore":
         if (!this.isHost && m.from === this.hostId) EnemySys.onSpore(m);

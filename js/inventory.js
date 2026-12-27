@@ -233,8 +233,9 @@ Object.assign(SurvivalSys, {
     this.showThrow(o, p, c.t, !!blast);
     if (NetSys.active && NetSys.isHost) NetSys._send({ t: "throwFx", o, p, s: c.t, b: !!blast });
   },
-  showThrow(o, p, seconds, blast) {
-    Effects.throwArc(new THREE.Vector3(o[0], o[1], o[2]), new THREE.Vector3(p[0], p[1], p[2]), seconds, blast ? 0x2f3a24 : 0xc0392b);
+  /* boom: beim Gast, der die Explosion nicht selbst rechnet */
+  showThrow(o, p, seconds, blast, boom) {
+    Effects.throwArc(new THREE.Vector3(o[0], o[1], o[2]), new THREE.Vector3(p[0], p[1], p[2]), seconds, blast ? 0x2f3a24 : 0xc0392b, boom);
   },
   tickLures(dt) {
     for (let i = this.crackers.length - 1; i >= 0; i--) {
@@ -257,8 +258,7 @@ Object.assign(SurvivalSys, {
      Trifft Infizierte, Tiere, Bauten und jeden Spieler – auch den Werfer. */
   explode(c) {
     const origin = new THREE.Vector3(c.x, World.heightAt(c.x, c.z) + .7, c.z), R = c.blast.radius;
-    Effects.spawnBurst(origin, 0xff6a20, 40, 11);
-    Effects.spawnBurst(origin, 0x555555, 24, 5);
+    Effects.explosion(origin);
     const reach = (x, y, z) => {
       const to = new THREE.Vector3(x, y, z).sub(origin), d = to.length();
       if (d > R) return 0;
