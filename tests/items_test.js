@@ -467,4 +467,13 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   check(S.graveOf("gast1") && S.graveOf("gast1").x === 4 && S.bagState()[1].owner === "gabc", "Gast: eigener Nachlass");
   S.syncBags([]); Object.assign(N, old); S.players = players; S.structures = structures;
 }
+{ /* geworfenes Geschoss fliegt sichtbar und verschwindet mit dem Knall */
+  const F = G.Effects; F.reset();
+  S.throwLure(S._localId(), 7, { radius: 7, dmg: 1 });
+  const n = F.throws.length, m = n && F.throws[0].mesh;
+  F.updateThrows(.3); const mid = m && m.position.y > F.throws[0].from.y;
+  F.updateThrows(2);
+  check(n === 1 && mid && F.throws.length === 0, "Wurf ist als Flugbahn zu sehen");
+  S.crackers.length = 0;
+}
 done("ITEMS");

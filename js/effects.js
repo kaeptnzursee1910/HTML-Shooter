@@ -86,11 +86,33 @@ const Effects = {
     }
   },
 
+  /* ---------- Wurfgeschoss: Bogen vom Werfer zum Ziel, liegt dort bis zum Knall ---------- */
+  throws: [], _throwGeo: null,
+  throwArc(from, to, seconds, color) {
+    this._throwGeo = this._throwGeo || new THREE.BoxGeometry(.14, .2, .14);
+    const m = new THREE.Mesh(this._throwGeo, new THREE.MeshBasicMaterial({ color }));
+    m.position.copy(from);
+    this.scene.add(m);
+    this.throws.push({ mesh: m, from: from.clone(), to: to.clone(), t: 0, life: seconds });
+  },
+  updateThrows(dt) {
+    for (let i = this.throws.length - 1; i >= 0; i--) {
+      const w = this.throws[i], flight = .6;
+      w.t += dt;
+      const k = Math.min(1, w.t / flight);
+      w.mesh.position.lerpVectors(w.from, w.to, k);
+      w.mesh.position.y += Math.sin(k * Math.PI) * 2;
+      if (k < 1) { w.mesh.rotation.x += dt * 11; w.mesh.rotation.z += dt * 7; }
+      if (w.t >= w.life) { this.scene.remove(w.mesh); w.mesh.material.dispose(); this.throws.splice(i, 1); }
+    }
+  },
+
   /* ---------- Screen-Shake ---------- */
   shake(amount) { this.trauma = Math.min(1, this.trauma + amount); },
 
   /* ---------- Update ---------- */
   update(dt) {
+    this.updateThrows(dt);
     // Partikel
     for (const p of this.particles) {
       p.life -= dt;
@@ -157,7 +179,8 @@ const Effects = {
     for (const t of this.tracers) this.scene.remove(t.mesh);
     for (const d of this.decals) this.scene.remove(d.mesh);
     for (const s of this.shells) this.scene.remove(s.mesh);
-    this.particles = []; this.tracers = []; this.decals = [];
+    for (const w of this.throws) this.scene.remove(w.mesh);
+    this.particles = []; this.tracers = []; this.decals = []; this.throws = [];
     this.shells = []; this._shellNext = 0;
     this.trauma = 0;
   },

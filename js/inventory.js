@@ -227,7 +227,14 @@ Object.assign(SurvivalSys, {
     const eye = new THREE.Vector3(from.x, (from.y || 0) + 1.5, from.z), dir = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
     const wall = new THREE.Raycaster(eye, dir, 0, 16).intersectObjects(VehicleSys.targetsFor(id), false)[0];
     const far = Math.max(0, Math.min(16, wall ? wall.distance - .5 : 16, World.terrainHit(eye, dir, 16) - .5));
-    this.crackers.push({ x: from.x + dir.x * far, z: from.z + dir.z * far, radius, t: blast ? 2 : 1.5, blast, by: id });
+    const c = { x: from.x + dir.x * far, z: from.z + dir.z * far, radius, t: blast ? 2 : 1.5, blast, by: id };
+    this.crackers.push(c);
+    const o = [from.x, eye.y, from.z], p = [c.x, World.heightAt(c.x, c.z) + .12, c.z];
+    this.showThrow(o, p, c.t, !!blast);
+    if (NetSys.active && NetSys.isHost) NetSys._send({ t: "throwFx", o, p, s: c.t, b: !!blast });
+  },
+  showThrow(o, p, seconds, blast) {
+    Effects.throwArc(new THREE.Vector3(o[0], o[1], o[2]), new THREE.Vector3(p[0], p[1], p[2]), seconds, blast ? 0x2f3a24 : 0xc0392b);
   },
   tickLures(dt) {
     for (let i = this.crackers.length - 1; i >= 0; i--) {
