@@ -1978,10 +1978,10 @@ const World = {
     if (Game.hemi) Game.hemi.intensity = (.17 + daylight * .45) * (1 - .12 * wet);
     const uniforms = this._skyMat && this._skyMat.uniforms;
     if (uniforms && this._daySkyColors) {
-      const tint = new THREE.Color(this.day % 4 === 0 ? 0x2a0509 : 0x14223c);   // Vollmondnächte schimmern rot
-      if (uniforms.uZenith) uniforms.uZenith.value.copy(this._daySkyColors.zenith).lerp(tint, this.nightLevel * .93);
-      if (uniforms.uHorizon) uniforms.uHorizon.value.copy(this._daySkyColors.horizon).lerp(tint, this.nightLevel * .86);
-      if (uniforms.uSunColor) uniforms.uSunColor.value.copy(this._daySkyColors.sun).lerp(tint, this.nightLevel * .85);
+      const tint = new THREE.Color(this.day % 4 === 0 ? 0x1c0204 : 0x060b18);   // Vollmondnächte schimmern rot
+      if (uniforms.uZenith) uniforms.uZenith.value.copy(this._daySkyColors.zenith).lerp(tint, this.nightLevel * .98);
+      if (uniforms.uHorizon) uniforms.uHorizon.value.copy(this._daySkyColors.horizon).lerp(tint, this.nightLevel * .96);
+      if (uniforms.uSunColor) uniforms.uSunColor.value.copy(this._daySkyColors.sun).lerp(tint, this.nightLevel * .9);
       if (wet > 0) {                                              // Wolkendecke zieht zu
         const grey = new THREE.Color(0x6d7884).multiplyScalar(1 - this.nightLevel * .85);
         if (uniforms.uZenith) uniforms.uZenith.value.lerp(grey, wet * .8);
@@ -1995,7 +1995,7 @@ const World = {
         this._dayCloud = uniforms.uCloudTint.value.clone();
         this._dayFog = Game.scene && Game.scene.fog ? Game.scene.fog.color.clone() : null;
       }
-      uniforms.uCloudTint.value.copy(this._dayCloud).multiplyScalar((1 - this.nightLevel * .85) * (1 - .4 * wet));
+      uniforms.uCloudTint.value.copy(this._dayCloud).multiplyScalar((1 - this.nightLevel * .97) * (1 - .4 * wet));
       if (this._dayFog && Game.scene.fog) Game.scene.fog.color.copy(this._dayFog).multiplyScalar((1 - this.nightLevel * .82) * (1 - .25 * wet));
     }
     if (this._skyMat) this._skyMat.uniforms.uTime.value = this._envTime;

@@ -164,3 +164,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O19 Schwimmen (Insel, Survival): tiefes Wasser wird durchschwommen statt blockiert; 40 s Kraft (mit Ausdauer-Fertigkeit mehr), danach Schaden; keine Waffen, kein Ducken. Gegner und Fahrzeuge bleiben an Land. Kurzes Antippen der Leertaste zum Aufstehen geht nicht mehr verloren. *Test: island_test.*
 - [x] O20 Fernglas: aus Militär-/Polizeibeute, vom Händler oder von der Werkbank; zoomt mit rechter Maustaste bzw. ZOOM, wenn die Waffe kein Visier hat; dabei fällt kein Schuss. *Test: items_test.*
 - [x] O21 Vollmond: jede vierte Nacht (Welttag, 4 Minuten) rötlicher Himmel, 60 % mehr Infizierte, Horden alle 40 s, doppelte Erfahrung je Abschuss. Der Welttag wird gespeichert und an Gäste übertragen. *Test: island_test.*
+- [x] O22 Dunkler Nachthimmel: Himmel und Wolken werden nachts wirklich dunkel (vorher wie bewölkter Nachmittag), Vollmond deutlich rot. *Im Spiel angesehen.*
