@@ -112,4 +112,19 @@ for (const action of ["build", "buildStation", "buildStorage", "buildGate"]) {
   sent.length = 0;
   check(!S.handleAction("gast", action) && sent[0] === "Material fehlt", action + ": Gast erfährt, dass Material fehlt");
 }
+{ /* Treppe: in Blickrichtung hinauflaufen bis auf Dachhöhe */
+  const P = G.Player, W = G.World, x = 400, z = 400;
+  G.Game.state.yaw = 0; G.Game.state.dead = false; G.Game.state.playing = true;
+  for (const k in G.Game.keys) G.Game.keys[k] = false;
+  P.pos.set(x, W.heightAt(x, z + 3), z + 3); P.onGround = true; P.prone = P.crouching = false;
+  Object.assign(S.localState().inventory, { wood: 12 });
+  S.handleAction(S._localId(), "build:stairs");
+  const st = S.structures.find(o => o.type === "stairs");
+  let top = 0;
+  if (st) {
+    P.pos.set(st.x, W.heightAt(st.x, st.z + 2.6), st.z + 2.6);
+    for (let i = 0; i < 120 && P.pos.z > st.z - 1.9; i++) { P.update(.03, { x: 0, z: 1 }); top = Math.max(top, P.pos.y - st.y); }
+  }
+  check(!!st && top > 2.8, "die Treppe führt auf Dachhöhe (" + top.toFixed(2) + " m)");
+}
 done("DISMANTLE");

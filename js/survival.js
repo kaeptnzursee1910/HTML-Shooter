@@ -25,6 +25,9 @@ const SURVIVAL_STRUCTURE_DEFS = {
     parts: [[1.2, 2.7, .22, -1.4, 0], [1.2, 2.7, .22, 1.4, 0], [1.6, .9, .22, 0, 0], [1.6, .8, .22, 0, 1.9]] },
   door: { name: "Tür", width: 1.38, height: 2.18, depth: .12, color: 0x6a4424, hp: 150, grid: "edge", cost: { wood: 3, scrap: 2 } },
   roof: { name: "Dach", width: 4, height: .22, depth: 4, color: 0x6e4a3a, hp: 200, grid: "cell", raise: 2.7, cost: { wood: 4 } },
+  /* parts mit sechstem Wert: Versatz nach hinten/vorn; neun Stufen bis auf die Höhe eines Dachs */
+  stairs: { name: "Treppe", width: 1.6, height: 2.92, depth: 3.78, color: 0x8a6a42, hp: 200, grid: "climb", cost: { wood: 6 },
+    parts: Array.from({ length: 9 }, (_, i) => [1.6, (i + 1) * 2.92 / 9, .42, 0, 0, 1.68 - i * .42]) },
   campfire: { name: "Lagerfeuer", width: .9, height: .3, depth: .9, color: 0x5a4636, hp: 60, cost: { wood: 3, stone: 2 } },
   plot: { name: "Beet", width: 1.8, height: .2, depth: 1.8, color: 0x5b4028, hp: 60, cost: { wood: 2 } },
   spikes: { name: "Stachelfalle", width: 1.8, height: .25, depth: 1.8, color: 0x8b8f94, hp: 80, walkable: true, cost: { wood: 4, scrap: 2 },
@@ -700,9 +703,9 @@ const SurvivalSys = {
     const def = SURVIVAL_STRUCTURE_DEFS[record.type] || SURVIVAL_STRUCTURE_DEFS.wall;
     record.group = new THREE.Group();
     const material = new THREE.MeshStandardMaterial({ color: def.color, roughness: .9 });
-    record.meshes = this._parts(record.type).map(([w, h, d, ox, oy]) => {
+    record.meshes = this._parts(record.type).map(([w, h, d, ox, oy, oz]) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-      mesh.position.set(ox, oy + h / 2, 0);
+      mesh.position.set(ox, oy + h / 2, oz || 0);
       mesh.castShadow = true;
       mesh.userData.structure = record;
       record.group.add(mesh);
@@ -733,8 +736,9 @@ const SurvivalSys = {
 
   _structureColliders(record) {
     const c = Math.abs(Math.cos(record.yaw)), s = Math.abs(Math.sin(record.yaw));
-    return this._parts(record.type).map(([w, h, d, ox, oy]) => {
-      const x = record.x + Math.cos(record.yaw) * ox, z = record.z - Math.sin(record.yaw) * ox;
+    return this._parts(record.type).map(([w, h, d, ox, oy, oz = 0]) => {
+      const x = record.x + Math.cos(record.yaw) * ox + Math.sin(record.yaw) * oz,
+        z = record.z - Math.sin(record.yaw) * ox + Math.cos(record.yaw) * oz;
       const halfX = w / 2 * c + d / 2 * s, halfZ = w / 2 * s + d / 2 * c;
       return { minX: x - halfX, maxX: x + halfX, minZ: z - halfZ, maxZ: z + halfZ,
         minY: record.y + oy, maxY: record.y + oy + h };
@@ -766,6 +770,7 @@ const SurvivalSys = {
     const cell = v => Math.round(v / GRID) * GRID, edge = v => Math.round((v - GRID / 2) / GRID) * GRID + GRID / 2;
     let x = px, z = pz, rot = Math.round(yaw / (Math.PI / 2)) * (Math.PI / 2);
     if (def.grid === "cell") { x = cell(px); z = cell(pz); rot = 0; }
+    else if (def.grid === "climb") { x = cell(px); z = cell(pz); }           // steigt in Blickrichtung
     else if (def.grid === "edge") {
       if (Math.abs(fz) >= Math.abs(fx)) { x = cell(px); z = edge(pz); rot = 0; }
       else { x = edge(px); z = cell(pz); rot = Math.PI / 2; }
