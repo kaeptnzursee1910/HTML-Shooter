@@ -54,6 +54,7 @@ const ITEM_DEFS = {
 
   gasMask:    { name: "Atemschutzmaske", cat: "gear", weight: .7, color: 0x3d4a3a, stack: 1, equip: "head", armor: .03 },
   sight:      { name: "Rotpunktvisier", cat: "gear", weight: .2, color: 0xc04040, stack: 4 },
+  binoculars: { name: "Fernglas", cat: "gear", weight: .7, color: 0x2e3830, stack: 1 },
   suppressor: { name: "Schalldämpfer", cat: "gear", weight: .4, color: 0x3a3a3a, stack: 4 },
   extMag:     { name: "Großmagazin", cat: "gear", weight: .5, color: 0x6a6a52, stack: 4 },
   filterCartridge: { name: "Filterpatrone", cat: "res", weight: .3, color: 0xb8d820, stack: 5 },
@@ -87,6 +88,7 @@ const RECIPES = [
   { id: "ammo_shell", needs: { scrap: 2 }, gives: { ammo_shell: 8 }, bench: true },
   { id: "gasMask", needs: { cloth: 3, scrap: 3 }, gives: { gasMask: 1 }, bench: true },
   { id: "sight", needs: { scrap: 3, cloth: 1 }, gives: { sight: 1 }, bench: true },
+  { id: "binoculars", needs: { scrap: 4, cloth: 1 }, gives: { binoculars: 1 }, bench: true },
   { id: "suppressor", needs: { scrap: 5, cloth: 2 }, gives: { suppressor: 1 }, bench: true },
   { id: "extMag", needs: { scrap: 4 }, gives: { extMag: 1 }, bench: true },
   { id: "filterCartridge", needs: { cloth: 2, scrap: 1 }, gives: { filterCartridge: 1 } },
@@ -102,7 +104,7 @@ const RECIPES = [
 /* Händler: Ankauf je Stück, Verkauf als [Menge, Preis] – immer teurer als der Ankaufswert */
 const TRADE_SELL = { wood: 1, stone: 1, scrap: 2, cloth: 1, herbs: 2, hide: 5, rawMeat: 2, cookedMeat: 4, carrot: 2, berries: 1, rawFish: 3, cookedFish: 5 };
 const TRADE_BUY = { water: [1, 4], cannedFood: [1, 8], bandage: [1, 6], splint: [1, 12], medkit: [1, 30], antibiotics: [1, 25],
-  seeds: [3, 5], fuelCan: [1, 18], ammo_light: [12, 10], ammo_shell: [6, 14], ammo_rifle: [10, 18], ammo_heavy: [5, 20], packSmall: [1, 40], filterCartridge: [1, 10],
+  seeds: [3, 5], fuelCan: [1, 18], ammo_light: [12, 10], ammo_shell: [6, 14], ammo_rifle: [10, 18], ammo_heavy: [5, 20], packSmall: [1, 40], filterCartridge: [1, 10], binoculars: [1, 30],
   sight: [1, 30], suppressor: [1, 45], extMag: [1, 35] };
 
 /* Waffenaufsätze: normale Gegenstände; an der Waffe hängt nur ein Verweis (state.mods) */

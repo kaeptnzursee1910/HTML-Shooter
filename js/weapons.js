@@ -580,8 +580,17 @@ const WeaponSys = {
   /* ---------- Feuern ---------- */
   canFire() {
     if (typeof MatchSys !== "undefined" && typeof NetSys !== "undefined" && NetSys.active && NetSys._frozen()) return false;   // Lobby/Countdown/Ergebnis
-    return !this.reloading && this.cooldown <= 0 && this.switchAnim <= 0 && !Player.swimming;
+    return !this.reloading && this.cooldown <= 0 && this.switchAnim <= 0 && !Player.swimming && !this.glassing();
   },
+
+  /* ---------- Zoomen: Zielfernrohr, Visier oder – ohne beides – das Fernglas aus dem Gepäck ---------- */
+  binoculars() {
+    const def = this.def();
+    return !def.zoomFov && !def.aimFov && this.survival() && SurvivalSys.localState().inventory.binoculars > 0;
+  },
+  glassing() { return !!this.zooming && this.binoculars(); },
+  zoomFov() { return this.def().zoomFov || (this.binoculars() ? 16 : 0); },
+  canZoom() { return !!(this.zoomFov() || this.def().aimFov); },
 
   fire() {
     const def = this.def();
@@ -1013,16 +1022,16 @@ const WeaponSys = {
     }
     // Beim Zoom (Zielfernrohr) wird das Viewmodel ausgeblendet – nur das
     // Scope-Overlay ist zu sehen, wie bei regulären Scharfschützen-Waffen
-    const scoped = this.zooming && !!def.zoomFov;
-    model.visible = !scoped;
+    const zoomFov = this.zoomFov();
+    const scoped = this.zooming && !!zoomFov;
     this._showMods(model, this.survival() ? SurvivalSys.modsOf(SurvivalSys._localId(), this.current) : []);
-    if (this.zooming && !def.zoomFov && !def.aimFov) this.zooming = false;     // Visier abgenommen oder Waffe gewechselt
+    if (this.zooming && !this.canZoom()) this.zooming = false;     // Visier abgenommen oder Waffe gewechselt
     const aiming = this.zooming && !!def.aimFov && !(typeof VehicleSys !== "undefined" && (VehicleSys.driving || VehicleSys.riding)) && !this.reloading && this.switchAnim <= 0 && !Game.state.sprinting;
     this.aiming = aiming;
 
     // Zielansicht: Visier genau auf die Blickachse, ohne Wippen
     const rest = def.melee ? this.REST_MELEE : this.REST_GUN;
-    model.visible = !Player.swimming;               // beim Schwimmen sind die Hände nicht an der Waffe
+    model.visible = !scoped && !Player.swimming;   // durchs Glas oder beim Schwimmen keine Hände im Bild
     const targetX = aiming ? 0 : rest.x + bobX - sprint * .05 + breatheX - reloadTilt * .04;
     const targetY = aiming ? -model.userData.sightY : rest.y + bobY - switchDip - sprint * .07 + breatheY - reloadTilt * .13;
     const targetZ = aiming ? -.4 + this.recoil * .03 : rest.z + this.recoil * .07 + sprint * .06;
@@ -1042,7 +1051,7 @@ const WeaponSys = {
 
     // FOV: Einstellungen + Sprint-Kick, Zoom überschreibt
     let targetFov = Game.settings.fov + (Game.state.sprintKick || 0);
-    if (this.zooming && def.zoomFov) targetFov = def.zoomFov;
+    if (this.zooming && zoomFov) targetFov = zoomFov;
     else if (aiming) targetFov = def.aimFov;
     if (Math.abs(this.camera.fov - targetFov) > .05) {
       this.curFov += (targetFov - this.curFov) * Math.min(1, dt * 12);

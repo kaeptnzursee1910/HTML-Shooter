@@ -182,7 +182,7 @@ const Main = {
         if (Game.state.playing && !WeaponSys.def().auto) WeaponSys.fire();
       } else if (e.button === 2) {
         e.preventDefault();
-        if (Game.state.playing && (WeaponSys.def().zoomFov || WeaponSys.def().aimFov)) {
+        if (Game.state.playing && WeaponSys.canZoom()) {
           WeaponSys.zooming = true;
         }
       }
@@ -504,7 +504,7 @@ const Main = {
       if (Game.state.mode !== "mp") EnemySys.update(dt, Game.camera.position);
 
       // Zielfernrohr-Overlay nur bei echter Zoom-Waffe
-      const scoped = !!(WeaponSys.zooming && WeaponSys.def().zoomFov);
+      const scoped = !!(WeaponSys.zooming && WeaponSys.zoomFov());
       if (scoped !== this.lastScope) {
         this.lastScope = scoped;
         UISys.setScope(scoped);

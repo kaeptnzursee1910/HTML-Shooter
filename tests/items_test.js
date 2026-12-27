@@ -403,4 +403,14 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   check(P.hp === 50, "blutend oder hungrig: keine Erholung");
   S.nearFire = fire; me.hunger = 100; P.hp = 100;
 }
+{ /* Fernglas: zoomt nur ohne Visier an der Waffe, und dabei wird nicht geschossen */
+  const W = G.WeaponSys, me = S.localState(), had = me.inventory.binoculars;
+  delete me.inventory.binoculars; W.zooming = false;
+  const without = W.binoculars();
+  me.inventory.binoculars = 1;
+  const bare = !W.def().zoomFov && !W.def().aimFov;
+  W.zooming = true;
+  check(!without && bare && W.canZoom() && W.zoomFov() === 16 && W.glassing() && !W.canFire(), "Fernglas zoomt, solange kein Schuss fällt");
+  W.zooming = false; me.inventory.binoculars = had || 0;
+}
 done("ITEMS");
