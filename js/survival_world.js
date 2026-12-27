@@ -273,7 +273,10 @@ Object.assign(SurvivalSys, {
     /* jede Horde sucht sich jemanden aus, der gerade nicht im sicheren Lager ist */
     const targets = this.hordeTargets();
     const prey = targets[Math.floor(Math.random() * targets.length)];
-    if (!prey || EnemySys.enemies.length > (World.fullMoon() ? 26 : 18)) return;
+    if (!prey) return;
+    /* nur was beim Ziel steht zählt – die Umgebung der anderen Spieler hält keine Horde auf */
+    const near = EnemySys.enemies.filter(e => Math.hypot(e.group.position.x - prey.x, e.group.position.z - prey.z) <= 150).length;
+    if (near > (World.fullMoon() ? 26 : 18) || EnemySys.enemies.length > 48) return;
     let at = null;                                        // nicht im Flutlicht
     for (let i = 0; i < 8 && !at; i++) {
       const p = World.randomSpawnFar(prey.x, prey.z, 30);

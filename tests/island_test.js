@@ -316,4 +316,12 @@ check(houseParts() > 4 && wallHit(), "beim fernen Mitspieler steht das Haus und 
   check(near(-400, -200) === 0 && near(600, 300) === mine, "weit entfernte Infizierte verschwinden");
   E.reset();
 }
+{ /* Gegner bei anderen Spielern halten die Horde nicht auf */
+  load(123456);
+  const E = G.EnemySys; Player.pos.set(600, h(600, 300), 300); G.Game.state.dead = false; E.reset();
+  for (let i = 0; i < 22; i++) E.spawn("infected", { x: -400 + i, z: -200 });
+  World.day = 3; World.nightLevel = 1; S._hordeTimer = 0; const n = E.enemies.length; S.updateHordes(1);
+  check(E.enemies.length >= n + 6, "Horde trotz vieler Gegner anderswo (" + (E.enemies.length - n) + ")");
+  E.reset(); World.day = 1; World.nightLevel = 0;
+}
 done("ISLAND");
