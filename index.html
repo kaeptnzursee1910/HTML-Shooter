@@ -274,7 +274,9 @@
   #roundProgress { width: 200px; height: 8px; margin: 4px auto; background: rgba(0,0,0,.5); } #roundProgress div { height: 100%; width: 0; background: #ffd24d; }
   #flash { position: fixed; inset: 0; background: #fff; z-index: 9; display: none; pointer-events: none; }
   #buyMenu { display: none; position: fixed; inset: 0; z-index: 12; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: rgba(8,11,16,.82); color: #eef2f6; }
-  #buyList { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-width: 94vw; } #buyMenu button { margin: 0; padding: 8px 12px; font-size: 13px; text-align: left; } #buyMenu button:disabled { opacity: .35; }
+  #buyList { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; max-width: 94vw; } #buyMenu button { margin: 0; padding: 8px 12px; font-size: 13px; text-align: left; } #buyMenu button:disabled { opacity: .7; }
+  #buyMenu button { border: 1px solid rgba(255,255,255,.28); border-radius: 7px; background: #25303d; color: #fff; }
+  #buyMenu button:disabled { background: transparent; color: #aab4bf; border-style: dashed; }
   @media (max-height: 460px) { #buyList { grid-template-columns: 1fr 1fr 1fr; gap: 4px; } #buyMenu button { padding: 6px 8px; font-size: 11px; } #buyMenu h3 { margin: 0; } }
   .soloRounds { justify-content: center; flex-wrap: wrap; gap: 6px; } .soloRounds select { background: #18202b; color: #fff; border-radius: 8px; padding: 6px; }
   .settingRow label { text-align: left; opacity: .9; letter-spacing: .5px; }
