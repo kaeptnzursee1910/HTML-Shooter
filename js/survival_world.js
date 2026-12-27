@@ -260,32 +260,41 @@ Object.assign(SurvivalSys, {
   },
 
   /* ---------- Zombies ---------- */
+  hordeTargets() {
+    const list = Game.state.dead ? [] : [Player.pos];
+    if (NetSys.active && NetSys.isHost) for (const id in NetSys._actors) if (NetSys._actors[id].hp > 0) list.push(NetSys._actors[id]);
+    return list.filter(p => !World.inSafeZone(p.x, p.z));
+  },
   updateHordes(dt) {
     if ((World.nightLevel || 0) < .6 || (NetSys.active && NetSys.matchMode !== "coop")) { this._hordeTimer = 45; return; }
     this._hordeTimer -= dt;
     if (this._hordeTimer > 0) return;
     this._hordeTimer = World.fullMoon() ? 40 : 100;
+    /* jede Horde sucht sich jemanden aus, der gerade nicht im sicheren Lager ist */
+    const targets = this.hordeTargets();
+    const prey = targets[Math.floor(Math.random() * targets.length)];
+    if (!prey || EnemySys.enemies.length > (World.fullMoon() ? 26 : 18)) return;
     let at = null;                                        // nicht im Flutlicht
     for (let i = 0; i < 8 && !at; i++) {
-      const p = World.randomSpawnFar(Player.pos.x, Player.pos.z, 30);
+      const p = World.randomSpawnFar(prey.x, prey.z, 30);
       if (!this.litAt(p)) at = p;
     }
     if (!at) return;
-    if (World.inSafeZone(Player.pos.x, Player.pos.z) || EnemySys.enemies.length > (World.fullMoon() ? 26 : 18)) return;
     for (let i = 0; i < 6; i++) {
       const e = EnemySys.spawn(i === 0 ? "brute" : i < 3 ? "runner" : "infected", { x: at.x + (i % 3) * 1.5, z: at.z + Math.floor(i / 3) * 1.5 });
       e.alerted = true;
-      e.lastSeen = { x: Player.pos.x, z: Player.pos.z };
+      e.lastSeen = { x: prey.x, z: prey.z };
     }
     /* bei Vollmond führt einmal je Nacht ein Hüne die Horde an */
     let boss = false;
     if (World.fullMoon() && this._giantDay !== World.day) {
       this._giantDay = World.day;
       const g = EnemySys.spawn("giant", { x: at.x - 2, z: at.z - 2 });
-      g.alerted = true; g.lastSeen = { x: Player.pos.x, z: Player.pos.z };
+      g.alerted = true; g.lastSeen = { x: prey.x, z: prey.z };
       boss = true;
     }
-    UISys.toast(boss ? "Ein Hüne führt die Horde an!" : "Eine Horde nähert sich!");
+    const text = boss ? "Ein Hüne führt die Horde an!" : "Eine Horde nähert sich!";
+    for (const id of new Set([this._localId(), ...Object.keys(this.players)])) this._notify(id, text);
     AudioSys.alert();
   },
 });

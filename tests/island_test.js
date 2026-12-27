@@ -292,4 +292,13 @@ check(houseParts() > 4 && wallHit(), "beim fernen Mitspieler steht das Haus und 
   check(S.bags.length === bags + 1 && bag.items.grenade === 2, "Hüne lässt seltene Beute fallen");
   World.day = 1; World.nightLevel = 0;
 }
+{ /* Koop: Horden treffen auch Gäste */
+  const N = G.NetSys, old = { active: N.active, isHost: N.isHost, actors: N._actors };
+  const camp = World.safeZones[0];
+  Player.pos.set(600, h(600, 300), 300);
+  Object.assign(N, { active: true, isHost: true, _actors: { a: { x: -300, z: -200, hp: 100 }, b: { x: camp.x, z: camp.z, hp: 100 }, c: { x: 1, z: 1, hp: 0 } } });
+  const list = S.hordeTargets();
+  check(list.length === 2 && list.some(p => p.x === -300), "Horden-Ziele: lebende Spieler außerhalb des Lagers (" + list.length + ")");
+  Object.assign(N, { active: old.active, isHost: old.isHost, _actors: old.actors });
+}
 done("ISLAND");

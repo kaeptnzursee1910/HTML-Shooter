@@ -179,3 +179,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O34 Koop-Prüfung mit Wirt und Gast: Zapfsäule, Machete, Fensterwand, Treppe (beide sehen dieselbe Position), Hüne samt Beutesack – keine Fehler. *Lokaler PeerServer, zwei Browserseiten.*
 - [x] O35 Eigener Nachlass nach dem Tod auf Karte und Kompass. Fehler behoben: Der Gast sah das Bett des Wirts als sein eigenes. *Test: items_test; Koop-Lauf.*
 - [x] O36 Geworfene Granaten und Knaller fliegen sichtbar im Bogen und liegen bis zum Knall am Boden; Mitspieler sehen das auch. *Test: items_test; Koop-Lauf; im Spiel angesehen.*
+- [x] O37 Koop: Horden (auch der Hüne) treffen einen zufälligen Spieler statt immer den Wirt, und alle bekommen die Meldung. *Test: island_test; Koop-Lauf.*
