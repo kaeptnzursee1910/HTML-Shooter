@@ -1975,7 +1975,8 @@ const World = {
     this.nightLevel = 1 - daylight;
     const wet = this.wet;
     if (Game.sun) Game.sun.intensity = (.12 + daylight * 1.98) * (1 - .6 * wet);   // Nacht richtig dunkel – dafür die Lampe
-    if (Game.hemi) Game.hemi.intensity = (.17 + daylight * .45) * (1 - .12 * wet);
+    if (Game.hemi) Game.hemi.intensity = (.17 + daylight * .45) * (1 - .12 * wet)
+      + (WeaponSys.nightVision ? (1 - daylight) * .4 : 0);     // Restlichtverstärker
     const uniforms = this._skyMat && this._skyMat.uniforms;
     if (uniforms && this._daySkyColors) {
       const tint = new THREE.Color(this.day % 4 === 0 ? 0x1c0204 : 0x060b18);   // Vollmondnächte schimmern rot

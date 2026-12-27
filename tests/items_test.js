@@ -442,4 +442,12 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   check(P.hp < 100, "auch der Werfer wird verletzt (" + P.hp + ")");
   P.hp = 100;
 }
+{ /* Nachtsichtgerät: Lampen-Taste schaltet es, Absetzen beendet es */
+  const W = G.WeaponSys, me = S.localState(), head = me.equip.head;
+  me.equip.head = "nightVision";
+  const on = W.toggleTorch(), off = W.toggleTorch(); W.toggleTorch();
+  check(on === true && off === false && W.nightVision, "Lampen-Taste schaltet die Nachtsicht");
+  me.equip.head = head; W.update(.05);
+  check(!W.nightVision, "ohne Gerät keine Nachtsicht");
+}
 done("ITEMS");

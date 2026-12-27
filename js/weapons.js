@@ -49,7 +49,21 @@ const WeaponSys = {
   move: 0, shotIndex: 0, lastShotTime: 0, ejectTimer: 0,
 
   /* Laufen, Sprinten und Springen vergrößern die Streuung */
+  /* Restlichtverstärker: nur mit aufgesetztem Gerät; die Lampen-Taste schaltet dann ihn statt der Lampe */
+  nightVision: false,
+  setNightVision(on) {
+    this.nightVision = !!on;
+    const canvas = Game.renderer && Game.renderer.domElement;
+    if (canvas && canvas.style) canvas.style.filter = on ? "brightness(1.05) sepia(1) hue-rotate(55deg) saturate(2.2)" : "";
+  },
+  wearsNightVision() { return this.survival() && SurvivalSys.localState().equip.head === "nightVision"; },
   toggleTorch(on) {
+    if (this.wearsNightVision()) {
+      this.setNightVision(on === undefined ? !this.nightVision : on);
+      if (this.torch) this.torch.intensity = 0;
+      AudioSys.reloadDone();
+      return this.nightVision;
+    }
     if (!this.torch) return false;
     on = on === undefined ? !this.torch.intensity : !!on;
     this.torch.intensity = on ? 2.2 : 0;
@@ -1022,6 +1036,7 @@ const WeaponSys = {
     }
     // Beim Zoom (Zielfernrohr) wird das Viewmodel ausgeblendet – nur das
     // Scope-Overlay ist zu sehen, wie bei regulären Scharfschützen-Waffen
+    if (this.nightVision && !this.wearsNightVision()) this.setNightVision(false);   // abgesetzt
     const zoomFov = this.zoomFov();
     const scoped = this.zooming && !!zoomFov;
     this._showMods(model, this.survival() ? SurvivalSys.modsOf(SurvivalSys._localId(), this.current) : []);

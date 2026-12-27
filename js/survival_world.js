@@ -11,7 +11,7 @@ const BUILDING_TYPES = [
   { id: "clinic", name: "Praxis", share: 12, loot: [["bandage", 4, 1, 3], ["medkit", 1, 1, 1], ["antibiotics", 2, 1, 2], ["splint", 1, 1, 1], ["water", 1, 1, 2]] },
   { id: "industrial", name: "Werkstatt", share: 18, loot: [["scrap", 4, 2, 5], ["wood", 2, 2, 4], ["fuelCan", 1, 1, 1], ["emptyCan", 1, 1, 1], ["axe", .7, 1, 1], ["pickaxe", .7, 1, 1], ["cloth", 1, 1, 2]] },
   { id: "police", name: "Polizeiwache", share: 10, loot: [["ammo_light", 3, 8, 24], ["w_pistol", 1.2, 1, 1], ["w_magnum", .6, 1, 1], ["sight", .5, 1, 1], ["extMag", .4, 1, 1], ["ammo_shell", 2, 4, 10], ["w_shotgun", .6, 1, 1], ["vest", .5, 1, 1], ["helmet", .5, 1, 1], ["medkit", .3, 1, 1], ["binoculars", .6, 1, 1]] },
-  { id: "military", name: "Militärposten", share: 8, loot: [["ammo_rifle", 3, 10, 30], ["grenade", .7, 1, 2], ["ammo_heavy", 1, 3, 8], ["ammo_light", 1, 10, 30], ["w_smg", .8, 1, 1], ["w_rifle", .8, 1, 1], ["suppressor", .5, 1, 1], ["sight", .6, 1, 1], ["extMag", .5, 1, 1], ["w_sniper", .3, 1, 1], ["w_dmr", .5, 1, 1], ["w_lmg", .3, 1, 1], ["vest", .6, 1, 1], ["helmet", .6, 1, 1], ["packLarge", .4, 1, 1], ["binoculars", .5, 1, 1]] },
+  { id: "military", name: "Militärposten", share: 8, loot: [["ammo_rifle", 3, 10, 30], ["grenade", .7, 1, 2], ["ammo_heavy", 1, 3, 8], ["ammo_light", 1, 10, 30], ["w_smg", .8, 1, 1], ["w_rifle", .8, 1, 1], ["suppressor", .5, 1, 1], ["sight", .6, 1, 1], ["extMag", .5, 1, 1], ["w_sniper", .3, 1, 1], ["w_dmr", .5, 1, 1], ["w_lmg", .3, 1, 1], ["vest", .6, 1, 1], ["helmet", .6, 1, 1], ["packLarge", .4, 1, 1], ["binoculars", .5, 1, 1], ["nightVision", .25, 1, 1]] },
 ];
 const MAX_LOOT_BUILDINGS = 70;
 

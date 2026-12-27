@@ -54,6 +54,7 @@ const ITEM_DEFS = {
   w_lmg:      { name: "Leichtes MG", cat: "weapon", weight: 6.5, color: 0x333840, stack: 1, weapon: "lmg" },
   w_sniper:   { name: "Scharfschützengewehr", cat: "weapon", weight: 5, color: 0x333840, stack: 1, weapon: "sniper" },
 
+  nightVision: { name: "Nachtsichtgerät", cat: "gear", weight: .8, color: 0x34402c, stack: 1, equip: "head" },
   gasMask:    { name: "Atemschutzmaske", cat: "gear", weight: .7, color: 0x3d4a3a, stack: 1, equip: "head", armor: .03 },
   sight:      { name: "Rotpunktvisier", cat: "gear", weight: .2, color: 0xc04040, stack: 4 },
   binoculars: { name: "Fernglas", cat: "gear", weight: .7, color: 0x2e3830, stack: 1 },

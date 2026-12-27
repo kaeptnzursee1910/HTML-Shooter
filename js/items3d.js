@@ -114,6 +114,7 @@ const ItemModels = {
       case "extMag": box(.09, .04, .26, base, 0, .022, 0, 0, .3, 0); box(.092, .042, .03, dark, .035, .022, -.12, 0, .3, 0); break;
       case "cap": put(new THREE.SphereGeometry(.14, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), base, 0, 0, 0, 0, 0, 0, 1, .8, 1); box(.14, .02, .11, base, 0, .015, .17); break;
       case "helmet": put(new THREE.SphereGeometry(.19, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), base, 0, .02, 0); cyl(.215, .03, 0x3b472e, 0, .02, 0); box(.2, .025, .025, dark, 0, .06, .18); break;
+      case "nightVision": box(.3, .1, .12, base, 0, .09, 0); cyl(.045, .12, dark, -.07, .09, .1, FLAT, 0, 0); cyl(.045, .12, dark, .07, .09, .1, FLAT, 0, 0); ball(.028, 0x6dff8a, -.07, .09, .165); ball(.028, 0x6dff8a, .07, .09, .165); box(.34, .03, .03, dark, 0, .11, -.08); break;
       case "gasMask": ball(.14, base, 0, .09, 0, 1, .65, 1.15); ball(.04, 0x8fb8c8, -.06, .17, -.04, 1, .5, 1); ball(.04, 0x8fb8c8, .06, .17, -.04, 1, .5, 1); cyl(.07, .09, dark, 0, .1, .17, FLAT, 0, 0); break;
       case "jacket": case "vest": {
         box(.34, .07, .42, base, 0, .04, 0);

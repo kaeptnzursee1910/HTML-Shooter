@@ -101,6 +101,7 @@ const Outfits = {
     const add = (parent, w, h, d, x, y, z, c) => gear.push(this._box(parent, w, h, d, x, y, z, c));
     if (look.head === "helmet") { add(root, .46, .2, .46, 0, 2.0, 0, color("helmet")); add(root, .5, .05, .5, 0, 1.9, 0, 0x3b472e); }
     if (look.head === "cap") { add(root, .4, .12, .4, 0, 2.02, 0, color("cap")); add(root, .28, .03, .18, 0, 1.98, .26, color("cap")); }
+    if (look.head === "nightVision") { add(root, .44, .07, .44, 0, 1.84, 0, 0x23262b); for (const x of [-.08, .08]) add(root, .1, .1, .16, x, 1.77, .24, color("nightVision")); }
     if (look.head === "gasMask") { add(root, .3, .2, .06, 0, 1.73, .19, color("gasMask")); add(root, .1, .1, .1, 0, 1.68, .24, 0x23262b); }
     if (look.body === "vest") add(root, .62, .5, .4, 0, 1.3, 0, color("vest"));
     if (look.body === "jacket") {
