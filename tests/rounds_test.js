@@ -265,4 +265,14 @@ G.UISys.showScreen(null);
 check(!G.Main.soloPaused(), "Weiter beendet die Pause");
 N.endSession();
 check(Game.state.mapId === "stadt", "Nach der Partie wieder auf der gewählten Karte");
+{ /* Rundenbester: meiste Abschüsse im Siegerteam */
+  const keepStats = N.stats, red = ["r1"], blue = ["b1"];
+  N.stats = { r1: { team: "red", name: "Rot" }, b1: { team: "blue", name: "Blau" } };
+  R.roundKills = {}; R.roundKills[blue[0]] = 3; R.roundKills[red[0]] = 1;
+  const best = R.bestOfRound("red"), none = (R.roundKills = {}, R.bestOfRound("red"));
+  R.phase = "live"; R.roundKills = { [red[0]]: 2 }; let said = ""; const keep = R.announce; R.announce = t => { said = t; };
+  R._endRound("red", "Test"); R.announce = keep;
+  check(best.id === red[0] && best.kills === 1 && !none && /Rundenbester: .* \(2 Abschüsse\)/.test(said), "Rundenbester wird genannt (" + said + ")");
+  N.stats = keepStats;
+}
 done("ROUNDS");

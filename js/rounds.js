@@ -222,6 +222,7 @@ const RoundSys = {
     this.round++;
     if (this.round > 1) this._balanceBots();
     this.phase = "freeze"; this.left = ROUND_TIME.freeze;
+    this.roundKills = {};
     for (const id in NetSys.stats) this._data(id);
     NetSys.resetRound(true);                                  // alle leben wieder, an ihren Startpunkten
     const carriers = Object.keys(NetSys.stats).filter(id => this.teamOf(id) === this.attackers());
@@ -255,9 +256,18 @@ const RoundSys = {
       this._pay(id, this.teamOf(id) === winner ? ECON.win : loss);
       if (!this._alive(id)) Object.assign(this._data(id), { primary: null, armor: false, helmet: false, kit: false, he: 0, flash: 0, smoke: 0 });
     }
-    this.announce("Team " + MatchSys.TEAMS[winner] + " gewinnt die Runde – " + why);
+    const best = this.bestOfRound(winner);
+    this.announce("Team " + MatchSys.TEAMS[winner] + " gewinnt die Runde – " + why
+      + (best ? " · Rundenbester: " + NetSys.nameOf(best.id) + " (" + best.kills + (best.kills === 1 ? " Abschuss)" : " Abschüsse)") : ""));
   },
 
+  /* Wie bei CS: wer im Siegerteam die meisten Gegner erwischt hat */
+  bestOfRound(winner) {
+    let best = null;
+    for (const id in this.roundKills || {})
+      if (this.teamOf(id) === winner && (!best || this.roundKills[id] > best.kills)) best = { id, kills: this.roundKills[id] };
+    return best;
+  },
   announce(text) {
     UISys.toast(text);
     NetSys._send({ t: "note", text });
@@ -316,7 +326,11 @@ const RoundSys = {
   },
   onKill(victim, attacker) {
     if (!this.host()) return;
-    if (attacker && attacker !== victim && this.teamOf(attacker) !== this.teamOf(victim)) this._pay(attacker, ECON.kill);
+    if (attacker && attacker !== victim && this.teamOf(attacker) !== this.teamOf(victim)) {
+      this._pay(attacker, ECON.kill);
+      this.roundKills = this.roundKills || {};
+      this.roundKills[attacker] = (this.roundKills[attacker] || 0) + 1;
+    }
     const d = this._data(victim), pos = this._pos(victim);
     if (pos && d.primary) this.drops.push({ id: "d" + Math.random().toString(36).slice(2, 7), wid: d.primary, x: pos.x, z: pos.z });
     Object.assign(d, { primary: null, armor: false, helmet: false, kit: false, he: 0, flash: 0, smoke: 0 });

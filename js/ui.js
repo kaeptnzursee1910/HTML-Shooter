@@ -243,7 +243,7 @@ const UISys = {
     t.textContent = text;
     t.classList.add("show");
     clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => t.classList.remove("show"), 1800);
+    this._toastTimer = setTimeout(() => t.classList.remove("show"), Math.max(1800, String(text).length * 45));   // lange Sätze länger
   },
 
   /* ---------- Schadensrichtungs-Anzeige ---------- */
