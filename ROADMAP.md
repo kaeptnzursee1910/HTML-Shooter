@@ -184,3 +184,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O39 Nachlass auch auf der kleinen Karte (rotes Kreuz, außerhalb am Rand) – am Handy gibt es keinen Kompass. *Im Spiel in Handygröße angesehen.*
 - [x] O40 Durchschuss wie bei CS 1.6: starke Waffen treffen in Einsatz und Team-Deathmatch durch Wände bis 60 cm mit halbem Schaden. *Test: weapons_test; im Spiel nachgestellt.*
 - [x] O41 Schnellwurf im Survival: Punkt-Taste, mittlere Maustaste oder WURF am Handy, mit Feld in der Schnellleiste. *Test: items_test; im Spiel in Handygröße angesehen.*
+- [x] O42 Startmenü: erst Kartenwahl und „Spielen“, die Tastenliste darunter (am Handy ohne Tastatur). Fehler behoben: nicht gewählte Karten waren knallrot, die gewählte blass. *Im Spiel am PC und in Handygröße angesehen.*

@@ -311,8 +311,12 @@
   .netSep { width: 100%; height: 1px; background: rgba(255,255,255,.12); margin: 4px 0; }
 
   /* Spielfeld-Auswahl im Startmenü */
+  /* Startbild: erst wählen und spielen, die Tasten darunter; am Handy ohne Tastaturliste und knapper */
+  #overlayStart .keysGrid { margin-top: 26px; }
+  body.touch #overlayStart .keysGrid b:not(.touchOnly), body.touch #overlayStart .keysGrid span:not(.touchOnly) { display: none; }
+  @media (max-height: 460px) { #overlayStart p, #overlayStart .mapCard span { display: none; } #overlayStart h1 { font-size: 30px; margin-bottom: 6px; } #overlayStart .mapCard { min-width: 0; padding: 6px 10px; } }
   .mapRow { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; max-width: 1020px; }
-  .mapCard { cursor: pointer; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06);
+  .overlay button.mapCard { cursor: pointer; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06);
     color: #eef2f6; border-radius: 10px; padding: 10px 16px; display: flex; flex-direction: column;
     gap: 3px; min-width: 168px; text-transform: none; letter-spacing: .3px; font-weight: 600;
     font-size: 15px; box-shadow: none; transition: background .12s, border-color .12s; }
@@ -332,8 +336,8 @@
     .overlay h1 { font-size: 42px; }
     .overlay p { font-size: 14px; line-height: 1.55; }
     .keysGrid { font-size: 13px; gap: 5px 18px; padding: 12px 20px; }
-    .mapCard { min-width: 150px; padding: 8px 12px; }
     .overlay button { padding: 12px 38px; font-size: 16px; }
+    .overlay button.mapCard { min-width: 150px; padding: 8px 12px; font-size: 15px; }
   }
 </style>
 </head>
@@ -413,7 +417,7 @@
     <div><h3>Ausrüstung</h3><div id="invEquip"></div><h3>Gegenstände</h3><div id="invItems"></div><h3>Fertigkeiten</h3><div id="invSkills"></div></div>
     <div><h3>Bauen (Z: wiederholen) &amp; Herstellen</h3><div id="invCraft"></div></div>
   </div>
-  <div id="survivalControls">F Sammeln · G Essen · T Trinken · C Verband · H Erste Hilfe · V Filter · B Wand · M Karte · N Kiste · L Tor · K Tor schalten · J Auftrag · O/P Lager und Fahrzeug · U Tanken · Y Reparieren · X Ducken (2× tippen: hinlegen) · 0 Lampe</div>
+  <div id="survivalControls">F Sammeln · G Essen · T Trinken · C Verband · H Erste Hilfe (am Steuer: Hupe) · . oder Mittelklick Werfen · V Filter · B Wand · M Karte · N Kiste · L Tor · K Tor schalten · J Auftrag · O/P Lager und Fahrzeug · U Tanken · Y Reparieren · X Ducken (2× tippen: hinlegen) · 0 Lampe</div>
 </div>
 
 <!-- ================= Start ================= -->
@@ -422,25 +426,6 @@
   <p>Kämpfe im Robotermodus oder erkunde eine große, zusammenhängende Welt mit Stadt,
      Downtown, Dschungel und Alpen. Sammle Ausrüstung und nutze Fahrzeuge für lange Wege.</p>
   <div id="bestScore"></div>
-  <div class="keysGrid">
-    <b>W A S D</b><span>Bewegen</span>
-    <b>Maus</b><span>Umsehen</span>
-    <b>M</b><span>Große Karte mit Wegpunkt</span>
-    <b>Enter / ,</b><span>Chat (mit Umschalt: Team) / Funkbefehle</span>
-    <b>Klick / halten</b><span>Schießen (Halbschockler: Klick)</span>
-    <b>R</b><span>Nachladen</span>
-    <b>Shift</b><span>Sprinten</span>
-    <b>Leertaste</b><span>Springen</span>
-      <b>X halten</b><span>Ducken (leiser, ruhiger zielen)</span>
-    <b>E</b><span>Fahrzeug ein-/aussteigen · Einsatz: Sprengsatz legen/entschärfen</span>
-    <b>I / F / Z</b><span>Survival: Inventar &amp; Bauen · Sammeln · Bauteil wiederholen</span>
-    <b>B / G / V</b><span>Einsatz: Kaufen · Granate werfen · Waffe ablegen</span>
-    <b>1–8 / Rad / Q</b><span>Waffe wechseln</span>
-    <b>Rechtsklick</b><span>Zielen (Gewehr/Scharfschütze)</span>
-    <b>0</b><span>Taschenlampe</span>
-    <b>Esc</b><span>Pause</span>
-    <b class="touchOnly">Touch</b><span class="touchOnly">Links: Joystick (Anschlag = Sprint) · rechts wischen: Umsehen · Tasten: Feuer, Sprung, R, Waffe, Zoom</span>
-  </div>
   <div class="mapRow" id="mapRow">
     <button class="mapCard active" id="btnMap_stadt"><b>🏘️ Stadt</b><span>Wohnblocks, Läden &amp; Industriegebiet</span></button>
     <button class="mapCard" id="btnMap_island"><b>🏝️ Insel Kieselholm</b><span>Riesige Insel: Stadt, Dschungel, Berg, Survival</span></button>
@@ -462,6 +447,26 @@
       <select id="soloWin" title="Runden zum Sieg"><option value="4">bis 4</option><option value="8" selected>bis 8</option><option value="13">bis 13</option></select>
     </div>
     <button id="btnSettingsStart" class="secondary">Einstellungen</button>
+  </div>
+  <div class="keysGrid">
+    <b>W A S D</b><span>Bewegen</span>
+    <b>Maus</b><span>Umsehen</span>
+    <b>M</b><span>Große Karte mit Wegpunkt</span>
+    <b>Enter / ,</b><span>Chat (mit Umschalt: Team) / Funkbefehle</span>
+    <b>Klick / halten</b><span>Schießen (Halbschockler: Klick)</span>
+    <b>R</b><span>Nachladen</span>
+    <b>Shift</b><span>Sprinten</span>
+    <b>Leertaste</b><span>Springen</span>
+      <b>X halten</b><span>Ducken (leiser, ruhiger zielen)</span>
+    <b>E</b><span>Fahrzeug ein-/aussteigen · Einsatz: Sprengsatz legen/entschärfen</span>
+    <b>I / F / Z</b><span>Survival: Inventar &amp; Bauen · Sammeln · Bauteil wiederholen</span>
+    <b>B / G / V</b><span>Einsatz: Kaufen · Granate werfen · Waffe ablegen</span>
+    <b>1–8 / Rad / Q</b><span>Waffe wechseln</span>
+    <b>Rechtsklick</b><span>Zielen (Gewehr/Scharfschütze)</span>
+    <b>0</b><span>Taschenlampe (mit Nachtsichtgerät: Nachtsicht)</span>
+    <b>. / Mittelklick</b><span>Survival: Granate oder Knaller werfen</span>
+    <b>Esc</b><span>Pause</span>
+    <b class="touchOnly">Touch</b><span class="touchOnly">Links: Joystick (Anschlag = Sprint) · rechts wischen: Umsehen · Tasten: Feuer, Sprung, R, Waffe, Zoom</span>
   </div>
 </div>
 

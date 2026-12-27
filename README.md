@@ -26,6 +26,8 @@ Alle vier Karten haben zusätzliche, begehbare Deckungsriegel und versetzte Durc
 | Maus | Umsehen |
 | Klick / halten | Schießen (Halbschockler: ein Klick = ein Schuss) |
 | R | Nachladen |
+| . / mittlere Maustaste | Granate oder Knaller werfen (Survival) |
+| H (am Steuer) | Hupen |
 | Shift | Sprinten |
 | Leertaste | Springen |
 | E | Fahrzeug übernehmen/verlassen (Open World) |
