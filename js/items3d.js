@@ -108,6 +108,7 @@ const ItemModels = {
       case "w_sniper": gun(1.05, 0x2f3a2c, 0x2f3a2c, .08, true); break;
       case "w_lmg": gun(.92, 0x333840, dark, 0); box(.14, .09, .14, 0x4a5a3a, .04, .05, .13); break;
       case "sight": box(.12, .03, .07, dark, 0, .015, 0); box(.02, .09, .08, base, .03, .075, 0); box(.022, .05, .05, 0x7fb8d8, .03, .08, 0); break;
+      case "grenade": cyl(.09, .16, base, 0, .1, 0); ball(.088, base, 0, .18, 0); cyl(.035, .05, dark, 0, .27, 0); box(.02, .14, .03, dark, .06, .23, 0, 0, 0, .35); break;
       case "binoculars": cyl(.06, .26, base, 0, .07, -.075, 0, 0, FLAT); cyl(.06, .26, base, 0, .07, .075, 0, 0, FLAT); cyl(.072, .06, dark, -.13, .07, -.075, 0, 0, FLAT); cyl(.072, .06, dark, -.13, .07, .075, 0, 0, FLAT); box(.09, .04, .1, dark, 0, .08, 0); break;
       case "suppressor": cyl(.045, .3, base, 0, .046, 0, 0, 0, FLAT); cyl(.025, .06, dark, -.17, .046, 0, 0, 0, FLAT); break;
       case "extMag": box(.09, .04, .26, base, 0, .022, 0, 0, .3, 0); box(.092, .042, .03, dark, .035, .022, -.12, 0, .3, 0); break;

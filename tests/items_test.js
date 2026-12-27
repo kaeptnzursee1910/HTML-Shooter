@@ -425,4 +425,21 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   check(lit > 0 && S._headlight.intensity === 0, "Scheinwerfer nur nachts");
   V.driving = was; G.World.nightLevel = night;
 }
+{ /* Handgranate: trifft nach der Zündzeit alles im Umkreis, auch den Werfer */
+  const id = S._localId(), me = S.localState(), P = G.Player, E = G.EnemySys;
+  P.pos.set(500, G.World.heightAt(500, 500), 500); P.hp = 100; G.Game.state.yaw = 0; G.Game.state.dead = false;
+  E.clear ? E.clear() : E.enemies.slice().forEach(e => e.state = "dying");
+  S.crackers.length = 0; me.inventory.grenade = 1;
+  S.handleAction(id, "use:grenade");
+  const c = S.crackers[0];
+  check(c && c.blast && !me.inventory.grenade, "Granate geworfen");
+  c.x = P.pos.x + 20; c.z = P.pos.z;                       // freies Ziel, unabhängig vom Gelände vor dem Werfer
+  const near = E.spawn("infected", { x: c.x + 1, z: c.z }), far = E.spawn("infected", { x: c.x + 30, z: c.z }), hp = far.hp;
+  S.tickLures(1); const early = near.state === "alive";
+  S.tickLures(1.1);
+  check(early && near.state !== "alive" && far.hp === hp && P.hp === 100, "Explosion erst nach 2 s, nur im Umkreis");
+  S.explode({ x: P.pos.x, z: P.pos.z, blast: { radius: 7, dmg: 160 }, by: id });
+  check(P.hp < 100, "auch der Werfer wird verletzt (" + P.hp + ")");
+  P.hp = 100;
+}
 done("ITEMS");

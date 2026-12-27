@@ -201,10 +201,11 @@ Object.assign(SurvivalSys, {
   useItem(id, state, kind) {
     const d = ITEM_DEFS[kind];
     const useful = (d.food && state.hunger < 100) || (d.drink && state.thirst < 100) || (d.heal && state.hp < 100)
-      || (d.stopsBleeding && state.bleeding) || (d.fixesLeg && state.brokenLeg) || (d.cures && state.infection > 0) || d.lure > 0;
+      || (d.stopsBleeding && state.bleeding) || (d.fixesLeg && state.brokenLeg) || (d.cures && state.infection > 0) || d.lure > 0 || !!d.blast;
     if (!useful) return "!Das brauchst du gerade nicht";
     state.inventory[kind]--;
     if (d.lure) { this.throwLure(id, d.lure); return "Böller geworfen – weg hier!"; }
+    if (d.blast) { this.throwLure(id, 90, d.blast); return "Granate geworfen – Deckung!"; }
     if (d.food) state.hunger = Math.min(100, state.hunger + d.food);
     if (d.drink) state.thirst = Math.min(100, state.thirst + d.drink);
     if (d.sick) state.infection = Math.min(100, state.infection + 12);
@@ -217,13 +218,16 @@ Object.assign(SurvivalSys, {
 
   /* Ablenkung: fliegt in Blickrichtung, knallt nach anderthalb Sekunden und lockt Infizierte dorthin */
   crackers: [],
-  throwLure(id, radius) {
+  throwLure(id, radius, blast) {
     const from = this._positionFor(id);
     if (!from) return;
     const actor = NetSys.active && id !== NetSys.peerId && NetSys._actors && NetSys._actors[id];
     const yaw = actor ? (actor.input && actor.input.yaw) || 0 : Game.state.yaw;
-    const x = from.x - Math.sin(yaw) * 16, z = from.z - Math.cos(yaw) * 16;
-    this.crackers.push({ x, z, radius, t: 1.5 });
+    /* 16 m weit, aber nicht durch Wände und Hänge */
+    const eye = new THREE.Vector3(from.x, (from.y || 0) + 1.5, from.z), dir = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    const wall = new THREE.Raycaster(eye, dir, 0, 16).intersectObjects(VehicleSys.targetsFor(id), false)[0];
+    const far = Math.max(0, Math.min(16, wall ? wall.distance - .5 : 16, World.terrainHit(eye, dir, 16) - .5));
+    this.crackers.push({ x: from.x + dir.x * far, z: from.z + dir.z * far, radius, t: blast ? 2 : 1.5, blast, by: id });
   },
   tickLures(dt) {
     for (let i = this.crackers.length - 1; i >= 0; i--) {
@@ -238,7 +242,45 @@ Object.assign(SurvivalSys, {
       Effects.spawnBurst(spot, 0xffb347, 18, 6);
       AudioSys.spatial(spot, () => AudioSys.shoot("shotgun"), 220);
       if (NetSys.active && NetSys.isHost) NetSys._send({ t: "shotFx", by: "cracker", wid: "shotgun", o: [c.x, y, c.z], d: [0, 1, 0] });
+      if (c.blast) this.explode(c);
     }
+  },
+
+  /* Sprengwirkung: Schaden fällt mit der Entfernung, Wände und Hügel schützen.
+     Trifft Infizierte, Tiere, Bauten und jeden Spieler – auch den Werfer. */
+  explode(c) {
+    const origin = new THREE.Vector3(c.x, World.heightAt(c.x, c.z) + .7, c.z), R = c.blast.radius;
+    Effects.spawnBurst(origin, 0xff6a20, 40, 11);
+    Effects.spawnBurst(origin, 0x555555, 24, 5);
+    const reach = (x, y, z) => {
+      const to = new THREE.Vector3(x, y, z).sub(origin), d = to.length();
+      if (d > R) return 0;
+      if (d > .5) {
+        to.divideScalar(d);
+        if (new THREE.Raycaster(origin, to, 0, d - .4).intersectObjects(VehicleSys.targetsFor(c.by), false).length) return 0;
+        if (World.terrainHit(origin, to, d - .4) < d - .4) return 0;
+      }
+      return Math.round(c.blast.dmg * (1 - d / (R * 1.15)));
+    };
+    for (const e of EnemySys.enemies.slice()) {
+      const p = e.group.position, dmg = reach(p.x, p.y + 1, p.z);
+      if (dmg > 0) EnemySys.applyHit(e, dmg, p.clone().setY(p.y + 1.2), false, NetSys.active ? c.by : undefined);
+    }
+    for (const s of this.structures.slice()) {
+      if (Math.hypot(s.x - c.x, s.z - c.z) < R * .7) this.damageStructure(s, 60);
+    }
+    const hurt = (id, pos) => {
+      const dmg = Math.round(reach(pos.x, pos.y + 1, pos.z) * .6);      // Spieler: Weste und Abstand retten
+      if (dmg <= 0) return;
+      if (id === this._localId()) { Player.damage(dmg, origin); const st = this.players[id]; if (st) st.hp = Player.hp; }
+      else NetSys.damagePlayer(id, dmg, origin);
+    };
+    if (!Game.state.dead) hurt(this._localId(), Player.pos);
+    if (NetSys.active && NetSys.isHost) for (const id in NetSys._actors) {
+      const a = NetSys._actors[id];
+      if (id !== NetSys.peerId && a.hp > 0) hurt(id, a);
+    }
+    this._broadcastState();
   },
 
   /* Leben eines Spielers setzen – beim Host auch am Actor, sonst verfällt die Heilung */
@@ -610,7 +652,7 @@ const InvUI = {
         }
       }
       if (d.equip) buttons.push(["Anlegen", "equip:" + kind]);
-      if (d.food || d.drink || d.heal || d.stopsBleeding || d.fixesLeg || d.cures || d.lure) buttons.push([d.lure ? "Werfen" : "Benutzen", "use:" + kind]);
+      if (d.food || d.drink || d.heal || d.stopsBleeding || d.fixesLeg || d.cures || d.lure || d.blast) buttons.push([d.lure || d.blast ? "Werfen" : "Benutzen", "use:" + kind]);
       if (chest) buttons.push(["→ Kiste", "chestPut:" + kind + ":" + this.moveAmount]);
       if (car) buttons.push(["→ Auto", "vehiclePut:" + kind + ":" + this.moveAmount]);
       buttons.push(["Ablegen", "drop:" + kind]);
