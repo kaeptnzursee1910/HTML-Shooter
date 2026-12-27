@@ -2063,6 +2063,13 @@ const NetSys = {
   _showDeathInfo(h) {
     const wn = h && (WEAPON_DEFS[h.wid] || {}).name;
     this._deathTxt = h ? (wn ? "mit " + wn : "") + (h.head ? " · Kopfschuss" : "") : "";
+    /* wie weit weg war der Gegner und wie viel Leben ist ihm geblieben */
+    const foe = h && h.id !== this.peerId && this.peers[h.id];
+    if (foe && this.matchMode !== "coop") {
+      const actor = this.isHost && this._actors[h.id], hp = Math.max(0, Math.round(actor ? actor.hp : foe.hp));
+      this._deathTxt += (this._deathTxt ? " · " : "") + Math.round(Math.hypot(foe.group.position.x - Player.pos.x, foe.group.position.z - Player.pos.z)) + " m"
+        + (Number.isFinite(hp) && hp > 0 ? " · hat noch " + hp + " Leben" : "");
+    }
     UISys.showDeath(h ? "Erledigt von " + this.nameOf(h.id) : "Erledigt!",
       (this._deathTxt ? this._deathTxt + " · " : "") + (this.matchMode === "rounds" ? "Weiter in der nächsten Runde" : "Respawn in " + Math.max(1, Math.ceil(this._deathLeft || 3)) + " s"));
   },

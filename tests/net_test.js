@@ -763,5 +763,15 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
   check(aimed && !hidden && !aside && friend && p.tag.scale.x < .6, "Gegnerschild nur im Fadenkreuz und ohne Wand, nah verkleinert");
 }
 
+{ /* Todesanzeige nennt Entfernung und Restleben des Gegners */
+  const A = makeInstance("Tod"), N = A.NetSys, V = A.Game.camera.position.constructor;
+  N.peerId = "ich"; N.matchMode = "tdm"; N.isHost = false; A.Player.pos.set(0, 0, 0);
+  N.peers = { er: { group: { position: new V(0, 0, -12) }, hp: 37 } };
+  let text = ""; A.UISys.showDeath = (who, detail) => { text = detail; };
+  N._showDeathInfo({ id: "er", wid: "rifle", head: true });
+  check(/Kopfschuss · 12 m · hat noch 37 Leben/.test(text), "Todesanzeige mit Entfernung und Restleben (" + text + ")");
+  N.peers = {};
+}
+
 console.log(failures === 0 ? "NET_OK" : "NET_FAIL (" + failures + ")");
 process.exit(failures === 0 ? 0 : 1);
