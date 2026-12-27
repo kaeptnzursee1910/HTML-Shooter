@@ -741,6 +741,9 @@ const InvUI = {
     const broken = SurvivalSys.damagedNear(Player.pos);
     if (broken) this._row(craft, "✚ " + (SURVIVAL_STRUCTURE_DEFS[broken.type].name || "Bauteil") + " beschädigt (" + Math.round(broken.hp) + " %) — Holz " + (state.inventory.wood || 0) + "/1",
       [["Reparieren", "repair", !(state.inventory.wood >= 1)]]);
+    const plain = !broken && SurvivalSys.reinforceNear(Player.pos);
+    if (plain) this._row(craft, "▣ " + SURVIVAL_STRUCTURE_DEFS[plain.type].name + " verstärken — Metallteile " + (state.inventory.scrap || 0) + "/" + SurvivalSys.REINFORCE_COST,
+      [["Verstärken", "repair", !(state.inventory.scrap >= SurvivalSys.REINFORCE_COST)]]);
     for (const type in SURVIVAL_STRUCTURE_DEFS) {
       const d = SURVIVAL_STRUCTURE_DEFS[type];
       if (!d.cost) continue;

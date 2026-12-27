@@ -488,4 +488,18 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   check(first === lure && best === "grenade" && inv.grenade === 0 && S.crackers.length === 1 && S.throwable() === lure, "Schnellwurf nimmt zuerst die Granate");
   inv[lure] = 0; S.crackers.length = 0;
 }
+{ /* Holzbauten mit Metall verstärken */
+  const st = S.localState(), P = G.Player, before = S.structures.slice();
+  const flat = { id: "v1", type: "housewall", x: P.pos.x + 1, y: P.pos.y, z: P.pos.z, yaw: 0, hp: 100, owner: "host" };
+  S.structures.length = 0; S._syncStructures([flat]);
+  const piece = S.structures[0];
+  st.inventory.scrap = 0; const poor = S.repairStructure("local");
+  S._ensurePlayer("local").inventory.scrap = 4; const msg = S.repairStructure(G.NetSys.active ? G.NetSys.peerId : "local");
+  S.damageStructure(piece, 50); const hpMetal = piece.hp;
+  const data = JSON.parse(JSON.stringify([{ ...flat, hp: hpMetal, metal: true }]));
+  S.structures.length = 0; S._syncStructures(data);
+  check(poor.startsWith("!") && /verstärkt/.test(msg) && piece.metal && hpMetal > 89 && S.structures[0].metal === true,
+    "Verstärkte Wand hält mehr aus und bleibt nach dem Laden verstärkt (" + msg + ", " + hpMetal + ")");
+  S.structures.length = 0; S.structures.push(...before);
+}
 done("ITEMS");

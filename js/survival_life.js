@@ -277,12 +277,32 @@ Object.assign(SurvivalSys, {
   repairStructure(id) {
     const state = this._ensurePlayer(id), pos = this._positionFor(id);
     const s = pos && this.damagedNear(pos);
-    if (!s) return "";
+    if (!s) return pos ? this.reinforceStructure(state, pos) : "";
     if (!(state.inventory.wood >= 1)) return "!Zum Reparieren fehlt Holz";
     state.inventory.wood--;
     s.hp = Math.min(100, s.hp + 35);
     this._updateStructureLook(s);
     return (SURVIVAL_STRUCTURE_DEFS[s.type].name || "Bauteil") + " repariert (" + Math.round(s.hp) + " %)";
+  },
+  /* Heile Holzbauten lassen sich mit Metall verstärken: danach halten sie zweieinhalbmal so viel aus */
+  WOODEN: ["wall", "foundation", "housewall", "doorframe", "windowwall", "door", "roof", "stairs", "gate"],
+  REINFORCE_COST: 3,
+  reinforceNear(pos) {
+    let best = null, bd = 16;
+    for (const s of this.structures) {
+      const d = (s.x - pos.x) ** 2 + (s.z - pos.z) ** 2;
+      if (!s.metal && s.hp >= 100 && this.WOODEN.includes(s.type) && d < bd) { best = s; bd = d; }
+    }
+    return best;
+  },
+  reinforceStructure(state, pos) {
+    const s = this.reinforceNear(pos);
+    if (!s) return "";
+    if (!(state.inventory.scrap >= this.REINFORCE_COST)) return "!Zum Verstärken fehlen Metallteile (" + this.REINFORCE_COST + ")";
+    state.inventory.scrap -= this.REINFORCE_COST;
+    s.metal = true;
+    this._updateStructureLook(s);
+    return SURVIVAL_STRUCTURE_DEFS[s.type].name + " mit Metall verstärkt";
   },
   damagedNear(pos) {
     let best = null, bd = 16;

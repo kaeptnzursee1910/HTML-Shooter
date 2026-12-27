@@ -190,3 +190,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O45 Namensschilder: Gegner nur im Fadenkreuz mit freier Sicht (vorher durch Wände sichtbar), aus der Nähe verkleinert. *Test: net_test; in Einsatz-Runde angesehen.*
 - [x] O46 Lauftempo nach Waffe in Einsatz und Team-Deathmatch: Messer schneller, Gewehre und MG langsamer (auch für Gäste und Bots). *Test: weapons_test; in einer Runde gemessen.*
 - [x] O47 Todesanzeige in den Kampfmodi: Entfernung zum Schützen und wie viel Leben ihm blieb. *Test: net_test; in einer TDM-Runde angesehen.*
+- [x] O48 Heile Holzbauten mit Metallteilen verstärken (Y oder im Inventar): zweieinhalbmal so haltbar, sichtbar grau; wird gespeichert und an Gäste übertragen. *Test: items_test; im Spiel angesehen.*

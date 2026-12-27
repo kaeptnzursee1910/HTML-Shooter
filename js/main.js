@@ -137,7 +137,7 @@ const Main = {
         if (e.code === "KeyU") SurvivalSys.requestAction("vehicleRefuel");
         if (e.code === "KeyY") {
           const car = SurvivalSys._nearVehicle(Player.pos);
-          SurvivalSys.requestAction((!car || car.hp >= car.maxHp) && SurvivalSys.damagedNear(Player.pos) ? "repair" : "vehicleRepair");
+          SurvivalSys.requestAction((!car || car.hp >= car.maxHp) && (SurvivalSys.damagedNear(Player.pos) || SurvivalSys.reinforceNear(Player.pos)) ? "repair" : "vehicleRepair");
         }
         if (e.code === "KeyJ") SurvivalSys.requestAction("quest");
         if (e.code === "KeyN") SurvivalSys.requestAction("buildStorage");

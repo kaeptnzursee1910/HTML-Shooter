@@ -953,7 +953,7 @@ const SurvivalSys = {
   damageStructure(record, amount) {
     if (!record || !this.structures.includes(record) || !Number.isFinite(amount) || amount <= 0
         || (NetSys.active && !NetSys.isHost)) return false;
-    const tough = (SURVIVAL_STRUCTURE_DEFS[record.type] || {}).hp || 100;
+    const tough = ((SURVIVAL_STRUCTURE_DEFS[record.type] || {}).hp || 100) * (record.metal ? 2.5 : 1);
     record.hp = Math.max(0, record.hp - Math.min(amount, 250) * 100 / tough);
     if (record.hp <= 0) {
       this.dropBag(record.x, record.z, record.storage);        // Inhalt bleibt als Beutesack liegen
@@ -989,6 +989,7 @@ const SurvivalSys = {
       if (existing) {
         existing.hp = Number.isFinite(r.hp) ? Util.clamp(r.hp, 1, 100) : existing.hp;
         if (existing.type !== type) continue;
+        existing.metal = r.metal === true;
         if (existing.type === "plot" && (existing.plantedAt || 0) !== (+r.plantedAt || 0)) { existing.plantedAt = +r.plantedAt || 0; this._growLook(existing); }
         if (this._openable(existing) && existing.opened !== (r.opened === true)) this._setStructureOpen(existing, r.opened === true);
         if (["storage", "generator", "turret"].includes(existing.type) && r.storage && typeof r.storage === "object") {
@@ -998,13 +999,14 @@ const SurvivalSys = {
         this._updateStructureLook(existing);
         continue;
       }
-      const record = { id: r.id, x: r.x, y: r.y, z: r.z, yaw: r.yaw,
+      const record = { id: r.id, x: r.x, y: r.y, z: r.z, yaw: r.yaw, metal: r.metal === true,
         type, opened: r.opened === true, owner: typeof r.owner === "string" ? r.owner.slice(0, 64) : "host",
         hp: Number.isFinite(r.hp) ? Util.clamp(r.hp, 1, 100) : 100,
         storage: this._sanitizeStorage(r.storage || {}, type), plantedAt: Util.clamp(+r.plantedAt || 0, 0, Date.now()),
         minimapRect: { x: r.x, z: r.z, w: SURVIVAL_STRUCTURE_DEFS[type].width,
           d: SURVIVAL_STRUCTURE_DEFS[type].depth, c: "#a18a69" } };
       this._createStructureModel(record);
+      this._updateStructureLook(record);
       this.structures.push(record);
     }
     for (const s of this.structures) {
@@ -1016,7 +1018,10 @@ const SurvivalSys = {
 
   _updateStructureLook(record) {
     const def = SURVIVAL_STRUCTURE_DEFS[record.type] || SURVIVAL_STRUCTURE_DEFS.wall;
-    record.mesh.material.color.setHex(def.color).multiplyScalar(.45 + .55 * record.hp / 100);
+    const material = record.mesh.material;
+    material.color.setHex(record.metal ? 0x8c969e : def.color).multiplyScalar(.45 + .55 * record.hp / 100);
+    material.metalness = record.metal ? .55 : 0;
+    material.roughness = record.metal ? .55 : .9;
   },
 
   _sanitizeStorage(storage, type) {
@@ -1137,7 +1142,7 @@ const SurvivalSys = {
       lootRespawn: this.loot.filter(item => !item.active).map(item => ({ id: item.id, seconds: item.respawn })),
       lootLeft: this.loot.filter(item => item.full && item.amount < item.full).map(item => [item.id, item.amount]),
       structures: this.structures.map(s => ({ id: s.id, type: s.type, x: s.x, y: s.y, z: s.z,
-        yaw: s.yaw, hp: s.hp, opened: s.opened, storage: s.storage, owner: s.owner, plantedAt: s.plantedAt || 0 })),
+        yaw: s.yaw, hp: s.hp, opened: s.opened, storage: s.storage, owner: s.owner, plantedAt: s.plantedAt || 0, metal: s.metal || undefined })),
       dayTime: World.dayTime,
       day: World.day,
       rain: World.raining,
