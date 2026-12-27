@@ -193,3 +193,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O48 Heile Holzbauten mit Metallteilen verstärken (Y oder im Inventar): zweieinhalbmal so haltbar, sichtbar grau; wird gespeichert und an Gäste übertragen. *Test: items_test; im Spiel angesehen.*
 - [x] O49 Zweite Feldfrucht Kartoffel: als Beute in Häusern und Läden, geduckt (oder ohne Möhrensaat) ins Beet, am Feuer als Ofenkartoffel. *Test: items_test; Beet im Spiel angesehen.*
 - [x] O50 Motorboote auf der Insel: am Steg und rundum an den Küsten; fahren nur in tiefem Wasser, mit Mitfahrer, Ladung und Tank wie andere Fahrzeuge. *Test: island_test; im Spiel am Steg eingestiegen, gefahren und ausgestiegen.*
+- [x] O51 Motorgeräusch: Tonhöhe folgt dem Tempo, Boote brummen tiefer, fremde besetzte Fahrzeuge werden mit der Entfernung leiser. *Im Browser geprüft (Lautstärke und Tonhöhe); gehört auf echtem Gerät noch nicht.* Dazu Boot mit Wirt und Gast in zwei Browsern gefahren.

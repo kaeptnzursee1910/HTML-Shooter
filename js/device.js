@@ -104,6 +104,23 @@ const DeviceSys = {
     } else if (!Game.state.playing && this._lock) { this._lock.release().catch(() => {}); this._lock = null; }
   },
 
+  /* Das lauteste besetzte Fahrzeug ist zu hören: das eigene voll, fremde mit der Entfernung leiser */
+  engineMix() {
+    let best = null, level = 0;
+    for (const v of VehicleSys.vehicles) {
+      const own = VehicleSys.driving === v || VehicleSys.riding === v;
+      if (v.disabled || !(own || v.driverId)) continue;
+      const l = own ? 1 : Math.max(0, 1 - Math.hypot(v.x - Game.camera.position.x, v.z - Game.camera.position.z) / 60) * .8;
+      if (l > level) { level = l; best = v; }
+    }
+    return best ? { level, revs: Math.min(1, Math.abs(best.speed) / best.type.max), water: !!best.type.water } : { level: 0, revs: 0, water: false };
+  },
+  _engineFrame() {
+    if (typeof VehicleSys === "undefined") return;
+    const m = this.engineMix();
+    AudioSys.engine(Game.state.playing ? m.level : 0, m.revs, m.water);
+  },
+
   _weatherFrame(dt) {
     /* Survival: das Wetter gehört zur Welt (World.wet); sonst gilt die Einstellung dieses Geräts */
     const survival = typeof SurvivalSys !== "undefined" && SurvivalSys.enabled();
@@ -149,6 +166,7 @@ const DeviceSys = {
 
   frame(dt) {
     this._weatherFrame(dt);
+    this._engineFrame();
     this._keepAwake();
     if (!this.settings().showFps || !this._fpsEl) return;
     this._frames++; this._time += dt;

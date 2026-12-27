@@ -168,6 +168,22 @@ const AudioSys = {
     this._rainGain.gain.value = level * .12;
   },
 
+  /* Motor: eine Schleife; Tonhöhe folgt dem Tempo (0..1), Boote brummen tiefer */
+  engine(level, revs, water) {
+    if (!this.ctx) return;
+    if (!this._engineGain) {
+      if (!level) return;
+      this._engineOsc = this.ctx.createOscillator(); this._engineOsc.type = "sawtooth";
+      const filt = this.ctx.createBiquadFilter(); filt.type = "lowpass"; filt.frequency.value = 420;
+      this._engineGain = this.ctx.createGain(); this._engineGain.gain.value = 0;
+      this._engineOsc.connect(filt).connect(this._engineGain).connect(this.sfx);
+      this._engineOsc.start();
+    }
+    const t = this.ctx.currentTime;
+    this._engineGain.gain.setTargetAtTime(level * .09, t, .1);
+    if (level) this._engineOsc.frequency.setTargetAtTime((water ? 34 : 48) + revs * (water ? 52 : 90), t, .12);
+  },
+
   ambientStart() {
     if (!this.ctx || this.ambientSrc) return;
     const src = this.ctx.createBufferSource();
