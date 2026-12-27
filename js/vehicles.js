@@ -66,7 +66,12 @@ const VehicleSys = {
     if (!World._grid || World._grid.SEA === undefined) return [];
     const out = [], deep = (x, z) => this.deepWater(x, z);
     const add = (x, z, yaw) => { if (!out.some(o => Math.hypot(o.x - x, o.z - z) < 150)) out.push({ x, z, yaw, kind: "boat" }); };
-    if (deep(-62, 318) && deep(-62, 322)) add(-62, 318, Math.PI);
+    /* Steg: in den Koordinaten des Hafens gebaut, also mit ihm verschieben */
+    const harbor = (World.places || []).find(p => p.id === "harbor");
+    if (harbor) {
+      const x = harbor.x - ISLAND.ORIGIN.harbor[0] - 61, z = harbor.z - ISLAND.ORIGIN.harbor[1] + 318;
+      if (deep(x, z) && deep(x, z + 4)) add(x, z, Math.PI);
+    }
     for (let k = 0; k < 6; k++) {
       const a = k * Math.PI / 3 + .4, c = Math.cos(a), s = Math.sin(a);
       for (let r = 120; r < World.HALF - 90; r += 4) {

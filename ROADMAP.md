@@ -192,4 +192,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O47 Todesanzeige in den Kampfmodi: Entfernung zum Schützen und wie viel Leben ihm blieb. *Test: net_test; in einer TDM-Runde angesehen.*
 - [x] O48 Heile Holzbauten mit Metallteilen verstärken (Y oder im Inventar): zweieinhalbmal so haltbar, sichtbar grau; wird gespeichert und an Gäste übertragen. *Test: items_test; im Spiel angesehen.*
 - [x] O49 Zweite Feldfrucht Kartoffel: als Beute in Häusern und Läden, geduckt (oder ohne Möhrensaat) ins Beet, am Feuer als Ofenkartoffel. *Test: items_test; Beet im Spiel angesehen.*
-- [ ] O50 Motorboote auf der Insel: am Steg und rundum an den Küsten; fahren nur in tiefem Wasser, mit Mitfahrer, Ladung und Tank wie andere Fahrzeuge. *Test: island_test; noch nicht im Spiel angesehen, voller Testlauf nach der letzten Änderung offen.*
+- [x] O50 Motorboote auf der Insel: am Steg und rundum an den Küsten; fahren nur in tiefem Wasser, mit Mitfahrer, Ladung und Tank wie andere Fahrzeuge. *Test: island_test; im Spiel am Steg eingestiegen, gefahren und ausgestiegen.*

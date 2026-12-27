@@ -333,7 +333,8 @@ check(houseParts() > 4 && wallHit(), "beim fernen Mitspieler steht das Haus und 
 { /* Motorboote: auf dem Wasser, fahren, laufen am Ufer auf */
   const boats = VehicleSys.vehicles.filter(v => v.type.water), b = boats[0];
   check(boats.length >= 3 && VehicleSys.vehicles.indexOf(b) === World.vehicleSpawns.length
-    && boats.every(v => VehicleSys.deepWater(v.x, v.z) && v.group.position.y < -1), "Motorboote liegen im Wasser (" + boats.length + ")");
+    && boats.every(v => VehicleSys.deepWater(v.x, v.z) && v.group.position.y < -1)
+    && boats.some(v => { const h = World.places.find(p => p.id === "harbor"); return Math.hypot(v.x - h.x, v.z - h.z) < 90; }), "Motorboote liegen im Wasser (" + boats.length + ")");
   b.driverId = "x"; const from = { x: b.x, z: b.z };                                // liegt mit dem Bug zum Meer
   for (let i = 0; i < 120; i++) VehicleSys.simulateRemoteDriver(b, 1 / 30, { throttle: 1, steer: 0 });
   const out = Math.hypot(b.x - from.x, b.z - from.z);
