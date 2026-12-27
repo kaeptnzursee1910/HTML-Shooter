@@ -16,7 +16,7 @@ const NET_MAX_ENTITIES = 14;                // Spieler + Bots im Rundenmodus
 const NET_REWIND_MAX = 250;                 // Lag-Kompensation: höchstens so weit zurück (ms)
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
-const NET_PROTOCOL_VERSION = 44;
+const NET_PROTOCOL_VERSION = 45;
 const NET_WORLD_VERSION = 1;
 const NET_SIM_HZ = 60;
 const NET_SNAPSHOT_HZ = 60;               // Positionen (unzuverlässiger Kanal)
@@ -911,14 +911,14 @@ const NetSys = {
       const vehicle = VehicleSys.vehicles[input.vehicle];
       if (vehicle.driverId === id && typeof VehicleSys.simulateRemoteDriver === "function") {
         VehicleSys.simulateRemoteDriver(vehicle, dt, input);
-        actor.x = vehicle.x; actor.z = vehicle.z; actor.y = World.heightAt(actor.x, actor.z);
+        actor.x = vehicle.x; actor.z = vehicle.z; actor.y = VehicleSys.groundY(vehicle, actor.x, actor.z);
         actor.vehicle = vehicle.id;
         return;
       }
       const seat = vehicle.riders.indexOf(id);
       if (seat >= 0) {
         const at = VehicleSys.seatPos(vehicle, seat);
-        actor.x = at.x; actor.z = at.z; actor.y = World.heightAt(at.x, at.z);
+        actor.x = at.x; actor.z = at.z; actor.y = VehicleSys.groundY(vehicle, at.x, at.z);
         actor.vehicle = vehicle.id;
         actor.onGround = true; actor.moving = actor.sprinting = false;
         return;

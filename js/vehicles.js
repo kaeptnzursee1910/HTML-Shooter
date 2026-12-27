@@ -8,6 +8,7 @@ const VEHICLE_TYPES = {
   car:   { name: "Geländewagen", hp: 180, max: 19, accel: 13, turn: .72, cargo: 8,  burn: .035, riders: [[.45, 0], [-.45, .9], [.45, .9]] },
   truck: { name: "Laster",       hp: 300, max: 14, accel: 8,  turn: .55, cargo: 16, burn: .06,  riders: [[.5, 0], [-.5, 1.6]] },
   buggy: { name: "Flitzer",      hp: 130, max: 26, accel: 19, turn: .95, cargo: 8,  burn: .028, riders: [[.45, .2]] },
+  boat:  { name: "Motorboot",    hp: 160, max: 12, accel: 7,  turn: .8,  cargo: 8,  burn: .03,  riders: [[.45, .9], [-.45, .9]], water: true },
 };
 const VEHICLE_ORDER = ["car", "truck", "buggy"];
 
@@ -31,8 +32,9 @@ const VehicleSys = {
     this.reset();
     if (!World.isSurvivalMap(Game.state.mapId) || !World.root) return;
     const colors = [0x9b3c32, 0x315c83, 0x63814b, 0x777d84, 0xb28b44, 0x704d7d];
-    World.vehicleSpawns.forEach((spawn, i) => {
-      const kind = VEHICLE_ORDER[i % VEHICLE_ORDER.length], type = VEHICLE_TYPES[kind];
+    /* Boote hängen hinten an: die Nummern der Landfahrzeuge bleiben für alte Spielstände gleich */
+    World.vehicleSpawns.concat(this.boatSpawns()).forEach((spawn, i) => {
+      const kind = spawn.kind || VEHICLE_ORDER[i % VEHICLE_ORDER.length], type = VEHICLE_TYPES[kind];
       const vehicle = {
         kind, type, riders: [], color: colors[i % colors.length],
         id: i, x: spawn.x, z: spawn.z, yaw: spawn.yaw, speed: 0,
@@ -40,13 +42,50 @@ const VehicleSys = {
         fuel: 100, maxFuel: 100, cargo: {}, cargoSlots: type.cargo,
         group: new THREE.Group(), cooldowns: new Map(),
       };
-      vehicle.group.position.set(vehicle.x, World.heightAt(vehicle.x, vehicle.z), vehicle.z);
+      vehicle.group.position.set(vehicle.x, this.groundY(vehicle, vehicle.x, vehicle.z), vehicle.z);
       vehicle.group.rotation.y = vehicle.yaw;
       vehicle.group.userData.vehicle = vehicle;
       this._buildVehicle(vehicle, colors[i % colors.length]);
       World.root.add(vehicle.group);
       this.vehicles.push(vehicle);
     });
+  },
+
+  /* Boote schwimmen auf dem Meeresspiegel, alles andere steht auf dem Boden */
+  groundY(v, x, z) { return v.type.water ? World._grid.SEA - .15 : World.heightAt(x, z); },
+  deepWater(x, z) { return World.heightAt(x, z) < World._grid.SEA - .7; },
+  /* Ein Boot läuft auf, wo Bug oder Mitte kein tiefes Wasser mehr haben */
+  _aground(v, x, z) {
+    if (!v.type.water) return false;
+    const bow = v.speed < 0 ? -2.1 : 2.1;
+    return Math.max(Math.abs(x), Math.abs(z)) > World.HALF - 8 || !this.deepWater(x, z)
+      || !this.deepWater(x - Math.sin(v.yaw) * bow, z - Math.cos(v.yaw) * bow);
+  },
+  /* Liegeplätze: am Steg und rundum dort, wo vom Ufer aus das offene Meer beginnt */
+  boatSpawns() {
+    if (!World._grid || World._grid.SEA === undefined) return [];
+    const out = [], deep = (x, z) => this.deepWater(x, z);
+    const add = (x, z, yaw) => { if (!out.some(o => Math.hypot(o.x - x, o.z - z) < 150)) out.push({ x, z, yaw, kind: "boat" }); };
+    if (deep(-62, 318) && deep(-62, 322)) add(-62, 318, Math.PI);
+    for (let k = 0; k < 6; k++) {
+      const a = k * Math.PI / 3 + .4, c = Math.cos(a), s = Math.sin(a);
+      for (let r = 120; r < World.HALF - 90; r += 4) {
+        if (![0, 20, 40, 60].every(d => deep(c * (r + d), s * (r + d)))) continue;
+        add(c * (r + 5), s * (r + 5), Math.atan2(-c, -s));
+        break;
+      }
+    }
+    return out;
+  },
+
+  _buildBoat(vehicle, box, bodyMat, dark) {
+    vehicle.body = box(2, .5, 3.4, 0, .15, .3, bodyMat, true);                  // Rumpf
+    box(1.4, .5, .7, 0, .15, -1.75, bodyMat, true);                             // spitzer Bug
+    box(.7, .5, .5, 0, .15, -2.3, bodyMat, true);
+    for (const x of [-.95, .95]) box(.12, .3, 3.4, x, .55, .3, dark, true);     // Bordwände
+    box(2, .3, .12, 0, .55, 2.05, dark, true);
+    box(1.4, .45, .06, 0, .65, -1.25, dark, false);                             // Spritzschutz
+    box(.35, .55, .4, 0, .45, 2.3, dark, false);                                // Außenborder
   },
 
   _buildVehicle(vehicle, color) {
@@ -68,6 +107,7 @@ const VehicleSys = {
       color: 0x688493, roughness: .2, metalness: .35, transparent: true, opacity: .42, depthWrite: false,
     });
     const dark = new THREE.MeshStandardMaterial({ color: 0x202429, roughness: .9 });
+    if (vehicle.type.water) return this._buildBoat(vehicle, box, bodyMat, dark);
     const truck = vehicle.kind === "truck", buggy = vehicle.kind === "buggy";
     const width = truck ? 2.1 : buggy ? 1.6 : 1.9, length = truck ? 5 : buggy ? 3.2 : 4.2;
     const radius = truck ? .44 : buggy ? .4 : .34, axle = length / 2 - .75;
@@ -174,7 +214,7 @@ const VehicleSys = {
     vehicle.driverId = NetSys.active ? NetSys.peerId : "local";
     vehicle.aimOffset = Game.state.yaw - vehicle.yaw;
     vehicle.viewYaw = vehicle.yaw;
-    Player.pos.set(vehicle.x, World.heightAt(vehicle.x, vehicle.z), vehicle.z);
+    Player.pos.set(vehicle.x, this.groundY(vehicle, vehicle.x, vehicle.z), vehicle.z);
     Player.onGround = true;
     if (NetSys.active) {
       if (NetSys.isHost) NetSys.sendVehicleState(vehicle);
@@ -194,8 +234,8 @@ const VehicleSys = {
     ];
     let out = null;
     for (const [x, z] of positions) {
-      const candidate = new THREE.Vector3(x, World.heightAt(x, z), z);
-      World.resolve(candidate, .5);
+      const candidate = new THREE.Vector3(x, v.type.water ? World.footHeight(x, z) : World.heightAt(x, z), z);
+      World.resolve(candidate, .5, undefined, v.type.water);
       if (Math.hypot(candidate.x - x, candidate.z - z) < .8) { out = candidate; break; }
     }
     if (!out && !force) { UISys.toast("Kein Platz zum Aussteigen"); return false; }
@@ -232,15 +272,15 @@ const VehicleSys = {
       const fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw);
       const oldX = v.x, oldZ = v.z;
       const nx = v.x + fx * v.speed * dt, nz = v.z + fz * v.speed * dt;
-      const candidate = new THREE.Vector3(nx, World.heightAt(nx, nz), nz);
-      World.resolve(candidate, 1.15, 2.1);
+      const candidate = new THREE.Vector3(nx, this.groundY(v, nx, nz), nz);
+      World.resolve(candidate, 1.15, 2.1, v.type.water);     // Boote dürfen aufs Wasser
       this._resolveVehicle(candidate, v);
-      if (Math.hypot(candidate.x - nx, candidate.z - nz) > 1.1) v.speed *= -.18;
+      if (this._aground(v, candidate.x, candidate.z) || Math.hypot(candidate.x - nx, candidate.z - nz) > 1.1) v.speed *= -.18;
       else { v.x = candidate.x; v.z = candidate.z; }
       const travelled = Math.hypot(v.x - oldX, v.z - oldZ);
       v.fuel = Math.max(0, v.fuel - travelled * v.type.burn);
       if (v.fuel <= 0) v.speed = 0;
-      v.group.position.set(v.x, World.heightAt(v.x, v.z), v.z);
+      v.group.position.set(v.x, this.groundY(v, v.x, v.z), v.z);
       v.group.rotation.y = v.yaw;
       Player.pos.set(v.x, v.group.position.y, v.z);
       Player.onGround = true;
@@ -259,11 +299,11 @@ const VehicleSys = {
     if (r) {
       if (NetSys.active && !NetSys.isHost) {          // zwischen zwei Meldungen des Hosts weiterrechnen
         r.x -= Math.sin(r.yaw) * r.speed * dt; r.z -= Math.cos(r.yaw) * r.speed * dt;
-        r.group.position.set(r.x, World.heightAt(r.x, r.z), r.z);
+        r.group.position.set(r.x, this.groundY(r, r.x, r.z), r.z);
         r.group.rotation.y = r.yaw;
       }
       const seat = this.seatPos(r, r.riders.indexOf(this.localId()));
-      Player.pos.set(seat.x, World.heightAt(seat.x, seat.z), seat.z);
+      Player.pos.set(seat.x, this.groundY(r, seat.x, seat.z), seat.z);
       Player.onGround = true; Player.velY = 0;
       Game.state.yaw += r.yaw - this._rideYaw;          // Blick dreht mit dem Fahrzeug
       this._rideYaw = r.yaw;
@@ -297,15 +337,15 @@ const VehicleSys = {
     const oldX = vehicle.x, oldZ = vehicle.z;
     const nx = vehicle.x - Math.sin(vehicle.yaw) * vehicle.speed * dt;
     const nz = vehicle.z - Math.cos(vehicle.yaw) * vehicle.speed * dt;
-    const candidate = new THREE.Vector3(nx, World.heightAt(nx, nz), nz);
-    World.resolve(candidate, 1.15, 2.1);
+    const candidate = new THREE.Vector3(nx, this.groundY(vehicle, nx, nz), nz);
+    World.resolve(candidate, 1.15, 2.1, vehicle.type.water);
     this._resolveVehicle(candidate, vehicle);
-    if (Math.hypot(candidate.x - nx, candidate.z - nz) > 1.1) vehicle.speed *= -.18;
+    if (this._aground(vehicle, candidate.x, candidate.z) || Math.hypot(candidate.x - nx, candidate.z - nz) > 1.1) vehicle.speed *= -.18;
     else { vehicle.x = candidate.x; vehicle.z = candidate.z; }
     const distance = Math.hypot(vehicle.x - oldX, vehicle.z - oldZ);
     vehicle.fuel = Math.max(0, vehicle.fuel - distance * vehicle.type.burn);
     if (vehicle.fuel <= 0) vehicle.speed = 0;
-    vehicle.group.position.set(vehicle.x, World.heightAt(vehicle.x, vehicle.z), vehicle.z);
+    vehicle.group.position.set(vehicle.x, this.groundY(vehicle, vehicle.x, vehicle.z), vehicle.z);
     vehicle.group.rotation.y = vehicle.yaw;
     return true;
   },
@@ -358,7 +398,7 @@ const VehicleSys = {
       }
       if (slots <= v.cargoSlots) v.cargo = cargo;
     }
-    v.group.position.set(v.x, World.heightAt(v.x, v.z), v.z);
+    v.group.position.set(v.x, this.groundY(v, v.x, v.z), v.z);
     v.group.rotation.y = v.yaw;
     this.setNetworkDamage(v.id, state.hp, !!state.disabled);
     if (wasDriving && force) {

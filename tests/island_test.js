@@ -330,4 +330,16 @@ check(houseParts() > 4 && wallHit(), "beim fernen Mitspieler steht das Haus und 
   check(S._giantDay === 4, "Hüne kommt nach dem Neuladen nicht noch einmal");
   S._giantDay = 0; World.day = 1; S._savePersistentState();
 }
+{ /* Motorboote: auf dem Wasser, fahren, laufen am Ufer auf */
+  const boats = VehicleSys.vehicles.filter(v => v.type.water), b = boats[0];
+  check(boats.length >= 3 && VehicleSys.vehicles.indexOf(b) === World.vehicleSpawns.length
+    && boats.every(v => VehicleSys.deepWater(v.x, v.z) && v.group.position.y < -1), "Motorboote liegen im Wasser (" + boats.length + ")");
+  b.driverId = "x"; const from = { x: b.x, z: b.z };                                // liegt mit dem Bug zum Meer
+  for (let i = 0; i < 120; i++) VehicleSys.simulateRemoteDriver(b, 1 / 30, { throttle: 1, steer: 0 });
+  const out = Math.hypot(b.x - from.x, b.z - from.z);
+  b.yaw += Math.PI; b.speed = 0;
+  for (let i = 0; i < 900; i++) VehicleSys.simulateRemoteDriver(b, 1 / 30, { throttle: 1, steer: 0 });
+  check(out > 15 && VehicleSys.deepWater(b.x, b.z), "Boot fährt hinaus und kommt nicht an Land (" + Math.round(out) + " m)");
+  b.driverId = null; b.speed = 0; b.fuel = 100;
+}
 done("ISLAND");
