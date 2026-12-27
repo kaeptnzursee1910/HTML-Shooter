@@ -15,6 +15,7 @@ const ITEM_DEFS = {
   herbs:      { name: "Heilkräuter", cat: "res", weight: .3, color: 0x79a85b },
   cannedFood: { name: "Dosenproviant", cat: "food", weight: 1.2, color: 0xb98945, food: 48 },
   fuelCan:    { name: "Treibstoffkanister", cat: "res", weight: 5, color: 0xd17a38 },
+  emptyCan:   { name: "Leerer Kanister", cat: "res", weight: 1, color: 0x8d8f86 },
   stone:      { name: "Stein", cat: "res", weight: 2, color: 0x8c8c86 },
   seeds:      { name: "Saatgut", cat: "res", weight: .1, color: 0xd9c27a },
   hide:       { name: "Fell", cat: "res", weight: 1, color: 0x8a6a4a },

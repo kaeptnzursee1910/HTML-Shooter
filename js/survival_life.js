@@ -145,6 +145,18 @@ Object.assign(SurvivalSys, {
     if (NetSys.active && NetSys.isHost) for (const g of NetSys._guests) if (g.pid) NetSys._sendToPeer(g.pid, { t: "horn", x: v.x, z: v.z });
     return true;
   },
+  /* Zapfsäulen am Rasthof: dort füllt man leere Kanister wieder auf */
+  nearPump(pos) {
+    const p = World.places.find(q => q.id === "fuel");
+    return !!p && Math.hypot(pos.x - p.x, pos.z - (p.z + 6)) < 7;
+  },
+  fillCan(id) {
+    const inv = this._ensurePlayer(id).inventory;
+    if (!(inv.emptyCan > 0)) return "!Du hast keinen leeren Kanister";
+    inv.emptyCan--;
+    inv.fuelCan = (inv.fuelCan || 0) + 1;
+    return "Kanister an der Zapfsäule gefüllt";
+  },
   updateLamp() {
     if (!this.scene) return;
     this.updateHeadlights();
@@ -168,6 +180,7 @@ Object.assign(SurvivalSys, {
     if (have >= 5) return "!Der Tank ist voll (5 Kanister)";
     if (!(state.inventory.fuelCan > 0)) return "!Du hast keinen Treibstoff (" + have + "/5 im Tank)";
     state.inventory.fuelCan--;
+    state.inventory.emptyCan = (state.inventory.emptyCan || 0) + 1;
     gen.storage.fuelCan = have + 1;
     this._baseLook(gen);
     return "Treibstoff im Erzeuger: " + gen.storage.fuelCan + "/5";

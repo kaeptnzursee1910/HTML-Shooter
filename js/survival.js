@@ -428,7 +428,7 @@ const SurvivalSys = {
       if (use.kind === "door") return this.handleAction(id, "door");
       const msg = use.kind === "plot" ? this.usePlot(id, use.s) : use.kind === "collector" ? this.useCollector(id, use.s)
         : use.kind === "generator" ? this.useGenerator(id, use.s) : use.kind === "turret" ? this.useTurret(id, use.s)
-        : use.kind === "scoop" ? this.scoopWater(id) : this.fish(id, pos);
+        : use.kind === "scoop" ? this.scoopWater(id) : use.kind === "pump" ? this.fillCan(id) : this.fish(id, pos);
       this._notify(id, msg.replace(/^!/, ""));
       if (msg[0] === "!") return false;
       this.updateHud(); this._broadcastState(); this._savePersistentState();
@@ -592,6 +592,7 @@ const SurvivalSys = {
       const vehicle = this._nearVehicle(pos);
       if (vehicle && VehicleSys.refuel(vehicle, 40) > 0) {
         state.inventory.fuelCan--;
+        state.inventory.emptyCan = (state.inventory.emptyCan || 0) + 1;   // der Kanister bleibt
         message = "Fahrzeug mit Treibstoff versorgt";
         changed = true;
       }
@@ -877,6 +878,7 @@ const SurvivalSys = {
       if (d < range && d < bd) { best = { kind, s }; bd = d; }
     }
     if (best) return best;
+    if (this.nearPump(pos) && this._ensurePlayer(id).inventory.emptyCan > 0) return { kind: "pump" };
     /* am Wasser: mit Angel wird geangelt, geduckt (oder ohne Angel) Wasser geschöpft */
     const actor = NetSys.active && id !== NetSys.peerId && NetSys._actors && NetSys._actors[id];
     const low = actor ? actor.crouch : Player.crouching;
@@ -1339,7 +1341,7 @@ const SurvivalSys = {
           : gate ? "K: Tor öffnen/schließen"
             : vehicle ? "O: einlagern · P: entnehmen · U: tanken · Y: reparieren"
           : this.nearTrader(Player.pos) ? "I: Handeln"
-          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : ({ door: "F: Tür öffnen/schließen", plot: "F: Beet bepflanzen/ernten", collector: "F: Wasser schöpfen", generator: "F: Treibstoff nachfüllen", turret: "F: Sturmgewehrmunition laden", fish: "F: Angeln · geduckt F: Wasser schöpfen", scoop: "F: Wasser schöpfen (abkochen!)" })[(this.useTarget(this._localId(), pos) || {}).kind] || "";
+          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : ({ door: "F: Tür öffnen/schließen", plot: "F: Beet bepflanzen/ernten", collector: "F: Wasser schöpfen", generator: "F: Treibstoff nachfüllen", turret: "F: Sturmgewehrmunition laden", fish: "F: Angeln · geduckt F: Wasser schöpfen", scoop: "F: Wasser schöpfen (abkochen!)", pump: "F: Kanister an der Zapfsäule füllen" })[(this.useTarget(this._localId(), pos) || {}).kind] || "";
       lootHint.textContent = this._touch() ? this._touchHint(hint) : hint;
     }
   },

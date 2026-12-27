@@ -166,3 +166,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O21 Vollmond: jede vierte Nacht (Welttag, 4 Minuten) rötlicher Himmel, 60 % mehr Infizierte, Horden alle 40 s, doppelte Erfahrung je Abschuss. Der Welttag wird gespeichert und an Gäste übertragen. *Test: island_test.*
 - [x] O22 Dunkler Nachthimmel: Himmel und Wolken werden nachts wirklich dunkel (vorher wie bewölkter Nachmittag), Vollmond deutlich rot. *Im Spiel angesehen.*
 - [x] O23 Scheinwerfer und Hupe: nachts leuchtet das besetzte Fahrzeug nach vorn; am Steuer hupt H bzw. HUPE, was Infizierte im Umkreis von 90 m anlockt und alle hören. *Test: items_test.*
+- [x] O24 Tankstelle: verbrauchte Kanister bleiben leer zurück (auch als Werkstattbeute) und lassen sich an den Zapfsäulen am Rasthof Mitte mit F wieder füllen. *Test: island_test.*

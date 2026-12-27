@@ -257,4 +257,17 @@ check(houseParts() > 4 && wallHit(), "beim fernen Mitspieler steht das Haus und 
   check(snap.day === 4, "Welttag im Snapshot");
   World.day = 1;
 }
+{ /* Tankstelle: leere Kanister an den Zapfsäulen des Rasthofs füllen */
+  load(123456);
+  const id = S._localId(), me = S.localState(), p = World.places.find(q => q.id === "fuel");
+  const pump = new THREE.Vector3(p.x, h(p.x, p.z + 6), p.z + 6);
+  me.inventory.emptyCan = 1; me.inventory.fuelCan = 0;
+  Player.pos.set(spawn.x, h(spawn.x, spawn.z), spawn.z);
+  const away = S.useTarget(id, Player.pos);
+  Player.pos.copy(pump);
+  const there = S.useTarget(id, pump);
+  S.handleAction(id, "loot");
+  check((!away || away.kind !== "pump") && there && there.kind === "pump", "Zapfsäule nur am Rasthof");
+  check(me.inventory.fuelCan === 1 && !me.inventory.emptyCan, "Kanister gefüllt");
+}
 done("ISLAND");

@@ -76,7 +76,7 @@ const ItemModels = {
         pile(7, i => box(.17, .012, .06, i % 2 ? base : 0x5f9046, Math.cos(i) * .07, .03 + i * .012, Math.sin(i) * .07, 0, i * .9, .25)); break;
       case "seeds":
         cyl(.1, .16, base, 0, .08, 0, 0, 0, 0, .075); cyl(.05, .05, 0x8a6a40, 0, .185, 0); ball(.022, green, .13, .02, .05); ball(.022, green, .1, .02, .11); break;
-      case "fuelCan":
+      case "fuelCan": case "emptyCan":
         box(.3, .34, .16, base, 0, .17, 0); box(.14, .05, .05, base, -.04, .37, 0); box(.04, .1, .04, dark, .11, .38, 0, 0, 0, -.5);
         box(.2, .03, .17, dark, 0, .2, 0, 0, 0, .7); break;
       case "bandage":
