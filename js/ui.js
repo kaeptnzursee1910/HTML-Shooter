@@ -356,6 +356,16 @@ const UISys = {
       ctx.fill();
     }
 
+    // eigener Nachlass: rotes Kreuz, außerhalb am Rand (am Handy gibt es keinen Kompass)
+    const grave = SurvivalSys.enabled() && SurvivalSys.graveOf(SurvivalSys._localId());
+    if (grave) {
+      const x = Util.clamp(px(grave.x), 6, S - 6), y = Util.clamp(pz(grave.z), 6, S - 6);
+      for (const [color, width] of [["#1a1a1a", 4.5], [MapUI.COLORS.grave, 2.5]]) {
+        ctx.strokeStyle = color; ctx.lineWidth = width;
+        ctx.beginPath(); ctx.moveTo(x - 4, y - 4); ctx.lineTo(x + 4, y + 4); ctx.moveTo(x + 4, y - 4); ctx.lineTo(x - 4, y + 4); ctx.stroke();
+      }
+    }
+
     // Versorgungsabwurf: außerhalb des Ausschnitts am Rand
     if (SurvivalSys.enabled()) for (const b of SurvivalSys.bags) {
       if (!b.id.startsWith("air-")) continue;
