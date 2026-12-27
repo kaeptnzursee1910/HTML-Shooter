@@ -21,4 +21,13 @@ for (const id of Object.keys(G.ITEM_DEFS)) if (G.ITEM_DEFS[id].weapon && !D[G.IT
 const keys = Object.values(G.ROUND_SHOP).map(s => s.key).filter(Boolean);
 check(new Set(keys).size === keys.length && Object.keys(G.ROUND_SHOP).length <= 10 + keys.length, "Jeder Kaufeintrag hat eine eigene Taste");
 for (const id of ["gasMask", "filterCartridge"]) check(found.includes(id), id + ": erhältlich");
+{ /* Durchschuss: dünne Wand halbiert, dicke hält auf, Pistole kommt nicht durch */
+  const T = G.THREE, mat = new T.MeshBasicMaterial({ side: T.DoubleSide });
+  const wall = t => { const m = new T.Mesh(new T.BoxGeometry(1, 1, 1), mat); m.scale.set(4, 3, t); m.position.set(0, 0, -5); m.updateMatrixWorld(true); return m; };
+  const o = new T.Vector3(0, 0, 0), d = new T.Vector3(0, 0, -1), P = (t, wid, dist) => G.WeaponSys.pierce(o, d, dist || 10, wid, [wall(t)]);
+  check(G.WeaponSys.pierce(o, d, 10, "rifle", []) === 1, "freie Bahn: voller Schaden");
+  check(P(.3, "rifle") === .5 && P(.3, "sniper") === .5, "dünne Wand: halber Schaden");
+  check(P(1.2, "rifle") === 0 && P(.3, "pistol") === 0 && P(.3, "shotgun") === 0, "dicke Wand und schwache Waffen: aufgehalten");
+  check(P(.3, "rifle", 5) === 0, "Ziel in der Wand zählt nicht");
+}
 done("WEAPONS");

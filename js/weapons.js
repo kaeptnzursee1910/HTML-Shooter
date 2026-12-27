@@ -748,6 +748,27 @@ const WeaponSys = {
     return true;
   },
 
+  /* Durchschuss (Teamkampf): starke Waffen durchdringen zusammen höchstens 60 cm Wand, mit halbem Schaden.
+     Ergebnis: Schadensfaktor bis zum Ziel – 1 frei, .5 durch dünne Deckung, 0 aufgehalten. */
+  PIERCING: { rifle: true, sniper: true, dmr: true, lmg: true, magnum: true },
+  pierce(origin, direction, distance, wid, targets) {
+    const ray = this._pierceRay || (this._pierceRay = new THREE.Raycaster());
+    ray.set(origin, direction); ray.far = distance;
+    const hits = ray.intersectObjects(targets, false);
+    if (!hits.length) return 1;
+    if (!this.PIERCING[wid]) return 0;
+    const spans = new Map();                            // je Körper: Eintritt und Austritt
+    for (const h of hits) {
+      if (h.object.userData.vehicle || h.object.userData.structure) return 0;
+      const span = spans.get(h.object);
+      if (!span) spans.set(h.object, { near: h.distance, far: null });
+      else if (h.distance - span.near > 1e-3) span.far = h.distance;   // Kante: dieselbe Fläche zählt nur einmal
+    }
+    let thickness = 0;
+    for (const s of spans.values()) { if (s.far === null) return 0; thickness += s.far - s.near; }
+    return thickness <= .6 ? .5 : 0;
+  },
+
   /* Nahkampf: Gegner, Bauteile, Fahrzeuge; an Bäumen und Felsen fallen Rohstoffe ab */
   _swing(def) {
     this.cooldown = def.rate;

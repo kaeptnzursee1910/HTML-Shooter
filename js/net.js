@@ -16,7 +16,7 @@ const NET_MAX_ENTITIES = 14;                // Spieler + Bots im Rundenmodus
 const NET_REWIND_MAX = 250;                 // Lag-Kompensation: höchstens so weit zurück (ms)
 const NET_KEY_STORE = "htmlshooter_turn";
 const NET_MODE_STORE = "htmlshooter_conn_mode";
-const NET_PROTOCOL_VERSION = 42;
+const NET_PROTOCOL_VERSION = 43;
 const NET_WORLD_VERSION = 1;
 const NET_SIM_HZ = 60;
 const NET_SNAPSHOT_HZ = 60;               // Positionen (unzuverlässiger Kanal)
@@ -1218,15 +1218,19 @@ const NetSys = {
         head = origin.y + direction.y * distance > hostActor.y + 1.48 * Player.stature(hostActor);
       }
     }
-    this._ray.set(origin, direction); this._ray.far = Math.min(def.range, targetDistance);
-    const blockers = this._ray.intersectObjects(VehicleSys.targetsFor(attacker), false);
-    const blockedAt = Math.min(blockers.length ? blockers[0].distance : Infinity,
-      World.terrainHit(origin, direction, Math.min(def.range, targetDistance)));   // Hügel schützen auch vor Fernschüssen
-    if (targetId && targetDistance < blockedAt) {
+    let through = 0;                                        // 0 = aufgehalten, sonst Schadensfaktor
+    if (targetId && targetDistance < World.terrainHit(origin, direction, Math.min(def.range, targetDistance))) {   // Hügel schützen auch vor Fernschüssen
+      const targets = VehicleSys.targetsFor(attacker);
+      if (this.matchMode === "coop") {
+        this._ray.set(origin, direction); this._ray.far = Math.min(def.range, targetDistance);
+        through = this._ray.intersectObjects(targets, false).length ? 0 : 1;
+      } else through = WeaponSys.pierce(origin, direction, Math.min(def.range, targetDistance), shot.wid, targets);
+    }
+    if (through > 0) {
       // Schrot: der Host rechnet mit einem Strahl → Anzahl treffender Kugeln aus Streuung und Distanz schätzen
       const spread = Math.max(1e-3, targetDistance * def.spread * (shot.f || 1));
       const pellets = def.pellets > 1 ? Math.max(1, Math.round(def.pellets * Math.min(1, .4 / spread) * Math.min(1, .9 / spread))) : 1;
-      let damage = Math.round(def.dmg * pellets * (head ? 2 : 1));
+      let damage = Math.round(def.dmg * pellets * (head ? 2 : 1) * through);
       if (this.matchMode === "rounds") damage = Math.round(RoundSys.damageMod(targetId, damage, head));
       if (targetId === this.peerId) {
         this._lastHitBy = { id: attacker, wid: shot.wid, head };
