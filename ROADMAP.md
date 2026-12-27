@@ -174,3 +174,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O29 Machete: Nahkampfwaffe zwischen Messer und Axt (schneller Hieb, 40 Schaden), aus Werkstattbeute oder von der Werkbank. *Test: items_test; im Spiel angesehen.*
 - [x] O30 Treppe beim Bauen: steigt in Blickrichtung auf Dachhöhe, so kommt man auf das eigene Dach. *Test: dismantle_test; im Spiel angesehen.*
 - [x] O31 Hüne: in Vollmondnächten führt einmal je Nacht ein großer, zäher Boss eine Horde an und hinterlässt seltene Beute (Granaten, Nachtsichtgerät oder Schalldämpfer). *Test: island_test; im Spiel angesehen.*
+- [x] O32 Inventar: die Gegenstände stehen jetzt vor den Fertigkeiten – am Handy ohne Scrollen benutzbar. *Im Spiel angesehen.*

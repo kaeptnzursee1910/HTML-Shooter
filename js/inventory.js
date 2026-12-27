@@ -625,9 +625,9 @@ const InvUI = {
       chest && chest.storage, car && car.cargo, this.moveAmount]);
     if (key === this._key) return;
     this._key = key;
-    const inv = this.$("invItems"), eq = this.$("invEquip"), craft = this.$("invCraft"), head = this.$("invHead");
+    const inv = this.$("invItems"), eq = this.$("invEquip"), craft = this.$("invCraft"), head = this.$("invHead"), skills = this.$("invSkills") || eq;
     if (!inv || !eq || !craft) return;
-    for (const el of [inv, eq, craft]) while (el.firstChild) el.removeChild(el.firstChild);
+    for (const el of new Set([inv, eq, craft, skills])) while (el.firstChild) el.removeChild(el.firstChild);
     const use = SurvivalSys.inventoryUsage(state.inventory), max = SurvivalSys.limits(state);
     if (head) head.textContent = use.slots + "/" + max.slots + " Stapel · " + use.weight.toFixed(1) + "/" + max.weight + " kg · Schutz "
       + Math.round(SurvivalSys.armorOf(state) * 100) + " % · Erfahrung " + (state.xp || 0);
@@ -637,7 +637,7 @@ const InvUI = {
     }
     for (const skill in SKILLS) {
       const level = SurvivalSys.skill(state, skill), cost = SurvivalSys.skillCost(level);
-      this._row(eq, "★ " + SKILLS[skill].name + " " + level + "/" + SKILL_MAX + " — " + SKILLS[skill].text,
+      this._row(skills, "★ " + SKILLS[skill].name + " " + level + "/" + SKILL_MAX + " — " + SKILLS[skill].text,
         level < SKILL_MAX ? [["Lernen (" + cost + ")", "skill:" + skill, (state.xp || 0) < cost]] : []);
     }
     for (const kind in ITEM_DEFS) {
