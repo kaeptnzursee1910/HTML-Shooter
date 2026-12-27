@@ -33,21 +33,26 @@ Object.assign(SurvivalSys, {
   usePlot(id, plot) {
     const state = this._ensurePlayer(id);
     if (!plot.plantedAt) {
-      if (!(state.inventory.seeds > 0)) return "!Du brauchst Saatgut";
-      state.inventory.seeds--;
+      /* geduckt kommt die Kartoffel in die Erde, sonst Möhrensaat; fehlt das eine, nimmt man das andere */
+      const actor = NetSys.active && id !== NetSys.peerId && NetSys._actors && NetSys._actors[id];
+      const potato = state.inventory.potato > 0 && ((actor ? actor.crouch : Player.crouching) || !(state.inventory.seeds > 0));
+      if (!potato && !(state.inventory.seeds > 0)) return "!Du brauchst Saatgut oder eine Kartoffel";
+      state.inventory[potato ? "potato" : "seeds"]--;
+      plot.veg = potato ? "potato" : "";
       plot.plantedAt = Date.now();
       this._growLook(plot);
-      return "Gepflanzt";
+      return potato ? "Kartoffel gepflanzt" : "Möhren gepflanzt";
     }
     if (!this.plotRipe(plot)) return "!Noch nicht reif";
-    const amount = 2 + this.skill(state, "gathering");
-    if (!this.canCarry(state.inventory, "carrot", amount, state)) return "!Inventar voll";
-    this.give(state, "carrot", amount);
-    if (this.canCarry(state.inventory, "seeds", 1, state)) this.give(state, "seeds", 1);
+    const potato = plot.veg === "potato", crop = potato ? "potato" : "carrot";
+    const amount = (potato ? 3 : 2) + this.skill(state, "gathering");     // eine Kartoffel dient gleich wieder als Saat
+    if (!this.canCarry(state.inventory, crop, amount, state)) return "!Inventar voll";
+    this.give(state, crop, amount);
+    if (!potato && this.canCarry(state.inventory, "seeds", 1, state)) this.give(state, "seeds", 1);
     this.addXp(state, 6);
     plot.plantedAt = 0;
     this._growLook(plot);
-    return "Geerntet: Möhren +" + amount;
+    return "Geerntet: " + (potato ? "Kartoffeln +" : "Möhren +") + amount;
   },
   /* ---------- Erste Schritte: das nächste sinnvolle Ziel ---------- */
   nextGoal(state) {
@@ -354,7 +359,8 @@ Object.assign(SurvivalSys, {
     plot.crop = new THREE.Group();
     const leaf = new THREE.MeshStandardMaterial({ color: grown ? 0x6fae45 : 0x4f7a3a, roughness: 1 });
     for (let i = 0; i < 9; i++) {
-      const m = new THREE.Mesh(new THREE.ConeGeometry(.1, grown ? .45 : .18, 5), leaf);
+      /* Möhren stehen spitz, Kartoffeln wachsen als niedrige Büsche */
+      const m = new THREE.Mesh(plot.veg === "potato" ? new THREE.DodecahedronGeometry(grown ? .2 : .09) : new THREE.ConeGeometry(.1, grown ? .45 : .18, 5), leaf);
       m.position.set((i % 3 - 1) * .5, .3, (Math.floor(i / 3) - 1) * .5);
       plot.crop.add(m);
     }

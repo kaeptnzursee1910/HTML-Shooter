@@ -990,7 +990,7 @@ const SurvivalSys = {
         existing.hp = Number.isFinite(r.hp) ? Util.clamp(r.hp, 1, 100) : existing.hp;
         if (existing.type !== type) continue;
         existing.metal = r.metal === true;
-        if (existing.type === "plot" && (existing.plantedAt || 0) !== (+r.plantedAt || 0)) { existing.plantedAt = +r.plantedAt || 0; this._growLook(existing); }
+        if (existing.type === "plot" && ((existing.plantedAt || 0) !== (+r.plantedAt || 0) || (existing.veg || "") !== (r.veg === "potato" ? "potato" : ""))) { existing.veg = r.veg === "potato" ? "potato" : ""; existing.plantedAt = +r.plantedAt || 0; this._growLook(existing); }
         if (this._openable(existing) && existing.opened !== (r.opened === true)) this._setStructureOpen(existing, r.opened === true);
         if (["storage", "generator", "turret"].includes(existing.type) && r.storage && typeof r.storage === "object") {
           existing.storage = this._sanitizeStorage(r.storage, type);
@@ -999,7 +999,7 @@ const SurvivalSys = {
         this._updateStructureLook(existing);
         continue;
       }
-      const record = { id: r.id, x: r.x, y: r.y, z: r.z, yaw: r.yaw, metal: r.metal === true,
+      const record = { id: r.id, x: r.x, y: r.y, z: r.z, yaw: r.yaw, metal: r.metal === true, veg: r.veg === "potato" ? "potato" : "",
         type, opened: r.opened === true, owner: typeof r.owner === "string" ? r.owner.slice(0, 64) : "host",
         hp: Number.isFinite(r.hp) ? Util.clamp(r.hp, 1, 100) : 100,
         storage: this._sanitizeStorage(r.storage || {}, type), plantedAt: Util.clamp(+r.plantedAt || 0, 0, Date.now()),
@@ -1142,7 +1142,7 @@ const SurvivalSys = {
       lootRespawn: this.loot.filter(item => !item.active).map(item => ({ id: item.id, seconds: item.respawn })),
       lootLeft: this.loot.filter(item => item.full && item.amount < item.full).map(item => [item.id, item.amount]),
       structures: this.structures.map(s => ({ id: s.id, type: s.type, x: s.x, y: s.y, z: s.z,
-        yaw: s.yaw, hp: s.hp, opened: s.opened, storage: s.storage, owner: s.owner, plantedAt: s.plantedAt || 0, metal: s.metal || undefined })),
+        yaw: s.yaw, hp: s.hp, opened: s.opened, storage: s.storage, owner: s.owner, plantedAt: s.plantedAt || 0, metal: s.metal || undefined, veg: s.veg || undefined })),
       dayTime: World.dayTime,
       day: World.day,
       rain: World.raining,
@@ -1356,7 +1356,7 @@ const SurvivalSys = {
           : gate ? "K: Tor öffnen/schließen"
             : vehicle ? "O: einlagern · P: entnehmen · U: tanken · Y: reparieren"
           : this.nearTrader(Player.pos) ? "I: Handeln"
-          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : ({ door: "F: Tür öffnen/schließen", plot: "F: Beet bepflanzen/ernten", collector: "F: Wasser schöpfen", generator: "F: Treibstoff nachfüllen", turret: "F: Sturmgewehrmunition laden", fish: "F: Angeln · geduckt F: Wasser schöpfen", scoop: "F: Wasser schöpfen (abkochen!)", pump: "F: Kanister an der Zapfsäule füllen" })[(this.useTarget(this._localId(), pos) || {}).kind] || "";
+          : this.nearestBag(pos) ? "F: Beutesack durchsuchen" : ({ door: "F: Tür öffnen/schließen", plot: "F: Beet bepflanzen/ernten (geduckt: Kartoffel)", collector: "F: Wasser schöpfen", generator: "F: Treibstoff nachfüllen", turret: "F: Sturmgewehrmunition laden", fish: "F: Angeln · geduckt F: Wasser schöpfen", scoop: "F: Wasser schöpfen (abkochen!)", pump: "F: Kanister an der Zapfsäule füllen" })[(this.useTarget(this._localId(), pos) || {}).kind] || "";
       lootHint.textContent = this._touch() ? this._touchHint(hint) : hint;
     }
   },

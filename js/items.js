@@ -22,6 +22,8 @@ const ITEM_DEFS = {
 
   rawMeat:    { name: "Rohes Fleisch", cat: "food", weight: .8, color: 0xb4545a, food: 14, sick: true },
   cookedMeat: { name: "Gebratenes Fleisch", cat: "food", weight: .6, color: 0x8a4b2a, food: 60 },
+  potato:     { name: "Kartoffel", cat: "food", weight: .3, color: 0xb89058, food: 10 },
+  bakedPotato:{ name: "Ofenkartoffel", cat: "food", weight: .25, color: 0x8a5a30, food: 45 },
   carrot:     { name: "Möhre", cat: "food", weight: .2, color: 0xe08030, food: 22, drink: 6 },
 
   bandage:    { name: "Verband", cat: "med", weight: .2, color: 0xeeeedd, heal: 25, stopsBleeding: true },
@@ -103,12 +105,13 @@ const RECIPES = [
   { id: "firecracker", needs: { cloth: 1, scrap: 1 }, gives: { firecracker: 2 } },
   { id: "fishingRod", needs: { wood: 2, cloth: 1 }, gives: { fishingRod: 1 } },
   { id: "boilWater", needs: { riverWater: 1 }, gives: { water: 1 }, fire: true },     // Abkochen macht es trinkbar
+  { id: "bakedPotato", needs: { potato: 1 }, gives: { bakedPotato: 1 }, fire: true },
   { id: "cookedFish", needs: { rawFish: 1 }, gives: { cookedFish: 1 }, fire: true },
   { id: "cookedMeat", needs: { rawMeat: 1 }, gives: { cookedMeat: 1 }, fire: true },
 ];
 
 /* Händler: Ankauf je Stück, Verkauf als [Menge, Preis] – immer teurer als der Ankaufswert */
-const TRADE_SELL = { wood: 1, stone: 1, scrap: 2, cloth: 1, herbs: 2, hide: 5, rawMeat: 2, cookedMeat: 4, carrot: 2, berries: 1, rawFish: 3, cookedFish: 5 };
+const TRADE_SELL = { wood: 1, stone: 1, scrap: 2, cloth: 1, herbs: 2, hide: 5, rawMeat: 2, cookedMeat: 4, carrot: 2, potato: 1, bakedPotato: 4, berries: 1, rawFish: 3, cookedFish: 5 };
 const TRADE_BUY = { water: [1, 4], cannedFood: [1, 8], bandage: [1, 6], splint: [1, 12], medkit: [1, 30], antibiotics: [1, 25],
   seeds: [3, 5], fuelCan: [1, 18], ammo_light: [12, 10], ammo_shell: [6, 14], ammo_rifle: [10, 18], ammo_heavy: [5, 20], packSmall: [1, 40], filterCartridge: [1, 10], binoculars: [1, 30],
   sight: [1, 30], suppressor: [1, 45], extMag: [1, 35] };

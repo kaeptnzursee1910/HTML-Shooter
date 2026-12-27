@@ -55,6 +55,8 @@ const ItemModels = {
       case "berries":
         pile(7, i => ball(.065, base, Math.cos(i * .9) * (i ? .1 : 0), .065 + (i > 4 ? .08 : 0), Math.sin(i * .9) * (i ? .1 : 0)));
         box(.14, .012, .08, green, .1, .14, -.03, 0, .5, .3); break;
+      case "potato": case "bakedPotato":
+        pile(3, i => ball(.085, base, -.09 + i * .09, .06, (i % 2) * .1 - .05, 1.3, .8, 1)); break;
       case "carrot":
         pile(3, i => { cyl(.06, .3, base, -.02 + i * .02, .055, -.12 + i * .12, 0, 0, FLAT, .012); cyl(.012, .1, green, .2, .06, -.12 + i * .12, 0, 0, FLAT + .4, .03); }); break;
       case "rawMeat": case "cookedMeat":

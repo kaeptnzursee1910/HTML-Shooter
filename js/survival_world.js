@@ -6,8 +6,8 @@
 
 /* [Gegenstand, Gewicht, min, max] */
 const BUILDING_TYPES = [
-  { id: "home", name: "Wohnhaus", share: 34, loot: [["cloth", 3, 1, 3], ["cannedFood", 2, 1, 2], ["water", 2, 1, 2], ["berries", 1, 1, 3], ["wood", 1, 1, 3], ["bandage", 1, 1, 1], ["knife", .5, 1, 1], ["cap", .5, 1, 1], ["jacket", .5, 1, 1], ["cargoPants", .5, 1, 1], ["packSmall", .5, 1, 1]] },
-  { id: "grocery", name: "Lebensmittelladen", share: 18, loot: [["cannedFood", 4, 1, 3], ["water", 4, 1, 3], ["berries", 2, 2, 4], ["seeds", 1, 1, 3]] },
+  { id: "home", name: "Wohnhaus", share: 34, loot: [["cloth", 3, 1, 3], ["cannedFood", 2, 1, 2], ["water", 2, 1, 2], ["berries", 1, 1, 3], ["potato", .7, 1, 2], ["wood", 1, 1, 3], ["bandage", 1, 1, 1], ["knife", .5, 1, 1], ["cap", .5, 1, 1], ["jacket", .5, 1, 1], ["cargoPants", .5, 1, 1], ["packSmall", .5, 1, 1]] },
+  { id: "grocery", name: "Lebensmittelladen", share: 18, loot: [["cannedFood", 4, 1, 3], ["water", 4, 1, 3], ["berries", 2, 2, 4], ["seeds", 1, 1, 3], ["potato", 1.5, 2, 4]] },
   { id: "clinic", name: "Praxis", share: 12, loot: [["bandage", 4, 1, 3], ["medkit", 1, 1, 1], ["antibiotics", 2, 1, 2], ["splint", 1, 1, 1], ["water", 1, 1, 2]] },
   { id: "industrial", name: "Werkstatt", share: 18, loot: [["scrap", 4, 2, 5], ["wood", 2, 2, 4], ["fuelCan", 1, 1, 1], ["emptyCan", 1, 1, 1], ["axe", .7, 1, 1], ["machete", .5, 1, 1], ["pickaxe", .7, 1, 1], ["cloth", 1, 1, 2]] },
   { id: "police", name: "Polizeiwache", share: 10, loot: [["ammo_light", 3, 8, 24], ["w_pistol", 1.2, 1, 1], ["w_magnum", .6, 1, 1], ["sight", .5, 1, 1], ["extMag", .4, 1, 1], ["ammo_shell", 2, 4, 10], ["w_shotgun", .6, 1, 1], ["vest", .5, 1, 1], ["helmet", .5, 1, 1], ["medkit", .3, 1, 1], ["binoculars", .6, 1, 1]] },

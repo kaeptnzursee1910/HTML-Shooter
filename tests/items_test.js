@@ -502,4 +502,16 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
     "Verstärkte Wand hält mehr aus und bleibt nach dem Laden verstärkt (" + msg + ", " + hpMetal + ")");
   S.structures.length = 0; S.structures.push(...before);
 }
+{ /* Kartoffeln: pflanzen, ernten, backen */
+  const st = S._ensurePlayer(G.NetSys.active ? G.NetSys.peerId : "local"), id = G.NetSys.active ? G.NetSys.peerId : "local";
+  const before = S.structures.slice(); S.structures.length = 0;
+  S._syncStructures([{ id: "p1", type: "plot", x: G.Player.pos.x, y: G.Player.pos.y, z: G.Player.pos.z, yaw: 0, hp: 100, owner: "host" }]);
+  const plot = S.structures[0]; st.inventory.seeds = 0; st.inventory.potato = 1;
+  const planted = S.usePlot(id, plot); plot.plantedAt = Date.now() - 1e8; const got = S.usePlot(id, plot);
+  check(/Kartoffel gepflanzt/.test(planted) && /Kartoffeln \+3/.test(got) && st.inventory.potato === 3, "Kartoffel pflanzen und ernten (" + planted + " / " + got + ")");
+  plot.plantedAt = 0; S.usePlot(id, plot);
+  S.structures.length = 0; S._syncStructures(JSON.parse(JSON.stringify([{ id: "p1", type: "plot", x: 0, y: 0, z: 0, yaw: 0, hp: 100, veg: "potato", plantedAt: Date.now() }])));
+  check(S.structures[0].veg === "potato", "Art der Aussaat bleibt nach dem Laden erhalten");
+  S.structures.length = 0; S.structures.push(...before);
+}
 done("ITEMS");
