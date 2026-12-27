@@ -187,3 +187,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O42 Startmenü: erst Kartenwahl und „Spielen“, die Tastenliste darunter (am Handy ohne Tastatur). Fehler behoben: nicht gewählte Karten waren knallrot, die gewählte blass. *Im Spiel am PC und in Handygröße angesehen.*
 - [x] O43 Mehrspieler-Fenster: nur die zum Modus passende Kartenwahl, Auswahlfelder im Stil des Spiels. *Im Spiel in Handygröße angesehen.*
 - [x] O44 Kaufmenü: eigene Knöpfe im Spielstil, Gesperrtes lesbar (gestrichelt, grau). *Im Spiel in Handygröße angesehen.*
+- [x] O45 Namensschilder: Gegner nur im Fadenkreuz mit freier Sicht (vorher durch Wände sichtbar), aus der Nähe verkleinert. *Test: net_test; in Einsatz-Runde angesehen.*

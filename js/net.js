@@ -805,6 +805,7 @@ const NetSys = {
       const p = this.peers[id];
       if (now - p.lastSeen > 15000) { this._removePeer(id, false); continue; }
       this._animateAvatar(p, dt);
+      this._updateTag(id, p);
       if (SurvivalSys.enabled()) {
         const own = SurvivalSys.players[id];
         Outfits.dress(p, this.isHost ? own && own.equip : (SurvivalSys.looks || {})[id]);
@@ -2265,6 +2266,26 @@ const NetSys = {
     return p;
   },
 
+  /* Verbündete sieht man immer; Gegner nur mit freier Sicht und im Fadenkreuz, sonst verrät das Schild sie durch Wände.
+     Aus der Nähe schrumpft das Schild, damit es nicht das Bild füllt. */
+  _updateTag(id, p) {
+    const team = this.stats[id] && this.stats[id].team;
+    if (team && p.tagTeam !== team) { p.tagTeam = team; this._drawNametag(p, this.nameOf(id)); }   // Team stand beim Anlegen noch nicht fest
+    const tag = p.tag, cam = Game.camera;
+    if (!tag || !cam) return;
+    const at = this._tagAt || (this._tagAt = new THREE.Vector3()), dir = this._tagDir || (this._tagDir = new THREE.Vector3());
+    at.copy(p.group.position); at.y += 1.2;
+    const dist = at.distanceTo(cam.position), k = Math.min(1, Math.max(.3, dist / 6));
+    tag.scale.set(1.6 * k, .4 * k, 1);
+    const friend = this.matchMode === "coop" || (this.isTeamMode() && this._sameTeam(this.peerId, id));
+    tag.material.depthTest = !friend;
+    if (friend) { tag.visible = true; return; }
+    cam.getWorldDirection(dir);
+    const x = at.x - cam.position.x, y = at.y - cam.position.y, z = at.z - cam.position.z;
+    const along = x * dir.x + y * dir.y + z * dir.z;
+    tag.visible = along > 0 && dist < 60 && dist * dist - along * along < 1 && !World.losBlocked(cam.position, at);
+  },
+
   /* Nametag als Sprite über dem Kopf (wird bei 'hello' neu gezeichnet) */
   _drawNametag(p, text) {
     try {
@@ -2278,7 +2299,7 @@ const NetSys = {
       ctx.fillStyle = team === "red" ? "#ff7777" : team === "blue" ? "#79baff" : "#ffe9c9";
       ctx.strokeStyle = "rgba(0,0,0,.8)"; ctx.lineWidth = 5;
       const label = team ? (team === "red" ? "ROT · " : "BLAU · ") + text : text;
-      ctx.strokeText(label, 128, 32); ctx.fillText(label, 128, 32);
+      ctx.strokeText(label, 128, 32, 246); ctx.fillText(label, 128, 32, 246);
       const tex = new THREE.CanvasTexture(cv);
       const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
       spr.scale.set(1.6, .4, 1); spr.position.y = 2.25;

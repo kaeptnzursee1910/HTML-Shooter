@@ -749,5 +749,19 @@ check(!G2.NetSys.peers[G.NetSys.peerId], "Ablauf wird als Peer-Entfernung an üb
     "Stumme Altverbindung weicht, Stand zieht mit um, kein Geistereintrag (" + ids() + ")");
 }
 
+{ /* Namensschilder: Gegner nur im Fadenkreuz mit freier Sicht */
+  const A = makeInstance("Schild"), N = A.NetSys, THREE_ = A.Game.camera.position.constructor;
+  A.Game.camera.position.set(0, 1.6, 0); A.Game.camera.rotation.set(0, 0, 0); A.Game.camera.updateMatrixWorld(true);
+  const p = { group: { position: new THREE_(0, .4, -20) }, tag: { scale: new THREE_(), material: {}, visible: true } };
+  let wall = false; A.World.losBlocked = () => wall;
+  N.peerId = "ich"; N.matchMode = "tdm"; N.stats = { ich: { team: "red" }, er: { team: "blue" }, kumpel: { team: "red" } };
+  N._updateTag("er", p); const aimed = p.tag.visible;
+  wall = true; N._updateTag("er", p); const hidden = p.tag.visible;
+  wall = false; p.group.position.set(8, .4, -20); N._updateTag("er", p); const aside = p.tag.visible;
+  wall = true; N._updateTag("kumpel", p); const friend = p.tag.visible && p.tag.material.depthTest === false;
+  p.group.position.set(0, .4, -2); N._updateTag("kumpel", p);
+  check(aimed && !hidden && !aside && friend && p.tag.scale.x < .6, "Gegnerschild nur im Fadenkreuz und ohne Wand, nah verkleinert");
+}
+
 console.log(failures === 0 ? "NET_OK" : "NET_FAIL (" + failures + ")");
 process.exit(failures === 0 ? 0 : 1);
