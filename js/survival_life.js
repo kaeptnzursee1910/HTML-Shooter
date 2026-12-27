@@ -159,6 +159,11 @@ Object.assign(SurvivalSys, {
   },
   updateLamp() {
     if (!this.scene) return;
+    /* auch unsichtbare Lichter kosten in jedem Bild: auf Karten ohne Survival gehören sie nicht in die Szene */
+    if (!this.enabled()) {
+      for (const light of [this._lampLight, this._headlight, this._headTarget]) if (light && light.parent) light.parent.remove(light);
+      return;
+    }
     this.updateHeadlights();
     if (!this._lampLight) this._lampLight = new THREE.PointLight(0xfff1b0, 0, 26, 1.2);
     if (this._lampLight.parent !== this.scene) this.scene.add(this._lampLight);

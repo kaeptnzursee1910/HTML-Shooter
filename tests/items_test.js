@@ -450,4 +450,11 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   me.equip.head = head; W.update(.05);
   check(!W.nightVision, "ohne Gerät keine Nachtsicht");
 }
+{ /* ohne Survival bleiben Flutlicht und Scheinwerfer aus der Szene */
+  S.updateLamp();
+  const on = !!(S._lampLight.parent && S._headlight.parent), enabled = S.enabled;
+  S.enabled = () => false; S.updateLamp();
+  check(on && !S._lampLight.parent && !S._headlight.parent && !S._headTarget.parent, "Survival-Lichter nur auf Survival-Karten");
+  S.enabled = enabled; S.updateLamp();
+}
 done("ITEMS");

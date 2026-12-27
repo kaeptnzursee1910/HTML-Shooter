@@ -175,3 +175,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O30 Treppe beim Bauen: steigt in Blickrichtung auf Dachhöhe, so kommt man auf das eigene Dach. *Test: dismantle_test; im Spiel angesehen.*
 - [x] O31 Hüne: in Vollmondnächten führt einmal je Nacht ein großer, zäher Boss eine Horde an und hinterlässt seltene Beute (Granaten, Nachtsichtgerät oder Schalldämpfer). *Test: island_test; im Spiel angesehen.*
 - [x] O32 Inventar: die Gegenstände stehen jetzt vor den Fertigkeiten – am Handy ohne Scrollen benutzbar. *Im Spiel angesehen.*
+- [x] O33 Leistung: Flutlicht und Scheinwerfer hängen nur auf Survival-Karten in der Szene, nicht mehr im Team-Deathmatch. *Test: items_test.*
