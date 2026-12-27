@@ -301,4 +301,19 @@ check(houseParts() > 4 && wallHit(), "beim fernen Mitspieler steht das Haus und 
   check(list.length === 2 && list.some(p => p.x === -300), "Horden-Ziele: lebende Spieler außerhalb des Lagers (" + list.length + ")");
   Object.assign(N, { active: old.active, isHost: old.isHost, _actors: old.actors });
 }
+{ /* Infizierte entstehen um jeden Spieler; was weit weg ist, verschwindet */
+  load(123456);
+  const E = G.EnemySys, N = G.NetSys, cam = G.Game.camera.position;
+  const old = { active: N.active, isHost: N.isHost, matchMode: N.matchMode, peers: N.peers };
+  Player.pos.set(600, h(600, 300), 300); cam.set(600, h(600, 300) + 1.7, 300); G.Game.state.dead = false; Player.hp = 100;
+  Object.assign(N, { active: true, isHost: true, matchMode: "coop", peers: { g: { hp: 100, lastSeen: performance.now(), group: { position: new G.THREE.Vector3(-400, h(-400, -200), -200) } } } });
+  E.reset();
+  const near = (x, z) => E.enemies.filter(e => Math.hypot(e.group.position.x - x, e.group.position.z - z) <= 150).length;
+  for (let i = 0; i < 80; i++) { E.spawnTimer = 0; E.updatePopulation(.1, cam); }
+  const mine = near(600, 300), theirs = near(-400, -200);
+  check(mine >= 2 && theirs >= 2 && E.enemies.length <= 32, "Infizierte bei Wirt und Gast (" + mine + " / " + theirs + ")");
+  Object.assign(N, old); E._cullTimer = 0; E.updatePopulation(.1, cam);
+  check(near(-400, -200) === 0 && near(600, 300) === mine, "weit entfernte Infizierte verschwinden");
+  E.reset();
+}
 done("ISLAND");

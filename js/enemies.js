@@ -277,14 +277,14 @@ const EnemySys = {
   },
 
   /* ---------- Spawn & Wellen ---------- */
-  targetCount() {
+  targetCount(at) {
     const k = Game.state.kills;
     const nightPressure = World.isSurvivalMap(Game.state.mapId)
       ? Math.round((World.nightLevel || 0) * 4) : 0;
     let n = Util.clamp(3 + Math.floor(k / 3) + nightPressure, 3, 13);
     if (World.isSurvivalMap(Game.state.mapId) && World.fullMoon()) n = Math.round(n * 1.6);
     /* Orte ziehen Infizierte an: draußen in der Wildnis ist es ruhiger */
-    const c = Game.camera.position;
+    const c = at || Game.camera.position;
     return World.places.length && !World.places.some(p => Math.hypot(c.x - p.x, c.z - p.z) < p.r + 60) ? Math.ceil(n / 2) : n;
   },
 
@@ -515,10 +515,45 @@ const EnemySys = {
     return best || { x: pos.x, z: pos.z };
   },
 
+  /* ---------- Bevölkerung auf Survival-Karten ----------
+     Jeder Spieler hat seine eigene Umgebung; was von allen weit weg ist, verschwindet. */
+  anchors(camPos) {
+    if (!NetSys.active || !NetSys.isHost || NetSys.matchMode !== "coop") return [camPos];
+    const list = !Game.state.dead && Player.hp > 0 ? [Game.camera.position] : [];
+    for (const peer of Object.values(NetSys.peers)) if (peer.hp > 0 && performance.now() - peer.lastSeen <= 3000) list.push(peer.group.position);
+    return list.length ? list : [camPos];
+  },
+  _cullTimer: 0,
+  updatePopulation(dt, camPos) {
+    const anchors = this.anchors(camPos);
+    const gap = (a, p) => Math.hypot(a.x - p.x, a.z - p.z);
+    this._cullTimer -= dt;
+    if (this._cullTimer <= 0) {
+      this._cullTimer = 2;
+      for (const e of this.enemies.slice()) {
+        if (e.state === "alive" && e.typeId !== "giant" && anchors.every(a => gap(a, e.group.position) > 260)) this.removeEnemy(e);
+      }
+    }
+    const hostile = this.enemies.filter(e => !e.def.passive);
+    if (hostile.length >= 32) return;                       // Obergrenze für alle zusammen
+    let at = null, missing = 0;
+    for (const a of anchors) {
+      const short = this.targetCount(a) - hostile.filter(e => gap(a, e.group.position) <= 150).length;
+      if (short > missing) { missing = short; at = a; }
+    }
+    if (!at) return;
+    this.spawnTimer -= dt;
+    if (this.spawnTimer > 0) return;
+    this.spawnTimer = Util.rand(1.8, 3.5) * (1 - (World.nightLevel || 0) * .35);
+    const sp = World.randomSpawnFar(at.x, at.z, 45);
+    if (!SurvivalSys.litAt(sp) && anchors.every(a => gap(a, sp) > 35)) this.spawn(undefined, sp);
+  },
+
   /* ---------- KI-Update ---------- */
   update(dt, camPos) {
     // Nachschub
-    if (this.enemies.filter(x => !x.def.passive).length < this.targetCount()) {
+    if (SurvivalSys.enabled()) this.updatePopulation(dt, camPos);
+    else if (this.enemies.filter(x => !x.def.passive).length < this.targetCount()) {
       this.spawnTimer -= dt;
       if (this.spawnTimer <= 0) {
         this.spawn();

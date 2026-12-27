@@ -362,8 +362,10 @@ Object.assign(SurvivalSys, {
     this._animalTimer -= dt;
     if (this._animalTimer > 0) return;
     this._animalTimer = 20;
-    if (EnemySys.enemies.filter(e => e.def.passive).length >= 5) return;
-    const at = World.randomSpawnFar(Player.pos.x, Player.pos.z, 50);
+    const anchors = EnemySys.anchors(Player.pos);
+    const a = anchors[Math.floor(Math.random() * anchors.length)];
+    if (EnemySys.enemies.filter(e => e.def.passive && Math.hypot(e.group.position.x - a.x, e.group.position.z - a.z) <= 200).length >= 5) return;
+    const at = World.randomSpawnFar(a.x, a.z, 50);
     if (!World.inSafeZone(at.x, at.z)) EnemySys.spawn(Math.random() < .6 ? "deer" : "boar", at);
   },
   /* Erlegtes Tier hinterlässt Fleisch und Fell; Abschüsse geben Erfahrung */

@@ -180,3 +180,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O35 Eigener Nachlass nach dem Tod auf Karte und Kompass. Fehler behoben: Der Gast sah das Bett des Wirts als sein eigenes. *Test: items_test; Koop-Lauf.*
 - [x] O36 Geworfene Granaten und Knaller fliegen sichtbar im Bogen und liegen bis zum Knall am Boden; Mitspieler sehen das auch. *Test: items_test; Koop-Lauf; im Spiel angesehen.*
 - [x] O37 Koop: Horden (auch der Hüne) treffen einen zufälligen Spieler statt immer den Wirt, und alle bekommen die Meldung. *Test: island_test; Koop-Lauf.*
+- [x] O38 Infizierte und Tiere entstehen um jeden Spieler (vorher nur um den Wirt); was weiter als 260 m von allen weg ist, verschwindet und zählt nicht mehr mit. *Test: island_test; Koop-Lauf.*
