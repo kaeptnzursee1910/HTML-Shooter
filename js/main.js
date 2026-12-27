@@ -291,6 +291,14 @@ const Main = {
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => NetSys._setStatus("Protokoll kopiert."), () => {});
       else { const el = document.getElementById("netLog"); if (el) { el.select(); document.execCommand && document.execCommand("copy"); } }
     });
+    /* Nur die Kartenwahl zeigen, die zum Modus gehört (frei für alle: die Karte aus dem Startmenü) */
+    const modeSelect = document.getElementById("matchMode");
+    const showMapRow = () => {
+      for (const [mode, row] of [["coop", "coopMapRow"], ["rounds", "roundMapRow"], ["tdm", "tdmMapRow"]])
+        document.getElementById(row).style.display = modeSelect.value === mode ? "" : "none";
+    };
+    modeSelect.addEventListener("change", showMapRow);
+    showMapRow();
     document.getElementById("btnNetBack").addEventListener("click", () => {
       if (NetSys.active && !NetSys.isHost && !NetSys.connected) {       // verlorene Sitzung aufgeben
         Game.state.started = false;
