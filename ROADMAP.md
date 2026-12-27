@@ -177,3 +177,4 @@ Eigene Gestaltung und Namen. Je Punkt: Test, Blick ins Spiel, eigener Commit und
 - [x] O32 Inventar: die Gegenstände stehen jetzt vor den Fertigkeiten – am Handy ohne Scrollen benutzbar. *Im Spiel angesehen.*
 - [x] O33 Leistung: Flutlicht und Scheinwerfer hängen nur auf Survival-Karten in der Szene, nicht mehr im Team-Deathmatch. *Test: items_test.*
 - [x] O34 Koop-Prüfung mit Wirt und Gast: Zapfsäule, Machete, Fensterwand, Treppe (beide sehen dieselbe Position), Hüne samt Beutesack – keine Fehler. *Lokaler PeerServer, zwei Browserseiten.*
+- [x] O35 Eigener Nachlass nach dem Tod auf Karte und Kompass. Fehler behoben: Der Gast sah das Bett des Wirts als sein eigenes. *Test: items_test; Koop-Lauf.*

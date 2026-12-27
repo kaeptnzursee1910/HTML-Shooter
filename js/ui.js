@@ -158,6 +158,8 @@ const UISys = {
     if (camp) targets.push({ x: camp.x, z: camp.z, label: "⛺", kind: "camp" });
     const bed = SurvivalSys.bedOf(SurvivalSys._localId());
     if (bed) targets.push({ x: bed.x, z: bed.z, label: "🛏", kind: "bed" });
+    const grave = SurvivalSys.graveOf(SurvivalSys._localId());
+    if (grave) targets.push({ x: grave.x, z: grave.z, label: "☠", kind: "grave" });
     if (typeof MapUI !== "undefined" && MapUI.waypoint) targets.push({ x: MapUI.waypoint.x, z: MapUI.waypoint.z, label: "◆", kind: "mark" });
     if (NetSys.active) for (const id in NetSys.marks) targets.push({ x: NetSys.marks[id].x, z: NetSys.marks[id].z, label: "◆ " + NetSys.marks[id].name, kind: "mark" });
     const list = this.compassEntries(Player.pos, Game.state.yaw, targets);

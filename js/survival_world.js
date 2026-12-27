@@ -184,7 +184,9 @@ Object.assign(SurvivalSys, {
     const items = {};
     for (const k in state.inventory) if (state.inventory[k] > 0) items[k] = state.inventory[k];
     for (const slot in state.equip) if (state.equip[slot]) items[state.equip[slot]] = (items[state.equip[slot]] || 0) + 1;
-    if (pos) this.dropBag(pos.x, pos.z, items);
+    const grave = pos && this.dropBag(pos.x, pos.z, items);
+    if (grave) grave.owner = this._ownerKey(id);                 // für Karte und Kompass
+
     for (const k in state.inventory) state.inventory[k] = 0;
     for (const slot in state.equip) state.equip[slot] = null;
     Object.assign(state, { alive: 0, bleeding: false, brokenLeg: false, infection: 0, hunger: 100, thirst: 100, stamina: 100, filter: 0 });
@@ -202,7 +204,12 @@ Object.assign(SurvivalSys, {
     return bed && !this.inZone(bed) ? bed : null;
   },
   _ownerKey(id) {
-    if (!NetSys.active || id === NetSys.peerId) return "host";
+    if (!NetSys.active) return "host";
+    if (id === NetSys.peerId) {                    // der Gast erfährt seinen Schlüssel vom Host
+      if (NetSys.isHost) return "host";
+      const me = this.players[id];
+      return (me && me.ownerKey) || "";
+    }
     const profile = this.profiles[this.guestKeys[id]];
     return profile ? profile.pub : String(id);
   },

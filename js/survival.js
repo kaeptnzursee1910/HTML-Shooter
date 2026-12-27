@@ -1124,7 +1124,7 @@ const SurvivalSys = {
       players[id] = { hunger: p.hunger, thirst: p.thirst, stamina: p.stamina, hp: p.hp,
         inventory: Object.assign({}, p.inventory), quest: p.quest && Object.assign({}, p.quest),
         equip: Object.assign({}, p.equip), died: !!p.died, skills: Object.assign({}, p.skills), bleeding: p.bleeding, brokenLeg: p.brokenLeg, infection: p.infection, xp: p.xp, orders: p.orders || 0, filter: p.filter || 0,
-        mods: JSON.parse(JSON.stringify(p.mods || {})), mission: p.mission || 0, quality: Object.assign({}, p.quality), alive: Math.round(p.alive || 0) };
+        mods: JSON.parse(JSON.stringify(p.mods || {})), mission: p.mission || 0, quality: Object.assign({}, p.quality), alive: Math.round(p.alive || 0), ownerKey: this._ownerKey(id) };
     }
     const looks = {};                                   // was alle angelegt haben (auch für die anderen sichtbar)
     for (const id in this.players) looks[id] = Object.assign({}, this.players[id].equip);
@@ -1162,6 +1162,7 @@ const SurvivalSys = {
       if (ITEM_DEFS[item] && ITEM_DEFS[item].equip === slot) next.equip[slot] = item;
     }
     next.died = p.died === true;
+    if (typeof p.ownerKey === "string") next.ownerKey = p.ownerKey.slice(0, 64);
     next.skills = {};
     for (const skill in SKILLS) next.skills[skill] = Util.clamp(Math.floor(+(p.skills && p.skills[skill]) || 0), 0, SKILL_MAX);
     next.bleeding = p.bleeding === true;

@@ -353,15 +353,22 @@ Object.assign(SurvivalSys, {
       if (!r || typeof r.id !== "string" || r.id.length > 60 || !Number.isFinite(r.x) || !Number.isFinite(r.z) || !r.items) continue;
       known.add(r.id);
       const have = this.bags.find(b => b.id === r.id);
-      if (!have) this.dropBag(r.x, r.z, r.items, r.id);
-      else {
+      if (!have) {
+        const bag = this.dropBag(r.x, r.z, r.items, r.id);
+        if (bag && typeof r.owner === "string") bag.owner = r.owner.slice(0, 64);
+      } else {
         have.items = {};
         for (const k in r.items) if (ITEM_DEFS[k] && r.items[k] > 0) have.items[k] = Math.floor(r.items[k]);
       }
     }
     for (const b of this.bags.slice()) if (!known.has(b.id)) this._removeBag(b);
   },
-  bagState() { return this.bags.map(b => ({ id: b.id, x: b.x, z: b.z, items: b.items })); },
+  bagState() { return this.bags.map(b => ({ id: b.id, x: b.x, z: b.z, items: b.items, owner: b.owner })); },
+  /* Nachlass des Spielers: der jüngste Beutesack von seinem Tod */
+  graveOf(id) {
+    const key = this._ownerKey(id);
+    return this.bags.filter(b => b.owner && b.owner === key).pop() || null;
+  },
 });
 
 /* ---------- Waffenbesitz und Rohstoffabbau ---------- */

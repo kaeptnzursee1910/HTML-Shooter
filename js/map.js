@@ -59,6 +59,8 @@ const MapUI = {
       for (const s of SurvivalSys.structures) if (s.type === "bench" || s.type === "storage")
         add(s.type, s.x, s.z, s.type === "bench" ? "Werkbank" : "Kiste");
       if (bed) add("bed", bed.x, bed.z, "Bett");
+      const grave = SurvivalSys.graveOf(SurvivalSys._localId());
+      if (grave) add("grave", grave.x, grave.z, "Nachlass");
       for (const b of SurvivalSys.bags) if (b.id.startsWith("air-")) add("air", b.x, b.z, "Abwurf");
     }
     for (const v of VehicleSys.vehicles) if (v.hp > 0) add("car", v.x, v.z, v.type.name);
@@ -72,7 +74,7 @@ const MapUI = {
     return out;
   },
 
-  COLORS: { trader: "#f2c14e", bench: "#c98d52", storage: "#a9825a", bed: "#7fe08a", air: "#ffc93c", car: "#e8edf2", mate: "#4db8ff", way: "#ff5fd2", zone: "#b8d820" },
+  COLORS: { trader: "#f2c14e", bench: "#c98d52", storage: "#a9825a", bed: "#7fe08a", grave: "#ff6b5e", air: "#ffc93c", car: "#e8edf2", mate: "#4db8ff", way: "#ff5fd2", zone: "#b8d820" },
 
   draw() {
     if (!this.open) return;

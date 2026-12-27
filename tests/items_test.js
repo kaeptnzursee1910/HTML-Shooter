@@ -457,4 +457,14 @@ check(S.localState().skills.strength === 1, "Fertigkeiten bleiben gespeichert");
   check(on && !S._lampLight.parent && !S._headlight.parent && !S._headTarget.parent, "Survival-Lichter nur auf Survival-Karten");
   S.enabled = enabled; S.updateLamp();
 }
+{ /* Besitzerschlüssel beim Gast und eigener Nachlass */
+  const N = G.NetSys, old = { active: N.active, isHost: N.isHost, peerId: N.peerId }, players = S.players, structures = S.structures;
+  Object.assign(N, { active: true, isHost: false, peerId: "gast1" });
+  S.players = { gast1: S._sanitizePlayer(Object.assign(S._newPlayer(), { ownerKey: "gabc" })) };
+  S.structures = [{ type: "bed", owner: "host", x: 1, z: 1 }, { type: "bed", owner: "gabc", x: 2, z: 2 }];
+  check(S.bedOf("gast1") && S.bedOf("gast1").x === 2, "Gast: eigenes Bett statt dem des Wirts");
+  S.syncBags([{ id: "bag-a", x: 3, z: 3, items: { wood: 1 }, owner: "host" }, { id: "bag-b", x: 4, z: 4, items: { wood: 1 }, owner: "gabc" }]);
+  check(S.graveOf("gast1") && S.graveOf("gast1").x === 4 && S.bagState()[1].owner === "gabc", "Gast: eigener Nachlass");
+  S.syncBags([]); Object.assign(N, old); S.players = players; S.structures = structures;
+}
 done("ITEMS");
