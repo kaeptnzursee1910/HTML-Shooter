@@ -177,6 +177,7 @@ const SurvivalSys = {
         if (Game.state.mapId === "island" && !(saved.island >= 2)) this._moveToLargeIsland(state);
         if (saved.island === 2) state.depleted = [];
         this.applyNetworkState(state);
+        this._giantDay = +saved.giantDay || 0;
         for (const key of Object.keys(saved.profiles || {}).slice(0, 16)) {
           const p = saved.profiles[key];
           if (p && typeof p.pub === "string" && p.state && typeof p.state === "object" && p.state.inventory)
@@ -284,6 +285,7 @@ const SurvivalSys = {
         version: 2,
         island: 3,                         // Inselgröße 3200 m, Bäume seit dem Nachladen anders verteilt
         terrain: 4,                        // Geländestand mit weichen Grenzen und weichen Pass-Böschungen
+        giantDay: this._giantDay || 0,     // sonst käme der Hüne nach dem Neuladen noch einmal
         state,
         profiles: this._storeProfiles(),
       }));

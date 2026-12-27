@@ -324,4 +324,10 @@ check(houseParts() > 4 && wallHit(), "beim fernen Mitspieler steht das Haus und 
   check(E.enemies.length >= n + 6, "Horde trotz vieler Gegner anderswo (" + (E.enemies.length - n) + ")");
   E.reset(); World.day = 1; World.nightLevel = 0;
 }
+{ /* der Hüne dieser Nacht bleibt nach dem Neuladen erledigt */
+  load(123456);
+  S._giantDay = 4; World.day = 4; S._savePersistentState(); S._giantDay = 0; S._loadPersistentState();
+  check(S._giantDay === 4, "Hüne kommt nach dem Neuladen nicht noch einmal");
+  S._giantDay = 0; World.day = 1; S._savePersistentState();
+}
 done("ISLAND");
